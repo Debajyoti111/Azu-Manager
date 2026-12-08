@@ -1,6 +1,6 @@
 # Azu Manager — Technical Design & Architecture Specification
 
-> **Status:** Draft v1.2 (v1.1 plus local-first Web backups, readable export and the sync connect flow)
+> **Status:** Draft v1.3 (v1.2 plus an installable Web MVP as the new Phase 1 of the roadmap)
 > **Canonical Repo Copy:** [`docs/DESIGN.md`](https://github.com/Debajyoti111/Azu-Manager/blob/main/docs/DESIGN.md)
 > **Targets:** Web (Primary), Android / Google Play Store (Primary), Windows (Desktop)
 > **Stack:** TypeScript (strict), React + Vite, SQLite (`wa-sqlite` OPFS on Web; native SQLite via Tauri v2 on Windows/Android), Tauri v2 (Rust)
@@ -10,8 +10,9 @@
 > - **`[v1.1 NEW]`**: an addition that v1.0 did not have.
 > - In SQL, changed lines carry a `-- v1.1:` comment.
 > - **`[v1.2 NEW]`** / **`[v1.2 CHANGED]`**: the same marks for the v1.2 additions (§9.2, §9.3, §10.4).
+> - **`[v1.3 NEW]`** / **`[v1.3 CHANGED]`**: the same marks for v1.3, which adds the MVP as Phase 1 (§11.1) and renumbers the later phases.
 >
-> Appendix A lists every change from v1.0 in one table; Appendix B lists the v1.2 changes. Section 12 now answers each reviewer question directly. Section 13 (optional feature ideas) is new and is not required for the MVP.
+> Appendix A lists every change from v1.0 in one table; Appendix B lists the v1.2 changes; Appendix C lists the v1.3 changes. Section 12 now answers each reviewer question directly. Section 13 (optional feature ideas) is new and is not required for the MVP.
 
 ---
 
@@ -22,7 +23,7 @@
 ### Core Engineering Principles
 1. **Strict Clean Architecture:** Core domain logic (`packages/core`) has zero dependencies on React, DOM, Tauri, Windows, or Android APIs.
 2. **Deep Modules & Impossible Invalid States:** Temporal bounds (`Project ⊇ Milestone ⊇ Task`), schedule variants, and attachment scopes are enforced in value objects and domain constructors so invalid states cannot be persisted. **[v1.1 CHANGED]** The database enforces the same rules a second time wherever SQLite can express them (composite foreign keys, `CHECK` constraints), so a bug in an adapter, a bad backup import, or a sync merge cannot write an invalid row either.
-3. **Local-First & Sync-Ready:** **[v1.1 CHANGED]** Every mutable entity, **including subtasks, completions and XP awards**, carries a UUIDv7 ID, a **Hybrid Logical Clock (HLC)** version, a UTC `updatedAt` for display, a `deletedAt` tombstone, and an atomic changelog entry **with the change payload and origin device**, so two-way sync can be attached in Phase 5 without schema rewrites.
+3. **Local-First & Sync-Ready:** **[v1.1 CHANGED]** Every mutable entity, **including subtasks, completions and XP awards**, carries a UUIDv7 ID, a **Hybrid Logical Clock (HLC)** version, a UTC `updatedAt` for display, a `deletedAt` tombstone, and an atomic changelog entry **with the change payload and origin device**, so two-way sync can be attached in Phase 6 **[v1.3 CHANGED]** (was Phase 5) without schema rewrites.
    *Why:* v1.0 ordered writes by wall-clock `updatedAtUtc` (breaks under clock skew), the changelog had no payload (a sync engine could not replay it), and subtasks had no timestamps at all (they could not be merged).
 4. **Fail-Closed Security:** Parameterized SQLite only, strict CSP, sanitized URLs (`https:`/`http:` only), UUID-keyed sandboxed attachment vault, capability-gated Tauri v2 IPC, **[v1.1 NEW]** untrusted file content never rendered in the app origin, and encrypted backups/sync payloads available as an option.
 5. **[v1.1 NEW] No server of our own.** Nothing in the design may require an Azu-operated backend. Any feature that seems to need one (secret storage on Web, OAuth refresh on Web, push notifications) must have a serverless design or be marked platform-limited. *Why:* v1.0 relied on an `HttpOnly` cookie set by an "OAuth relay" / "proxy", which is a server and contradicts local-first.
@@ -74,7 +75,7 @@ apps/desktop-mobile┘
 - `packages/core` **MUST NOT** import `react`, `window`, `document`, `@tauri-apps/*`, or `node:fs`.
 - Platform differences live strictly inside adapter implementations of `StoragePort`, `VaultPort`, `SecretStorePort`, `BackupPort`, **and `NotificationPort`**.
 - **[v1.1 NEW]** Enforce the rule mechanically, not by convention: an ESLint `no-restricted-imports` rule (or `dependency-cruiser`) in CI, and `packages/core/package.json` has no `dependencies` other than an allow-listed validation library (e.g. Zod or Valibot), if one is used at all.
-- **[v1.1 NEW]** `ClockPort` is the only source of "now" (wall time, monotonic time, HLC, and the device's current IANA timezone). No `Date.now()` in `core`. This is what makes the DST, travel and clock-skew tests in Phase 1 deterministic.
+- **[v1.1 NEW]** `ClockPort` is the only source of "now" (wall time, monotonic time, HLC, and the device's current IANA timezone). No `Date.now()` in `core`. This is what makes the DST, travel and clock-skew tests in Phase 2 **[v1.3 CHANGED]** (was Phase 1; the Phase 1 MVP already uses `ClockPort` for Today and "day starts at") deterministic.
 
 ---
 
@@ -907,7 +908,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
   - Attachments are listed by name and size, not included, and the readable copy is never encrypted, so the export dialog says it is not a backup and is readable by anyone who gets the file.
   - It is a **one-off snapshot, not sync**: nothing reads it back, and it does not update when data changes. Ongoing transfer between devices is `.azubackup` import (Merge) or Drive sync (§9.3).
 
-### 9.3 Phase 5 — Two-Way Cloud Sync (Google Drive)
+### 9.3 Phase 6 — Two-Way Cloud Sync (Google Drive) **[v1.3 CHANGED]** (was Phase 5)
 - **Transport:** Google Drive **`appDataFolder` (scope `drive.appdata`)**. **[v1.1 CHANGED]** For a user-visible folder, use scope `drive.file` (access only to files the app created or the user picked). **Never request the full `drive` scope**: it is a restricted scope that requires a paid third-party security assessment for public apps.
 - **[v1.1 CHANGED] Sync protocol on a dumb file store.** Google Drive has no transactions or compare-and-swap across files, so v1.1 avoids shared mutable files:
   - Each device writes only **its own** append-only files: `ops/<deviceId>/<seqStart>-<seqEnd>.jsonl.enc`, containing its `sync_changelog` rows (entity, changed fields, HLC, device id).
@@ -989,15 +990,41 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
 
 ## 11. Phased Implementation & Verification Plan
 
+> **[v1.3 CHANGED] Roadmap order.** An installable Web MVP (§11.1) is now Phase 1, so real people can use the app before the full design is built. The v1.2 phases follow it unchanged in content, renumbered 2 to 6 (v1.2 Phase 1 → Phase 2, … v1.2 Phase 5 → Phase 6). Phase 1 builds a thin slice of `packages/core`, `packages/storage-sqlite` and `apps/web`; Phases 2 to 4 complete those same packages, so nothing from Phase 1 is thrown away. *Why:* the earlier plan put three phases of foundations before anyone could use the app, which is a long time to go without learning whether people come back to it.
+
 | Phase | Deliverables | Verification Gate |
 | :--- | :--- | :--- |
-| **Phase 1: Monorepo & `packages/core`** | npm workspaces, strict `tsconfig`, all value objects, entities, hierarchical date/attachment/timezone invariants, `ScheduleEngine`, `GamificationEngine`, `DomainEvent` bus, `WorkflowEngine`, `AssistantToolRegistry`. **[v1.1]** + `Hlc`, `ClockPort` fake, `TrashService`, XP anti-farming rules, streak/freeze rules. | 100% Vitest coverage on invariants (boundary dates, shrinking parent conflicts, timezone DST/travel, attachment scopes, daily streaks/XP, workflow cooldowns). **[v1.1]** + property-based tests (fast-check) for date containment, clamping and HLC ordering; causation-depth loop test. |
-| **Phase 2: `packages/storage-sqlite`** | SQLite DDL, migration runner, parameterized repos, FTS5 search, `reminders`, `automation_workflows`, `sync_changelog`, `.azubackup` export/import logic. **[v1.1]** + composite FKs, trigger-maintained FTS, cascading soft delete/restore/purge, backup encryption, hostile-archive tests. | Integration tests running real SQLite queries, **[v1.1 CHANGED]** soft-delete subtree/restore/purge (instead of cascade deletes), FTS5 search, and rollback on invariant failure. Fuzz the backup importer with malformed archives. |
-| **Phase 3: `apps/web` MVP** | React + Vite UI, Web OPFS `wa-sqlite` + OPFS Vault adapters, Today Dashboard, Project/Milestone/Task/Note flows, Search (`Ctrl+K`), Gamification visuals, Web Notification reminders. **[v1.1]** + multi-tab leader election, persistence prompt, safe file preview, quick-add parser, onboarding. | Component tests, typecheck (`tsc --noEmit`), lint, CSP verification, and browser E2E smoke test. **[v1.1]** E2E on Chromium, Firefox **and WebKit** (Playwright), including a two-tab test and an FTS5 availability test; Lighthouse/axe accessibility check; performance budget (Today view < 100 ms from worker ready on a mid-range Android device with 5k tasks). |
-| **Phase 4: Tauri v2 (Windows & Android) + AI Assistant** | `src-tauri` Rust IPC commands, Windows MSI/EXE & **scheduled toasts**, Android `.aab` Play Store signing, Keystore, `AlarmManager` **Kotlin plugin + boot/timezone receivers**, plus Personal AI Assistant & Workflow automation UI. | `cargo test` on Rust path-containment & IPC validation **[v1.1]** + SQL authorizer tests (ATTACH/load_extension denied), alarm idempotency tests, exact-alarm-denied fallback test, AI tool-sandbox & confirmation tests, prompt-injection test corpus (notes containing instructions must not cause writes), Windows & Android emulator smoke tests (Android 13, 14, 15+). |
-| **Phase 5: Two-Way Cloud Sync** | Google Drive sync adapter, OAuth PKCE + secure token storage, offline queue, conflict resolution tests. **[v1.1]** + per-device op logs, snapshots, E2E encryption, Conflict Inbox, tombstone retention. | Simulated dual-client offline/online sync & conflict test suite. **[v1.1]** + clock-skew tests (one client ±1 h), randomized multi-device convergence test (N clients, random ops, random sync order → identical final state), un-complete/re-complete across devices. |
+| **[v1.3 NEW] Phase 1: Installable Web MVP (PWA)** | The scope in §11.1: tasks, inbox, subtasks, weekday habits, Today with Overdue and "day starts at", flat projects with progress, XP/levels/forgiving streaks with anti-farming caps, quick-add text, `.azubackup` export and Replace import, keep-my-data prompt and export reminder, delete with Undo, one-open-tab guard, onboarding. Thin `core` + `storage-sqlite` slice with the full sync columns (§11.1). | Typecheck, lint, Vitest unit tests for the parts in scope (date validation, weekday recurrence, Today/Overdue with `dayStartsAt`, XP caps and revocation, streaks and freezes, quick-add parser), integration tests on real SQLite for the tables in scope, hostile-archive tests for import (§9.2), Playwright smoke test on Chromium, Firefox and WebKit (including the two-tab guard), PWA installability check, axe accessibility check. Then the success test in §11.1. |
+| **Phase 2: Monorepo & `packages/core`** **[v1.3 CHANGED]** (was Phase 1) | npm workspaces, strict `tsconfig`, all value objects, entities, hierarchical date/attachment/timezone invariants, `ScheduleEngine`, `GamificationEngine`, `DomainEvent` bus, `WorkflowEngine`, `AssistantToolRegistry`. **[v1.1]** + `Hlc`, `ClockPort` fake, `TrashService`, XP anti-farming rules, streak/freeze rules. | 100% Vitest coverage on invariants (boundary dates, shrinking parent conflicts, timezone DST/travel, attachment scopes, daily streaks/XP, workflow cooldowns). **[v1.1]** + property-based tests (fast-check) for date containment, clamping and HLC ordering; causation-depth loop test. |
+| **Phase 3: `packages/storage-sqlite`** **[v1.3 CHANGED]** (was Phase 2) | SQLite DDL, migration runner, parameterized repos, FTS5 search, `reminders`, `automation_workflows`, `sync_changelog`, `.azubackup` export/import logic. **[v1.1]** + composite FKs, trigger-maintained FTS, cascading soft delete/restore/purge, backup encryption, hostile-archive tests. | Integration tests running real SQLite queries, **[v1.1 CHANGED]** soft-delete subtree/restore/purge (instead of cascade deletes), FTS5 search, and rollback on invariant failure. Fuzz the backup importer with malformed archives. |
+| **Phase 4: `apps/web` full app** **[v1.3 CHANGED]** (was Phase 3, "`apps/web` MVP") | React + Vite UI, Web OPFS `wa-sqlite` + OPFS Vault adapters, Today Dashboard, Project/Milestone/Task/Note flows, Search (`Ctrl+K`), Gamification visuals, Web Notification reminders. **[v1.1]** + multi-tab leader election, persistence prompt, safe file preview, quick-add parser, onboarding. **[v1.3]** The persistence prompt, quick-add parser and onboarding ship in Phase 1; this phase extends them (e.g. `#project` and `!alarm` tokens) and replaces the one-tab guard with leader election. | Component tests, typecheck (`tsc --noEmit`), lint, CSP verification, and browser E2E smoke test. **[v1.1]** E2E on Chromium, Firefox **and WebKit** (Playwright), including a two-tab test and an FTS5 availability test; Lighthouse/axe accessibility check; performance budget (Today view < 100 ms from worker ready on a mid-range Android device with 5k tasks). |
+| **Phase 5: Tauri v2 (Windows & Android) + AI Assistant** **[v1.3 CHANGED]** (was Phase 4) | `src-tauri` Rust IPC commands, Windows MSI/EXE & **scheduled toasts**, Android `.aab` Play Store signing, Keystore, `AlarmManager` **Kotlin plugin + boot/timezone receivers**, plus Personal AI Assistant & Workflow automation UI. | `cargo test` on Rust path-containment & IPC validation **[v1.1]** + SQL authorizer tests (ATTACH/load_extension denied), alarm idempotency tests, exact-alarm-denied fallback test, AI tool-sandbox & confirmation tests, prompt-injection test corpus (notes containing instructions must not cause writes), Windows & Android emulator smoke tests (Android 13, 14, 15+). |
+| **Phase 6: Two-Way Cloud Sync** **[v1.3 CHANGED]** (was Phase 5) | Google Drive sync adapter, OAuth PKCE + secure token storage, offline queue, conflict resolution tests. **[v1.1]** + per-device op logs, snapshots, E2E encryption, Conflict Inbox, tombstone retention. | Simulated dual-client offline/online sync & conflict test suite. **[v1.1]** + clock-skew tests (one client ±1 h), randomized multi-device convergence test (N clients, random ops, random sync order → identical final state), un-complete/re-complete across devices. |
 
-> **[v1.1 NEW] Scope note.** Phases 1–3 are a complete, useful product on their own. Consider shipping Phase 3 publicly before starting the AI assistant: notifications, alarms and Play policy work (Phase 4) will take longer than expected, and real usage will show which gamification rules need tuning.
+> **[v1.1 NEW] Scope note.** **[v1.3 CHANGED]** (phase numbers updated) Phases 1–4 are a complete, useful product on their own. Consider shipping Phase 4 publicly before starting the AI assistant: notifications, alarms and Play policy work (Phase 5) will take longer than expected, and real usage will show which gamification rules need tuning. Phase 1 goes to testers first, and its success test (§11.1) decides whether Phases 2 onward are worth building.
+
+### 11.1 **[v1.3 NEW]** Phase 1 — Installable Web MVP
+
+The smallest version of Azu Manager that someone can use every day. It is an **installable PWA** (Web only) and follows every rule in this spec for the features it includes; the rest of the spec is simply not built yet.
+
+**In scope**
+1. **Tasks:** a date with an optional time, an **undated inbox** (`unscheduled` horizon, §4.2), and **subtasks**. A single time such as "7am" is stored as a 30-minute block (end time editable, clamped to 23:59), so the `(kind, horizon)` checks in §5 stay as they are.
+2. **Recurring habits** on chosen weekdays, with a time (`recurring` + `intraday`) or without one (`recurring` + `flexible`). Done and skipped are recorded as `TaskOccurrence` rows.
+3. **Today screen** (§7.1) with the **Overdue** group and a **"day starts at"** setting (§6.2). No quick-filter chips beyond what these need.
+4. **Flat projects with a progress bar:** projects own tasks directly, with no milestones. Progress is the plain mean from §7.2 (effort weights are out, so every task weighs 1). The project's date range from §4.2 still applies.
+5. **Gamification core** (§7.2): XP, levels, **forgiving streaks with freezes**, no XP ever taken away for a missed day, and the **anti-farming caps from day one** (one award per `source_key`, subtask cap, no XP for back-fill, Daily Sweep needs at least 2 due habits, soft daily cap). Milestone XP waits for milestones.
+6. **Quick-add text** such as "gym mon wed fri 7am": weekdays, times and dates parsed locally in `core` (§13.1), with a preview of what will be created before saving.
+7. **Backups:** `.azubackup` export and import with **"Replace everything" only** (§9.2, including the automatic pre-restore backup and the hostile-archive rules), the **keep-my-data storage prompt** (`navigator.storage.persist()`, plus the Safari "Add to Home Screen" prompt, §10.4) and the **export reminder** ("last backup: N days ago", banner after 7 days, 30-day prompt).
+8. **Delete with an Undo toast** (§6.5.7), a **one-open-tab guard** ("Azu is open in another tab", the simpler option in §10.4), and a **30-second onboarding** that offers a few sample habits the user can keep or remove.
+
+**Out of Phase 1** (each stays in the spec for a later phase): Drive sync, the AI assistant, workflows, the Windows and Android apps, reminders and alarms, attachments and the vault, notes, themes, readable export, encrypted backups, the auto-save folder, Merge import, milestones, search (FTS5 can be added by a later migration because it is a derived index), the Trash screen, effort weights, and the heatmap.
+
+**Kept for later, built now.** Every table in scope keeps its full sync columns from §5 (UUIDv7 `id`, `hlc`, `created_at_utc`/`updated_at_utc`, `deleted_at_utc`, `deleted_by_cascade_of`), `device_state` and `ClockPort` create and advance the HLC, and every write still adds its `sync_changelog` row in the same transaction. This is cheap now and means Phase 6 sync needs no data migration. The `MergeEngine` and everything else in §9.3 is **not** built in Phase 1. Deleted rows are soft-deleted as in §6.5; with no Trash screen, Undo is the only way to restore, and the purge job still removes them after 30 days.
+
+**Success test (decides whether to continue to Phase 2).** Give the MVP to a small group of testers for 30 days.
+- **Continue** if **at least 40% of testers still complete something (a task or a habit) in days 22 to 30**.
+- At **day 30**, ask each tester: *"How disappointed would you be if you could no longer use Azu Manager?"* (Very / Somewhat / Not disappointed). Read the answers alongside the 40% figure, especially what the "Very disappointed" testers say they use it for.
+- **The app collects no data** (no analytics, no server, §1 principle 5), so these numbers come only from testers sharing them: each tester reports the days they completed something (readable from their own history and streak in the app) and answers the question by message or form.
 
 ---
 
@@ -1037,9 +1064,9 @@ When reviewing this design document, please audit and stress-test the items belo
 These are suggestions to make Azu Manager more pleasant and more distinctive for a single user. None of them changes the architecture above; each lists the phase where it fits naturally. Pick freely.
 
 ### 13.1 Faster capture (biggest everyday win)
-- **Natural-language quick add, no AI needed:** "gym mon wed fri 7am #health !alarm" → recurring intraday task, project tag, alarm. A small local parser (e.g. `chrono-node` for dates plus a few token rules) runs offline in `core`. *Phase 3.*
+- **Natural-language quick add, no AI needed:** "gym mon wed fri 7am #health !alarm" → recurring intraday task, project tag, alarm. A small local parser (e.g. `chrono-node` for dates plus a few token rules) runs offline in `core`. *Phase 1* **[v1.3 CHANGED]** (was Phase 3): the MVP parses days, times and dates; `#project` and `!alarm` tokens come later with projects in quick-add and with reminders.
 - **Inbox / unscheduled tasks** (added to the model in §4.2): capture now, schedule during planning.
-- **Global quick-add:** Windows global hotkey + tray menu; Android home-screen widget and a "share to Azu" target (share a link from the browser → link attachment or task). *Phase 4.*
+- **Global quick-add:** Windows global hotkey + tray menu; Android home-screen widget and a "share to Azu" target (share a link from the browser → link attachment or task). *Phase 5* **[v1.3 CHANGED]** (was Phase 4).
 
 ### 13.2 Rituals that keep people coming back
 - **Plan my day (morning, 2 minutes):** shows overdue + today, lets the user drag tasks into time slots, sets an intention. Optional AI suggestion: "you have 6 hours of tasks and 4 hours free".
@@ -1125,3 +1152,14 @@ These are suggestions to make Azu Manager more pleasant and more distinctive for
 | 3 | Portability | Readable export (JSON + CSV, formula-neutralised) alongside `.azubackup`; `.azubackup` stays the full-fidelity transfer format. "Merge into current data" applies to importing transfers. | §9.2 |
 | 4 | Sync | "Connecting sync" consent screen with record counts; Merge / Use Drive (after local backup) / Upload local; local-only and Drive-only cases; Settings action to upload local data later; pre-connect changelog never pushed silently. | §9.3 |
 | 5 | Sync | Never-synced local edits survive the 90-day full re-sync: local backup, then Merge, with resurrected rows flagged in the Conflict Inbox. | §9.3 |
+
+---
+
+## Appendix C — **[v1.3 NEW]** Change Log from v1.2
+
+| # | Area | Change | Section |
+| :-- | :-- | :-- | :-- |
+| 1 | Roadmap | An installable Web MVP (PWA) is the new Phase 1, with its in-scope and out-of-scope lists; it keeps the full sync columns and changelog but does not build the merge engine. | §11, §11.1 |
+| 2 | Roadmap | The v1.2 phases are renumbered 2 to 6 with unchanged content; the old "`apps/web` MVP" phase becomes "`apps/web` full app" and builds on what Phase 1 shipped. | §11 |
+| 3 | Process | Success test for the MVP: continue if at least 40% of testers still complete something in days 22 to 30, plus the "how disappointed would you be" question at day 30; stats come only from testers sharing them, since the app collects no data. | §11.1 |
+| 4 | Consistency | Phase cross-references updated: sync is Phase 6, `ClockPort` tests are Phase 2, quick-add is Phase 1, global quick-add is Phase 5, and the scope note. | §1, §2, §9.3, §11, §13.1 |
