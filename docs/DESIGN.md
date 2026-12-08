@@ -1,6 +1,6 @@
 # Azu Manager — Technical Design & Architecture Specification
 
-> **Status:** Draft v1.1 (revised after external review of v1.0)
+> **Status:** Draft v1.2 (v1.1 plus local-first Web backups, readable export and the sync connect flow)
 > **Canonical Repo Copy:** [`docs/DESIGN.md`](https://github.com/Debajyoti111/Azu-Manager/blob/main/docs/DESIGN.md)
 > **Targets:** Web (Primary), Android / Google Play Store (Primary), Windows (Desktop)
 > **Stack:** TypeScript (strict), React + Vite, SQLite (`wa-sqlite` OPFS on Web; native SQLite via Tauri v2 on Windows/Android), Tauri v2 (Rust)
@@ -9,8 +9,9 @@
 > - **`[v1.1 CHANGED]`**: v1.0 text was corrected or replaced. A short *Why* follows.
 > - **`[v1.1 NEW]`**: an addition that v1.0 did not have.
 > - In SQL, changed lines carry a `-- v1.1:` comment.
+> - **`[v1.2 NEW]`** / **`[v1.2 CHANGED]`**: the same marks for the v1.2 additions (§9.2, §9.3, §10.4).
 >
-> Appendix A lists every change in one table. Section 12 now answers each reviewer question directly. Section 13 (optional feature ideas) is new and is not required for the MVP.
+> Appendix A lists every change from v1.0 in one table; Appendix B lists the v1.2 changes. Section 12 now answers each reviewer question directly. Section 13 (optional feature ideas) is new and is not required for the MVP.
 
 ---
 
@@ -898,8 +899,13 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
   - Limit entry count, per-entry size and total uncompressed size, and stop if the compression ratio exceeds e.g. 100:1 (zip bomb).
   - Parse every row through the same domain constructors and invariants as UI input, then re-run all SQL `CHECK`s by inserting into a fresh database. Reject the whole import on any failure (with a report), never half-apply.
   - Recompute derived state (`user_stats`, FTS index) after import instead of trusting imported values.
-- **[v1.1 NEW] Two import modes:** "Replace everything" (restore) and "Merge into current data" (uses the sync merge engine in §9.3, useful for moving from Web to Android before Drive sync exists).
-- **[v1.1 NEW] Scheduled local backups** on Windows/Android (keep last 7 daily + 4 weekly) and a periodic "you haven't exported in 30 days" prompt on Web (see §10.4 on browser storage eviction).
+- **[v1.1 NEW] Two import modes:** "Replace everything" (restore) and "Merge into current data" (uses the sync merge engine in §9.3, useful for moving from Web to Android before Drive sync exists). **[v1.2 CHANGED]** "Merge into current data" is for importing a **transfer** (a `.azubackup` made on another install). Restoring this install's own backup, including an auto-save snapshot (§10.4), uses "Replace everything" after the automatic pre-restore backup.
+- **[v1.1 NEW] Scheduled local backups** on Windows/Android (keep last 7 daily + 4 weekly) and a periodic "you haven't exported in 30 days" prompt on Web (see §10.4 on browser storage eviction). **[v1.2 CHANGED]** On Web the prompt is stronger, and is replaced by automatic snapshots where an auto-save folder is set (§10.4, auto-save folder).
+- **[v1.2 NEW] Readable export (JSON + CSV).** `.azubackup` stays the **full-fidelity transfer format**: it is the only format that can be imported, and the only one that carries vault blobs, HLCs and tombstones. Alongside it, "Export readable copy" writes a plain ZIP for viewing, sharing and moving data from a phone to a desktop by hand:
+  - `azu-export.json`: one pretty-printed document with projects, milestones, tasks (with subtasks and occurrences), notes and attachment metadata, using display names and ISO dates instead of internal columns. Soft-deleted rows are left out.
+  - `csv/<entity>.csv` (projects, milestones, tasks, occurrences, notes): UTF-8 with BOM so Excel opens it correctly, RFC 4180 quoting, and **spreadsheet-formula neutralisation** (a cell starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`) so a task title cannot run as a formula when the file is opened.
+  - Attachments are listed by name and size, not included, and the readable copy is never encrypted, so the export dialog says it is not a backup and is readable by anyone who gets the file.
+  - It is a **one-off snapshot, not sync**: nothing reads it back, and it does not update when data changes. Ongoing transfer between devices is `.azubackup` import (Merge) or Drive sync (§9.3).
 
 ### 9.3 Phase 5 — Two-Way Cloud Sync (Google Drive)
 - **Transport:** Google Drive **`appDataFolder` (scope `drive.appdata`)**. **[v1.1 CHANGED]** For a user-visible folder, use scope `drive.file` (access only to files the app created or the user picked). **Never request the full `drive` scope**: it is a restricted scope that requires a paid third-party security assessment for public apps.
@@ -910,6 +916,15 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
   - Vault blobs are uploaded once, content-addressed by `sha256` (`blobs/<sha256>.enc`), so duplicates are not uploaded twice.
   - *Why:* with one writer per file there are no write-write races on Drive, and no locking is needed.
 - **[v1.1 NEW] End-to-end encryption (recommended default).** All files uploaded to Drive are encrypted with a random data key; the data key is wrapped with a key derived from a sync passphrase (Argon2id). Google, and anyone with access to the Google account, sees only ciphertext. Losing the passphrase means the cloud copy cannot be read, so the UI must say so and offer a printable recovery key.
+- **[v1.2 NEW] Connecting sync (first connect and later connects).** Nothing is uploaded to Drive and nothing local is overwritten until the user has chosen what happens on this screen. *Why:* a device that has been used offline for months and a Drive folder filled by another device can both hold the "real" data, and only the user knows which.
+  1. After sign-in (and after the sync passphrase is entered, if the Drive folder is already encrypted), the app reads the latest snapshot and op files **without applying them** and shows a consent screen with **record counts on each side** (projects, tasks, notes, attachments, and the date of the newest change on each side).
+  2. **Both sides have data:** three choices.
+     - **Merge** (recommended): apply Drive's data through the `MergeEngine` (§9.3 conflict rules, Conflict Inbox for invariant violations), then upload local data.
+     - **Use Drive:** first write an automatic local backup (`.azubackup`, kept like a pre-restore backup), then replace local data with Drive's. Local data is not uploaded.
+     - **Upload local:** replace the Drive copy with this device's data: write a new snapshot, and retire the other devices' op files and cursors so their next sync goes through this same screen. Shown with a warning and the counts that will be removed from Drive.
+  3. **Local only (Drive empty):** one confirm, "Upload N items to Drive", or "Not now". **Drive only (local empty):** download and apply with no extra question, since nothing local can be lost.
+  4. **Choosing "Not now"** leaves the account connected but sync paused; nothing moves in either direction. **Settings → Sync → "Upload local data to Drive"** opens the same screen later, for a user who connected on a fresh device first and wants to add an older install afterwards.
+  5. **Changelog on connect.** Rows in `sync_changelog` with `synced_at_utc IS NULL` that were written **before** the first connect are not pushed automatically. "Merge" and "Upload local" upload them as part of the chosen action (Upload local as a fresh snapshot rather than replaying the rows); "Use Drive" marks them superseded after the local backup is written. Only after the user's choice does normal sync start uploading new changes.
 - **Token Storage:**
   - **Web:** **[v1.1 CHANGED]** v1.0 used `HttpOnly` cookies via an OAuth relay, which is a server. Use Google Identity Services' **token model** (browser-only, short-lived access token, no refresh token), keep the token in worker memory only, and re-request silently when it expires. Long-lived refresh tokens on Web would require a backend and are out of scope.
   - **Android:** OAuth via the system browser / Custom Tabs with PKCE (never an embedded WebView, which Google blocks); refresh token encrypted with an Android Keystore key.
@@ -923,7 +938,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
   - **Ordering lists:** `sort_key` uses fractional indexing (string keys between neighbours), so two devices reordering different items both survive without renumbering every row.
   - **Long text (notes, descriptions):** LWW would drop one side's text. If both sides changed the same note since the last sync, keep the winner and save the loser as a "conflicted copy" note linked to it. (A CRDT such as Yjs can replace this later if real-time co-editing is ever needed; it is not worth the complexity for a single user.)
   - **[v1.1 CHANGED] Invariants after merge.** Merging can produce states that no single device created (phone shrinks a milestone, PC adds a task near its old end date). The `MergeEngine` applies remote ops *without* rejecting them, then runs `findOutOfBoundsChildren` on every touched parent and puts violations into a **Conflict Inbox** the user resolves (clamp / move / widen parent). Rejecting a remote op instead would make devices diverge permanently.
-  - **Tombstone retention:** a tombstone may be purged only after every device cursor has passed it (§6.5.4). A device that has not synced for 90 days is treated as retired and must do a full re-sync from the snapshot.
+  - **Tombstone retention:** a tombstone may be purged only after every device cursor has passed it (§6.5.4). A device that has not synced for 90 days is treated as retired and must do a full re-sync from the snapshot. **[v1.2 NEW]** Edits made on that device which were never uploaded are **not** discarded by the re-sync: the device first writes an automatic local backup, then goes through the "Connecting sync" screen above with the default set to **Merge**, so the unsynced edits are merged as current changes (with fresh HLCs) rather than replayed as stale ops. Deletes that happened elsewhere and were purged while the device was away can come back this way; such rows are flagged in the Conflict Inbox as "restored from an old device" instead of reappearing silently.
   - Bounded exponential backoff with jitter (`maxRetries = 5`, `timeoutMs = 15000`, `AbortSignal` support). **[v1.1 NEW]** Respect Drive's `429`/`403 rateLimitExceeded` and `Retry-After`; batch uploads (one op file per sync, not per change); sync on app open, after 30 s of idle following a change, and on a manual "Sync now".
 
 ---
@@ -961,6 +976,12 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
    - **Multiple tabs:** elect one leader tab with the Web Locks API (`navigator.locks.request('azu-db', …)`); other tabs send queries to it over `BroadcastChannel`, and leadership moves when the tab closes. Alternatively show "Azu is open in another tab". Do not use a SharedWorker for the database (OPFS sync access handles are not available there).
    - **Eviction:** call `navigator.storage.persist()` and show the result. **Safari's tracking prevention can delete script-writable storage (including OPFS) for a site the user has not interacted with during 7 days of Safari use**, unless the site is added to the Home Screen as a web app (re-check WebKit's current storage policy before launch; it has changed between Safari versions). For a local-first app that is data loss, so on Safari the app strongly prompts "Add to Home Screen", and on all browsers shows "last backup: N days ago".
    - Check `navigator.storage.estimate()` before large vault imports and show quota in Settings.
+   - **[v1.2 NEW] The Web app stays local-first.** There is still no Azu server (§1, principle 5). Browser storage is the working copy, and it is the **least durable** of the three installs (eviction, "clear site data", private windows, a reinstalled browser). So the Web app nags hardest about backups: "last backup: N days ago" is always visible in Settings and turns into a banner after 7 days without a backup (Windows/Android keep their own scheduled backups, §9.2), and the 30-day export prompt cannot be turned off, only snoozed, unless an auto-save folder is set.
+   - **[v1.2 NEW] Optional auto-save folder.** Where the browser supports picking a folder (`window.showDirectoryPicker`, detected at runtime, not by browser name; today this is Chromium-based browsers, chiefly on desktop), Settings offers "Save backups to a folder automatically":
+     - The user picks a folder once. The `FileSystemDirectoryHandle` is kept in IndexedDB (handles cannot be stored anywhere else and contain no secret), and the app checks `queryPermission({ mode: 'readwrite' })` on start. When the browser has dropped the permission, as it does after a restart, the app shows a one-click "Resume auto-save" button that calls `requestPermission` (it needs a user gesture), and the backup age banner applies until it is granted.
+     - It saves **backup snapshots only**, never the live database: a complete `.azubackup` (§9.2, encrypted if the user set a backup password), written in the background a short debounce after changes stop (e.g. 2 minutes idle, at most every 10 minutes), plus on app close where the browser allows it. Each snapshot is written to a temporary name and renamed when complete, so a half-written file is never the newest. The folder keeps the same retention as scheduled backups (last 7 daily + 4 weekly). Nothing has to be saved by hand per change.
+     - **Restore:** if browser data is lost, "Restore from folder" lists the snapshots in the picked folder and restores one with "Replace everything" (§9.2).
+     - **Fallback:** Firefox, Safari and all iPhone/iPad browsers (which all use WebKit) do not offer folder picking, so they keep the normal export download and the reminders above. The option is hidden there, not shown disabled.
 5. **[v1.1 NEW] App lock (optional).** PIN / biometric lock on Android and Windows Hello on Windows, gating the UI (not a substitute for OS disk encryption). Notification content can be set to "hidden on lock screen".
 6. **[v1.1 NEW] Threat model summary.** In scope: malicious content inside user data (pasted links, imported backups, attachments, prompt injection via notes), XSS in the webview, stolen backup or cloud copy, a lost unlocked device (partially, via app lock). Out of scope: a compromised OS or malicious browser extension with full page access, and an attacker with the user's unlocked OS account.
 
@@ -1092,3 +1113,15 @@ These are suggestions to make Azu Manager more pleasant and more distinctive for
 | 26 | Process | Mechanical dependency-rule check; property-based tests; WebKit E2E; convergence tests; performance budget. | §2, §11 |
 | 27 | Product | Optional feature ideas section. | §13 |
 | 28 | AI | Model IDs configurable, not hard-coded; small model tier by default; CORS notes for browser calls. | §8.2 |
+
+---
+
+## Appendix B — **[v1.2 NEW]** Change Log from v1.1
+
+| # | Area | Change | Section |
+| :-- | :-- | :-- | :-- |
+| 1 | Platform | Web stays local-first with no Azu server; browser storage is treated as the least durable copy and gets the strongest backup reminders. | §10.4 |
+| 2 | Resilience | Optional auto-save folder on browsers with folder picking: debounced background `.azubackup` snapshots, permission re-request, restore from folder; download fallback on Firefox, Safari and iPhone browsers. | §10.4, §9.2 |
+| 3 | Portability | Readable export (JSON + CSV, formula-neutralised) alongside `.azubackup`; `.azubackup` stays the full-fidelity transfer format. "Merge into current data" applies to importing transfers. | §9.2 |
+| 4 | Sync | "Connecting sync" consent screen with record counts; Merge / Use Drive (after local backup) / Upload local; local-only and Drive-only cases; Settings action to upload local data later; pre-connect changelog never pushed silently. | §9.3 |
+| 5 | Sync | Never-synced local edits survive the 90-day full re-sync: local backup, then Merge, with resurrected rows flagged in the Conflict Inbox. | §9.3 |
