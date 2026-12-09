@@ -2,6 +2,6 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    projects: ['packages/*', 'apps/desktop-mobile'],
+    projects: ['packages/*', 'apps/desktop-mobile', 'apps/web'],
   },
 });
