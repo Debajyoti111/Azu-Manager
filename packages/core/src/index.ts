@@ -10,6 +10,7 @@ export * from './value-objects/timezone.js';
 export * from './ports/clock.js';
 export * from './ports/id.js';
 export * from './ports/storage.js';
+export * from './ports/read-models.js';
 export * from './entities/sync-meta.js';
 export * from './entities/project.js';
 export * from './entities/task.js';

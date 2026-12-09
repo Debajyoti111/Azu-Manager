@@ -5,11 +5,19 @@
   "type": "module",
   "description": "Shared React screens and view models. Talks to core through ports only.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./azu.css": "./src/azu.css"
   },
   "dependencies": {
     "@azu/core": "0.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.1"
   }
 }

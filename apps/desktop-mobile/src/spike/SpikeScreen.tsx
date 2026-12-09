@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import './spike.css';
 import { invoke } from '@tauri-apps/api/core';
 import {
   effectiveToday,

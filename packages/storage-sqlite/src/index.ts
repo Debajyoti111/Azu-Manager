@@ -16,8 +16,6 @@ export {
   loadProjects,
   loadProjectTasks,
   loadStats,
-  type HabitDay,
-  type HabitView,
-  type ProjectView,
-  type StatsView,
+  loadTaskDetail,
+  type TaskDetailView,
 } from './repositories/views.js';

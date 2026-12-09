@@ -1,0 +1,32 @@
+import { useData } from '../context.js';
+import { useNav } from '../navigation.js';
+import { Loading, ProgressBar, Screen } from '../components/Screen.js';
+
+/** Progress & Settings (§11.2). Streaks, reminders help and backups join in later milestones. */
+export function ProgressScreen({ version }: { readonly version: string }) {
+  const nav = useNav();
+  const data = useData((a) => a.stats(), 'stats');
+  return (
+    <Screen title="Progress & Settings" onBack={nav.close}>
+      {data.state === 'loading' && <Loading />}
+      {data.state === 'error' && <p role="alert">{data.error}</p>}
+      {data.state === 'ready' && (
+        <section className="azu-hero">
+          <p className="azu-hero-line">Level {data.data.level}</p>
+          <ProgressBar
+            value={data.data.xpIntoLevel / data.data.xpForNextLevel}
+            label={`Level ${String(data.data.level)} progress`}
+          />
+          <p className="azu-muted">
+            {data.data.xpIntoLevel} / {data.data.xpForNextLevel} XP to level {data.data.level + 1} ·{' '}
+            {data.data.totalXp} XP in total · +{data.data.xpToday} today
+          </p>
+        </section>
+      )}
+      <section className="azu-group">
+        <h2 className="azu-group-title">About</h2>
+        <p className="azu-muted">Azu Manager {version}. Your data stays on this device.</p>
+      </section>
+    </Screen>
+  );
+}

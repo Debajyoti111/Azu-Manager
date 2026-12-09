@@ -1,12 +1,50 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SpikeScreen } from './spike/SpikeScreen.js';
-import './styles.css';
+import { ensureDeviceState } from '@azu/storage-sqlite';
+import { AzuApp } from '@azu/ui';
+import '@azu/ui/azu.css';
+import { createAzuApi } from './app/create-api.js';
+import { cryptoIds, defaultDayStartsAt, localeDateOrder, systemClock } from './app/platform.js';
+import { tauriExecutor } from './adapters/tauri-executor.js';
 
-const root = document.getElementById('root');
-if (!root) throw new Error('missing #root');
-createRoot(root).render(
-  <StrictMode>
-    <SpikeScreen />
-  </StrictMode>,
-);
+const rootEl = document.getElementById('root');
+if (!rootEl) throw new Error('missing #root');
+const root = createRoot(rootEl);
+
+async function start(): Promise<void> {
+  // The M0 test screen ships only in builds made with VITE_AZU_SPIKE=1.
+  if (import.meta.env.VITE_AZU_SPIKE === '1') {
+    const { SpikeScreen } = await import('./spike/SpikeScreen.js');
+    root.render(
+      <StrictMode>
+        <SpikeScreen />
+      </StrictMode>,
+    );
+    return;
+  }
+  const db = tauriExecutor();
+  await ensureDeviceState(db, cryptoIds, systemClock);
+  const api = createAzuApi({
+    db,
+    clock: systemClock,
+    ids: cryptoIds,
+    dateOrder: localeDateOrder(),
+    dayStartsAt: defaultDayStartsAt,
+  });
+  root.render(
+    <StrictMode>
+      <AzuApp api={api} appVersion={__APP_VERSION__} />
+    </StrictMode>,
+  );
+}
+
+start().catch((e: unknown) => {
+  // The database refused to open (read-only after a failed migration, §5): say so plainly.
+  root.render(
+    <main className="azu-content" role="alert">
+      <h1>Azu could not open your data</h1>
+      <p>{e instanceof Error ? e.message : String(e)}</p>
+      <p>Your data has not been changed. Please update the app or contact support.</p>
+    </main>,
+  );
+});

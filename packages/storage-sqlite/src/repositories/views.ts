@@ -9,23 +9,16 @@ import {
   utcToLocal,
   type CivilDate,
   type EntityId,
+  type HabitDay,
+  type HabitView,
   type IanaTimezone,
-  type Project,
+  type ProjectView,
+  type StatsView,
+  type Subtask,
   type Task,
 } from '@azu/core';
 import type { SqlRunner } from '../driver.js';
-import { rowToProject, rowToTask } from './rows.js';
-
-/** One day in a habit's week strip. */
-export type HabitDay = 'done' | 'skipped' | 'missed' | 'open' | 'not_due';
-
-export interface HabitView {
-  readonly task: Task;
-  /** The last 7 days, oldest first, ending today. */
-  readonly week: readonly { readonly date: CivilDate; readonly state: HabitDay }[];
-  /** 0..100 (§7.2). */
-  readonly strength: number;
-}
+import { rowToProject, rowToSubtask, rowToTask } from './rows.js';
 
 /** Days of history behind habit strength; the EMA forgets older days anyway. */
 const STRENGTH_DAYS = 60;
@@ -75,14 +68,6 @@ export async function loadHabits(
     });
     return { task, week, strength: habitStrength(history) };
   });
-}
-
-export interface ProjectView {
-  readonly project: Project;
-  readonly openTasks: number;
-  readonly doneTasks: number;
-  /** 0..1, mean task progress (§7.2, every task weighs 1 in Phase 1). */
-  readonly progress: number;
 }
 
 export async function loadProjects(db: SqlRunner): Promise<ProjectView[]> {
@@ -145,14 +130,6 @@ export async function loadInbox(db: SqlRunner): Promise<Task[]> {
   ).map(rowToTask);
 }
 
-export interface StatsView {
-  readonly totalXp: number;
-  readonly xpToday: number;
-  readonly level: number;
-  readonly xpIntoLevel: number;
-  readonly xpForNextLevel: number;
-}
-
 export async function loadStats(db: SqlRunner, today: CivilDate): Promise<StatsView> {
   const [stats] = await db.query('SELECT total_xp FROM user_stats WHERE id = 1');
   const [day] = await db.query(
@@ -161,4 +138,36 @@ export async function loadStats(db: SqlRunner, today: CivilDate): Promise<StatsV
   );
   const totalXp = Number(stats?.['total_xp'] ?? 0);
   return { totalXp, xpToday: Number(day?.['xp'] ?? 0), ...levelProgress(totalXp) };
+}
+
+export interface TaskDetailView {
+  readonly task: Task;
+  readonly subtasks: Subtask[];
+  readonly todayState: 'done' | 'skipped' | null;
+}
+
+/** A live task with its live subtasks and, for a habit, today's state. Null once deleted. */
+export async function loadTaskDetail(
+  db: SqlRunner,
+  id: EntityId,
+  today: CivilDate,
+): Promise<TaskDetailView | null> {
+  const [row] = await db.query('SELECT * FROM tasks WHERE id = ? AND deleted_at_utc IS NULL', [id]);
+  if (!row) return null;
+  const subtasks = (
+    await db.query(
+      'SELECT * FROM subtasks WHERE task_id = ? AND deleted_at_utc IS NULL ORDER BY sort_key, created_at_utc',
+      [id],
+    )
+  ).map(rowToSubtask);
+  const [occ] = await db.query(
+    `SELECT state FROM task_occurrences
+     WHERE task_id = ? AND occurrence_date = ? AND deleted_at_utc IS NULL`,
+    [id, today],
+  );
+  return {
+    task: rowToTask(row),
+    subtasks,
+    todayState: (occ?.['state'] as 'done' | 'skipped' | undefined) ?? null,
+  };
 }
