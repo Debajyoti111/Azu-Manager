@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { PlannedFiring } from '@azu/core';
+import { firingKey, type PlannedFiring } from '@azu/core';
+import type { FiringEvent } from '@azu/storage-sqlite';
+import type { NotificationsApi } from '@azu/ui';
 
 /** One JSON-mirror entry (DESIGN.md §8.1.1): everything Kotlin needs to post without Rust. */
 export interface MirrorEntry {
@@ -11,12 +13,8 @@ export interface MirrorEntry {
   readonly taskId: string;
 }
 
-export interface PendingEvent {
-  readonly type: 'delivered' | 'snoozed' | 'dismissed' | 'missed';
-  readonly firingKey: string;
-  readonly atUtc: number;
-  readonly untilUtc?: number;
-}
+/** Events the plugin queued (delivered, snoozed, dismissed, missed); see FiringEvent. */
+export type PendingEvent = FiringEvent;
 
 export interface NotificationStatus {
   readonly notificationsEnabled: boolean;
@@ -29,7 +27,7 @@ export interface NotificationStatus {
 }
 
 export const toMirrorEntry = (f: PlannedFiring): MirrorEntry => ({
-  firingKey: `${f.reminderId}|${f.occurrenceKey}`,
+  firingKey: firingKey(f.reminderId, f.occurrenceKey),
   fireAtUtc: f.fireAtUtc,
   title: f.title,
   delivery: f.delivery,
@@ -49,4 +47,26 @@ export const native = {
   openExactAlarmSettings: () => invoke('plugin:azu-native|open_exact_alarm_settings'),
   openNotificationSettings: () => invoke('plugin:azu-native|open_notification_settings'),
   openFullScreenSettings: () => invoke('plugin:azu-native|open_full_screen_settings'),
+};
+
+/** The screens' view of reminder permissions on Android (§8.1.1). */
+export const androidNotifications: NotificationsApi = {
+  status: async () => {
+    const s = await native.status();
+    return {
+      notificationsEnabled: s.notificationsEnabled,
+      exactAlarms: s.canScheduleExactAlarms,
+      fullScreen: s.canUseFullScreenIntent,
+    };
+  },
+  requestPermission: async () => (await native.requestNotificationPermission()).granted,
+  openExactAlarmSettings: async () => {
+    await native.openExactAlarmSettings();
+  },
+  openNotificationSettings: async () => {
+    await native.openNotificationSettings();
+  },
+  openFullScreenSettings: async () => {
+    await native.openFullScreenSettings();
+  },
 };

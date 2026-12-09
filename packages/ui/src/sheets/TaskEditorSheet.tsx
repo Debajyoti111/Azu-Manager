@@ -17,6 +17,7 @@ import { useApp, useData } from '../context.js';
 import { Loading } from '../components/Screen.js';
 import { Sheet } from '../components/Sheet.js';
 import { useToast } from '../components/UndoToast.js';
+import { RemindersSection } from './RemindersSection.js';
 
 const DAYS: readonly { day: Weekday; short: string; long: string }[] = [
   { day: 1, short: 'M', long: 'Monday' },
@@ -441,6 +442,8 @@ function EditorForm({
           </div>
         </fieldset>
       )}
+
+      <RemindersSection detail={detail} onChanged={refresh} />
 
       {habit && (
         <button

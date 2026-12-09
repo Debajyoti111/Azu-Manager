@@ -3,10 +3,12 @@ import type {
   DomainError,
   EntityId,
   HabitView,
+  NewReminder,
   NewTask,
   Project,
   ProjectDraft,
   ProjectView,
+  Reminder,
   QuickAddContext,
   Result,
   StatsView,
@@ -15,6 +17,22 @@ import type {
   TaskEdit,
   TodayView,
 } from '@azu/core';
+
+/** What the device allows for reminders (§8.1.1); absent where the platform has none yet. */
+export interface ReminderAccess {
+  readonly notificationsEnabled: boolean;
+  /** Without it alarms may be a few minutes late. */
+  readonly exactAlarms: boolean;
+  readonly fullScreen: boolean;
+}
+
+export interface NotificationsApi {
+  status(): Promise<ReminderAccess>;
+  requestPermission(): Promise<boolean>;
+  openExactAlarmSettings(): Promise<void>;
+  openNotificationSettings(): Promise<void>;
+  openFullScreenSettings(): Promise<void>;
+}
 
 export interface TodayData {
   readonly view: TodayView;
@@ -25,6 +43,7 @@ export interface TodayData {
 export interface TaskDetail {
   readonly task: Task;
   readonly subtasks: readonly Subtask[];
+  readonly reminders: readonly Reminder[];
   /** Today's state for a habit, so the editor can offer Skip. */
   readonly todayState: 'done' | 'skipped' | null;
 }
@@ -61,6 +80,10 @@ export interface AzuApi {
     done: boolean,
   ): Promise<Result<null, DomainError>>;
   createProject(draft: ProjectDraft): Promise<Result<Project, DomainError>>;
+  addReminder(taskId: EntityId, input: NewReminder): Promise<Result<Reminder, DomainError>>;
+  deleteReminder(taskId: EntityId, reminderId: EntityId): Promise<Result<null, DomainError>>;
+  /** Present on Android; the desktop and web reminder paths come in later phases. */
+  readonly notifications?: NotificationsApi | undefined;
 }
 
 export function errorText(e: DomainError): string {

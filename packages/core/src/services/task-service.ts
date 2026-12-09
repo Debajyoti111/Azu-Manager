@@ -8,6 +8,12 @@ import type { IdPort } from '../ports/id.js';
 import type { StoragePort, UnitOfWork, XpAward } from '../ports/storage.js';
 import { newSyncMeta } from '../entities/sync-meta.js';
 import type { Subtask } from '../entities/subtask.js';
+import {
+  validateReminderFor,
+  type Reminder,
+  type ReminderDelivery,
+  type ReminderTrigger,
+} from '../entities/reminder.js';
 import { validateProjectDraft, type Project, type ProjectDraft } from '../entities/project.js';
 import {
   defaultStatus,
@@ -44,6 +50,13 @@ export interface TaskEdit {
   readonly description?: string;
   readonly schedule?: TaskSchedule;
   readonly projectId?: EntityId | null;
+}
+
+export interface NewReminder {
+  readonly delivery: ReminderDelivery;
+  readonly trigger: ReminderTrigger;
+  /** Default 10 (§4.2). */
+  readonly snoozeMinutes?: number;
 }
 
 export interface NewTask {
@@ -177,6 +190,59 @@ export class TaskService {
         return ok(project);
       },
     );
+  }
+
+  /** Phase 1 caps reminders per task so one task cannot crowd the 100-entry window. */
+  static readonly MAX_REMINDERS_PER_TASK = 5;
+
+  async addReminder(taskId: EntityId, input: NewReminder): Promise<Result<Reminder, DomainError>> {
+    const snooze = input.snoozeMinutes ?? 10;
+    const result = await this.deps.storage.runInTransaction(
+      async (uow): Promise<Result<Reminder, DomainError>> => {
+        const task = await uow.getTask(taskId);
+        if (!task || task.deletedAtUtc !== null)
+          return err({ kind: 'not_found', entity: 'task', id: taskId });
+        const trigger = validateReminderFor(task.schedule, input.trigger, snooze);
+        if (!trigger.ok) return trigger;
+        const live = (await uow.listReminders(taskId)).filter((r) => r.deletedAtUtc === null);
+        if (live.length >= TaskService.MAX_REMINDERS_PER_TASK)
+          return err(validation('reminders', 'a task can have up to 5 reminders'));
+        const reminder: Reminder = {
+          ...newSyncMeta(uow.nowUtcMs, await uow.nextHlc()),
+          id: this.deps.ids.newId(),
+          targetType: 'task',
+          targetId: taskId,
+          delivery: input.delivery,
+          trigger: trigger.value,
+          snoozeMinutes: snooze,
+          enabled: true,
+        };
+        await uow.putReminder(reminder);
+        return ok(reminder);
+      },
+    );
+    if (result.ok) this.changed([taskId]);
+    return result;
+  }
+
+  async deleteReminder(taskId: EntityId, reminderId: EntityId): Promise<Result<null, DomainError>> {
+    const result = await this.deps.storage.runInTransaction(
+      async (uow): Promise<Result<null, DomainError>> => {
+        const reminder = (await uow.listReminders(taskId)).find(
+          (r) => r.id === reminderId && r.deletedAtUtc === null,
+        );
+        if (!reminder) return err({ kind: 'not_found', entity: 'reminder', id: reminderId });
+        await uow.putReminder({
+          ...reminder,
+          deletedAtUtc: uow.nowUtcMs,
+          updatedAtUtc: uow.nowUtcMs,
+          hlc: await uow.nextHlc(),
+        });
+        return ok(null);
+      },
+    );
+    if (result.ok) this.changed([taskId]);
+    return result;
   }
 
   private async award(

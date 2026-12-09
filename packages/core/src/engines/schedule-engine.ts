@@ -165,6 +165,18 @@ export interface WindowInput {
 export const occurrenceKey = (taskId: EntityId, date: CivilDate, time: WallTime): string =>
   `${taskId}:${date}:${time}`;
 
+/** One firing's id across the app, the JSON mirror and reminder_firings (§8.1.1). */
+export const firingKey = (reminderId: EntityId, occKey: string): string =>
+  `${reminderId}|${occKey}`;
+
+export function parseFiringKey(
+  key: string,
+): { reminderId: EntityId; occurrenceKey: string } | null {
+  const bar = key.indexOf('|');
+  if (bar <= 0 || bar === key.length - 1) return null;
+  return { reminderId: key.slice(0, bar) as EntityId, occurrenceKey: key.slice(bar + 1) };
+}
+
 export function expandReminderWindow(input: WindowInput): PlannedFiring[] {
   const days = input.days ?? 7;
   const max = input.maxEntries ?? 100;

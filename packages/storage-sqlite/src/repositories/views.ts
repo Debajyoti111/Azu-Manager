@@ -14,11 +14,12 @@ import {
   type IanaTimezone,
   type ProjectView,
   type StatsView,
+  type Reminder,
   type Subtask,
   type Task,
 } from '@azu/core';
 import type { SqlRunner } from '../driver.js';
-import { rowToProject, rowToSubtask, rowToTask } from './rows.js';
+import { rowToProject, rowToReminder, rowToSubtask, rowToTask } from './rows.js';
 
 /** Days of history behind habit strength; the EMA forgets older days anyway. */
 const STRENGTH_DAYS = 60;
@@ -143,6 +144,7 @@ export async function loadStats(db: SqlRunner, today: CivilDate): Promise<StatsV
 export interface TaskDetailView {
   readonly task: Task;
   readonly subtasks: Subtask[];
+  readonly reminders: Reminder[];
   readonly todayState: 'done' | 'skipped' | null;
 }
 
@@ -160,6 +162,13 @@ export async function loadTaskDetail(
       [id],
     )
   ).map(rowToSubtask);
+  const reminders = (
+    await db.query(
+      `SELECT * FROM reminders WHERE target_type = 'task' AND target_id = ? AND deleted_at_utc IS NULL
+       ORDER BY created_at_utc`,
+      [id],
+    )
+  ).map(rowToReminder);
   const [occ] = await db.query(
     `SELECT state FROM task_occurrences
      WHERE task_id = ? AND occurrence_date = ? AND deleted_at_utc IS NULL`,
@@ -168,6 +177,7 @@ export async function loadTaskDetail(
   return {
     task: rowToTask(row),
     subtasks,
+    reminders,
     todayState: (occ?.['state'] as 'done' | 'skipped' | undefined) ?? null,
   };
 }

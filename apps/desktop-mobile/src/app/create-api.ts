@@ -18,7 +18,7 @@ import {
   SqliteStore,
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
-import type { AzuApi } from '@azu/ui';
+import type { AzuApi, NotificationsApi } from '@azu/ui';
 
 export interface ApiDeps {
   readonly db: SqliteExecutor;
@@ -27,6 +27,7 @@ export interface ApiDeps {
   readonly dateOrder: DateOrder;
   readonly dayStartsAt: () => WallTime;
   readonly onRemindersMayChange?: (taskIds: readonly EntityId[]) => void;
+  readonly notifications?: NotificationsApi;
 }
 
 /**
@@ -70,5 +71,8 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     addSubtask: (taskId, text) => service.addSubtask(taskId, text),
     setSubtaskDone: (taskId, subtaskId, done) => service.setSubtaskDone(taskId, subtaskId, done),
     createProject: (draft) => service.createProject(draft),
+    addReminder: (taskId, input) => service.addReminder(taskId, input),
+    deleteReminder: (taskId, reminderId) => service.deleteReminder(taskId, reminderId),
+    notifications: deps.notifications,
   };
 }

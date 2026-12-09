@@ -94,4 +94,25 @@ describe('Phase 1 screens on the real api', () => {
     await screen.findByRole('progressbar', { name: 'Move house progress' });
     expect(screen.getByText('0 of 0 tasks done')).toBeTruthy();
   });
+
+  it('adds and removes a reminder from the editor', async () => {
+    const env = await boot();
+    await quickAdd('Dentist today 3pm');
+    fireEvent.click(await screen.findByRole('button', { name: /^Dentist/ }));
+    const editor = await screen.findByRole('dialog', { name: 'Edit' });
+    fireEvent.click(await within(editor).findByRole('button', { name: 'Alarm' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Before start' }));
+    fireEvent.change(within(editor).getByLabelText('How long before'), { target: { value: '30' } });
+    fireEvent.click(within(editor).getByRole('button', { name: 'Add reminder' }));
+    await within(editor).findByText('Alarm · 30 min before');
+    expect(env.raw.prepare('SELECT delivery, offset_minutes AS m FROM reminders').get()).toEqual({
+      delivery: 'alarm',
+      m: 30,
+    });
+    fireEvent.click(within(editor).getByRole('button', { name: 'Remove Alarm · 30 min before' }));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(within(editor).queryByText('Alarm · 30 min before')).toBeNull();
+  });
 });

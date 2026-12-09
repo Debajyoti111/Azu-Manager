@@ -6,6 +6,8 @@ import '@azu/ui/azu.css';
 import { createAzuApi } from './app/create-api.js';
 import { cryptoIds, defaultDayStartsAt, localeDateOrder, systemClock } from './app/platform.js';
 import { tauriExecutor } from './adapters/tauri-executor.js';
+import { androidNotifications, native } from './adapters/native.js';
+import { createReminderSync } from './app/reminder-sync.js';
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('missing #root');
@@ -24,13 +26,37 @@ async function start(): Promise<void> {
   }
   const db = tauriExecutor();
   await ensureDeviceState(db, cryptoIds, systemClock);
+  // Android is the Phase 1 target; Windows toasts (Phase 2) plug in the same way.
+  const android = /Android/i.test(navigator.userAgent);
+  const reminders = android
+    ? createReminderSync({
+        db,
+        clock: systemClock,
+        plugin: native,
+        onError: (e) => {
+          console.error('reminder window rebuild failed', e);
+        },
+      })
+    : null;
+  const sync = () => {
+    void reminders?.request();
+  };
   const api = createAzuApi({
     db,
     clock: systemClock,
     ids: cryptoIds,
     dateOrder: localeDateOrder(),
     dayStartsAt: defaultDayStartsAt,
+    onRemindersMayChange: sync,
+    ...(android ? { notifications: androidNotifications } : {}),
   });
+  // Every start rebuilds the window (heals any missed re-arm), as does every return to the
+  // app (applies snoozes made from the notification) and an hourly tick (rolls the 7 days).
+  sync();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') sync();
+  });
+  setInterval(sync, 60 * 60 * 1000);
   root.render(
     <StrictMode>
       <AzuApp api={api} appVersion={__APP_VERSION__} />

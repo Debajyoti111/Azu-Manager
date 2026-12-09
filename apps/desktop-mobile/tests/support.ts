@@ -80,5 +80,5 @@ export async function testApi(nowUtc = Date.parse('2026-12-09T09:00:00Z')) {
     dayStartsAt: () => unwrap(parseWallTime('00:00')),
     onRemindersMayChange: (taskIds) => reminderChanges.push([...taskIds]),
   });
-  return { api, raw, clock, reminderChanges };
+  return { api, raw, db, clock, reminderChanges };
 }

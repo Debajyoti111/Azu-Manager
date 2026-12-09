@@ -19,3 +19,9 @@ export {
   loadTaskDetail,
   type TaskDetailView,
 } from './repositories/views.js';
+export {
+  applyFiringEvents,
+  buildReminderWindow,
+  type FiringEvent,
+  type WindowOptions,
+} from './repositories/reminder-window.js';
