@@ -2,7 +2,7 @@
 
 ## Project Stack (Fill In)
 - Targets: Web, Android, Windows
-- Build / Test / Lint: `<your commands here>`
+- Build / Test / Lint: `npm run typecheck`, `npm test`, `npm run lint` (all three: `npm run check`); Rust: `npm run test:rust`; Android debug APK: `npm run android:build`
 
 ## 1. Architecture & Boundaries (Clean Architecture + APoSD)
 - **Dependency rule:** Core domain logic must never import UI frameworks, DOM, Android, or Windows APIs. Platform layers depend inward on core interfaces.
