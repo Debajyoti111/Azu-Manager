@@ -10,7 +10,10 @@ echo "zipalign: ok"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-unzip -q "$apk" 'lib/*' -d "$work" || { echo "no native libraries"; exit 1; }
+# Name the libraries explicitly: some unzip builds (Git for Windows) mis-handle wildcards.
+mapfile -t libs < <(unzip -Z1 "$apk" | grep -E '^lib/.*[.]so$' || true)
+[ "${#libs[@]}" -gt 0 ] || { echo "no native libraries"; exit 1; }
+unzip -q "$apk" "${libs[@]}" -d "$work"
 fail=0
 for so in "$work"/lib/arm64-v8a/*.so "$work"/lib/x86_64/*.so; do
   [ -e "$so" ] || continue

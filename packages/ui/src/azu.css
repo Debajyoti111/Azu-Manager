@@ -485,6 +485,10 @@ textarea.azu-input {
   background: var(--azu-raised);
 }
 
+.azu-onboarding {
+  padding: var(--azu-top) var(--azu-right) var(--azu-bottom) var(--azu-left);
+}
+
 .azu-onboarding h1 {
   margin: 0.5rem 0;
   font-size: 1.5rem;
