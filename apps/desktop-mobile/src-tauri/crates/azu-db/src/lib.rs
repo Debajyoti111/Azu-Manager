@@ -191,11 +191,12 @@ impl Db {
     /// call and by the background reaper.
     fn reap(&self, w: &mut Writer) {
         if let Some(tx) = &w.tx
-            && tx.last_used.elapsed() > self.0.idle_timeout {
-                let _ = self.0.trust.run(|| w.conn.execute_batch("ROLLBACK"));
-                w.tx = None;
-                self.0.released.notify_all();
-            }
+            && tx.last_used.elapsed() > self.0.idle_timeout
+        {
+            let _ = self.0.trust.run(|| w.conn.execute_batch("ROLLBACK"));
+            w.tx = None;
+            self.0.released.notify_all();
+        }
     }
 
     pub fn reap_idle(&self) {

@@ -1,0 +1,16 @@
+[package]
+name = "tauri-plugin-azu-native"
+version = "0.1.0"
+edition = "2024"
+description = "Azu Manager's Android side: reminder channels, AlarmManager, receivers, the JSON mirror and file pickers."
+publish = false
+links = "tauri-plugin-azu-native"
+
+[dependencies]
+tauri = "2.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[build-dependencies]
+tauri-plugin = { version = "2.8", features = ["build"] }

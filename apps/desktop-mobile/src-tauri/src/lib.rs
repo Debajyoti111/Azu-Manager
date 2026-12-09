@@ -1,0 +1,132 @@
+//! Azu Manager's Tauri shell: opens the database before the webview can query, exposes the
+//! narrow IPC commands of DESIGN.md §10.2, and registers the Android plugin.
+
+mod files;
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use azu_db::{Db, DbError, ExecResult, IpcError, ReadOnlyReason};
+use serde::Serialize;
+use serde_json::{Map, Value};
+use tauri::Manager;
+
+/// Either an open database or the reason it could not be opened at all.
+pub enum DbState {
+    Ready(Db),
+    Failed(String),
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn db(state: &DbState) -> Result<Db, IpcError> {
+    match state {
+        DbState::Ready(db) => Ok(db.clone()),
+        DbState::Failed(m) => Err(IpcError {
+            code: "unavailable",
+            message: m.clone(),
+        }),
+    }
+}
+
+/// Runs a database call off the async runtime's workers: a call may wait up to the lock
+/// timeout for another flow's transaction.
+async fn blocking<T: Send + 'static>(
+    state: tauri::State<'_, DbState>,
+    f: impl FnOnce(Db) -> Result<T, DbError> + Send + 'static,
+) -> Result<T, IpcError> {
+    let db = db(&state)?;
+    tauri::async_runtime::spawn_blocking(move || f(db).map_err(IpcError::from))
+        .await
+        .map_err(|e| IpcError {
+            code: "internal",
+            message: e.to_string(),
+        })?
+}
+
+#[tauri::command]
+async fn db_query(
+    state: tauri::State<'_, DbState>,
+    sql: String,
+    params: Vec<Value>,
+    handle: Option<u64>,
+) -> Result<Vec<Map<String, Value>>, IpcError> {
+    blocking(state, move |db| db.query(&sql, &params, handle)).await
+}
+
+#[tauri::command]
+async fn db_exec(
+    state: tauri::State<'_, DbState>,
+    sql: String,
+    params: Vec<Value>,
+    handle: Option<u64>,
+) -> Result<ExecResult, IpcError> {
+    blocking(state, move |db| db.exec(&sql, &params, handle)).await
+}
+
+#[tauri::command]
+async fn tx_begin(state: tauri::State<'_, DbState>) -> Result<u64, IpcError> {
+    blocking(state, |db| db.tx_begin()).await
+}
+
+#[tauri::command]
+async fn tx_commit(state: tauri::State<'_, DbState>, handle: u64) -> Result<(), IpcError> {
+    blocking(state, move |db| db.tx_commit(handle)).await
+}
+
+#[tauri::command]
+async fn tx_rollback(state: tauri::State<'_, DbState>, handle: u64) -> Result<(), IpcError> {
+    blocking(state, move |db| db.tx_rollback(handle)).await
+}
+
+#[derive(Serialize)]
+struct DbStatus {
+    read_only: Option<ReadOnlyReason>,
+}
+
+#[tauri::command]
+fn db_status(state: tauri::State<'_, DbState>) -> Result<DbStatus, IpcError> {
+    let db = db(&state)?;
+    Ok(DbStatus {
+        read_only: db.read_only_reason().cloned(),
+    })
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_azu_native::init())
+        .setup(|app| {
+            // Migrations run here, in Rust, before the webview gets a handle (§5).
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            let state =
+                match Db::open_app(&dir.join("azu.sqlite"), &dir.join("snapshots"), now_ms()) {
+                    Ok(db) => {
+                        db.spawn_reaper();
+                        DbState::Ready(db)
+                    }
+                    Err(e) => DbState::Failed(e.to_string()),
+                };
+            app.manage(state);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            db_query,
+            db_exec,
+            tx_begin,
+            tx_commit,
+            tx_rollback,
+            db_status,
+            files::spike_save_document,
+            files::spike_open_document,
+            files::spike_pick_folder,
+            files::spike_write_to_folder,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Azu Manager");
+}

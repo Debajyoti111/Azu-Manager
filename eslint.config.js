@@ -30,6 +30,7 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      '**/dist-types/**',
       '**/node_modules/**',
       '**/target/**',
       '**/gen/**',

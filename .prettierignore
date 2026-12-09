@@ -10,3 +10,5 @@ opencode.jsonc
 .claude
 .agents
 apps/desktop-mobile/src-tauri
+dist-types
+android-plugin

@@ -1,0 +1,320 @@
+package app.azu.nativebridge
+
+import android.Manifest
+import android.app.Activity
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import android.provider.Settings
+import android.webkit.WebView
+import androidx.activity.result.ActivityResult
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import app.tauri.PermissionState
+import app.tauri.annotation.ActivityCallback
+import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+import java.io.FileNotFoundException
+
+private const val NOTIFICATIONS = "notifications"
+private const val PREFS = "azu_native"
+private const val PREF_FOLDER = "backup_folder_tree_uri"
+
+// Bounds on what the app may hand over; anything outside them is a bug in the caller.
+private const val MAX_WINDOW = 100
+private const val MAX_TITLE = 200
+private const val MAX_SNOOZE_MINUTES = 24 * 60
+
+@InvokeArg
+class EntryArg {
+  lateinit var firingKey: String
+  var fireAtUtc: Long = 0
+  lateinit var title: String
+  lateinit var delivery: String
+  var snoozeMinutes: Int = 0
+  lateinit var taskId: String
+}
+
+@InvokeArg
+class SetWindowArgs {
+  lateinit var entries: List<EntryArg>
+}
+
+@InvokeArg
+class CreateDocumentArgs {
+  lateinit var name: String
+  lateinit var mime: String
+}
+
+@InvokeArg
+class OpenDocumentArgs {
+  lateinit var mime: String
+}
+
+/**
+ * Android side of Azu's native bridge (DESIGN.md §2, §8.1.1, §10). Reminder commands are
+ * called from JS; the document and folder commands are called only from Rust, which receives
+ * a detached file descriptor, so no content URI or fd ever reaches the web view.
+ */
+@TauriPlugin(
+  permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = NOTIFICATIONS)],
+)
+class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
+  private val ctx: Context get() = activity.applicationContext
+
+  override fun load(webView: WebView) {
+    super.load(webView)
+    Reminders.ensureChannels(ctx)
+    exposeInsets(webView)
+  }
+
+  /**
+   * Safe-area and keyboard insets as CSS variables (--azu-inset-*), because env(safe-area-*)
+   * is unreliable in Android WebView and does not include the keyboard.
+   */
+  private fun exposeInsets(webView: WebView) {
+    ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+      val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+      val density = view.resources.displayMetrics.density
+      fun css(px: Int) = "${(px / density).toInt()}px"
+      val bottom = maxOf(bars.bottom, ime.bottom)
+      val js = "(function(s){s.setProperty('--azu-inset-top','${css(bars.top)}');" +
+        "s.setProperty('--azu-inset-right','${css(bars.right)}');" +
+        "s.setProperty('--azu-inset-bottom','${css(bottom)}');" +
+        "s.setProperty('--azu-inset-left','${css(bars.left)}');" +
+        "s.setProperty('--azu-keyboard','${css(ime.bottom)}');})(document.documentElement.style)"
+      webView.post { webView.evaluateJavascript(js, null) }
+      insets
+    }
+    webView.post { ViewCompat.requestApplyInsets(webView) }
+  }
+
+  // ---- Reminders ----
+
+  @Command
+  fun setWindow(invoke: Invoke) {
+    val args = invoke.parseArgs(SetWindowArgs::class.java)
+    val window = try {
+      validateWindow(args.entries)
+    } catch (e: IllegalArgumentException) {
+      invoke.reject(e.message, "invalid_window")
+      return
+    }
+    try {
+      Mirror.withLock {
+        val now = System.currentTimeMillis()
+        val state = Mirror.read(ctx)
+        Mirror.write(ctx, MirrorState(Mirror.mergeWindow(state.entries, window, now), state.armed))
+        Reminders.deliverDueAndRearm(ctx, now)
+      }
+      invoke.resolve()
+    } catch (e: Exception) {
+      invoke.reject("could not write the reminder window", "io", e)
+    }
+  }
+
+  private fun validateWindow(entries: List<EntryArg>): List<MirrorEntry> {
+    require(entries.size <= MAX_WINDOW) { "window has ${entries.size} entries, max $MAX_WINDOW" }
+    val keys = HashSet<String>()
+    return entries.map { e ->
+      require(e.firingKey.isNotEmpty() && keys.add(e.firingKey)) { "empty or duplicate firingKey" }
+      require(e.fireAtUtc > 0) { "fireAtUtc must be positive" }
+      require(e.title.length in 1..MAX_TITLE) { "title length must be 1..$MAX_TITLE" }
+      require(e.delivery == MirrorEntry.DELIVERY_ALARM || e.delivery == MirrorEntry.DELIVERY_NOTIFICATION) {
+        "unknown delivery ${e.delivery}"
+      }
+      require(e.snoozeMinutes in 1..MAX_SNOOZE_MINUTES) { "snoozeMinutes out of range" }
+      require(e.taskId.isNotEmpty()) { "empty taskId" }
+      MirrorEntry(e.firingKey, e.fireAtUtc, e.title, e.delivery, e.snoozeMinutes, e.taskId)
+    }
+  }
+
+  @Command
+  fun takePendingEvents(invoke: Invoke) {
+    val events = Mirror.withLock { Mirror.takeEvents(ctx) }
+    invoke.resolve(JSObject().put("events", events))
+  }
+
+  @Command
+  fun notificationStatus(invoke: Invoke) {
+    val nm = ctx.getSystemService(NotificationManager::class.java)
+    invoke.resolve(
+      JSObject()
+        .put("notificationsEnabled", NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+        .put("canScheduleExactAlarms", Reminders.canScheduleExact(ctx))
+        .put("canUseFullScreenIntent", Reminders.canUseFullScreen(ctx))
+        .put("alarmChannelImportance", nm.getNotificationChannel(Reminders.CHANNEL_ALARMS)?.importance ?: -1)
+        .put("reminderChannelImportance", nm.getNotificationChannel(Reminders.CHANNEL_REMINDERS)?.importance ?: -1)
+        .put("manufacturer", Build.MANUFACTURER)
+        .put("sdkInt", Build.VERSION.SDK_INT),
+    )
+  }
+
+  @Command
+  fun requestNotificationPermission(invoke: Invoke) {
+    // Before Android 13 notifications need no runtime permission, only the app-level switch.
+    if (Build.VERSION.SDK_INT < 33 || getPermissionState(NOTIFICATIONS) == PermissionState.GRANTED) {
+      resolveGranted(invoke)
+    } else {
+      requestPermissionForAlias(NOTIFICATIONS, invoke, "notificationPermissionResult")
+    }
+  }
+
+  @PermissionCallback
+  private fun notificationPermissionResult(invoke: Invoke) = resolveGranted(invoke)
+
+  private fun resolveGranted(invoke: Invoke) =
+    invoke.resolve(JSObject().put("granted", NotificationManagerCompat.from(ctx).areNotificationsEnabled()))
+
+  @Command
+  fun openExactAlarmSettings(invoke: Invoke) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return invoke.resolve()
+    openSettings(invoke, Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri()))
+  }
+
+  @Command
+  fun openNotificationSettings(invoke: Invoke) {
+    openSettings(
+      invoke,
+      Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName),
+    )
+  }
+
+  @Command
+  fun openFullScreenSettings(invoke: Invoke) {
+    if (Build.VERSION.SDK_INT < 34) return invoke.resolve()
+    openSettings(invoke, Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, packageUri()))
+  }
+
+  private fun packageUri(): Uri = Uri.parse("package:${ctx.packageName}")
+
+  private fun openSettings(invoke: Invoke, intent: Intent) {
+    try {
+      activity.startActivity(intent)
+    } catch (e: Exception) {
+      // Some makers remove these screens; the app-details page always exists.
+      activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()))
+    }
+    invoke.resolve()
+  }
+
+  // ---- Documents and the backup folder (called from Rust only) ----
+
+  @Command
+  fun createDocument(invoke: Invoke) {
+    val args = invoke.parseArgs(CreateDocumentArgs::class.java)
+    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+      .addCategory(Intent.CATEGORY_OPENABLE)
+      .setType(args.mime)
+      .putExtra(Intent.EXTRA_TITLE, args.name)
+    startActivityForResult(invoke, intent, "createDocumentResult")
+  }
+
+  @ActivityCallback
+  private fun createDocumentResult(invoke: Invoke, result: ActivityResult) =
+    resolveFd(invoke, result) { uri -> openForWrite(uri) }
+
+  @Command
+  fun openDocument(invoke: Invoke) {
+    val args = invoke.parseArgs(OpenDocumentArgs::class.java)
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(args.mime)
+    startActivityForResult(invoke, intent, "openDocumentResult")
+  }
+
+  @ActivityCallback
+  private fun openDocumentResult(invoke: Invoke, result: ActivityResult) =
+    resolveFd(invoke, result) { uri -> ctx.contentResolver.openFileDescriptor(uri, "r") }
+
+  @Command
+  fun pickFolder(invoke: Invoke) {
+    startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "pickFolderResult")
+  }
+
+  @ActivityCallback
+  private fun pickFolderResult(invoke: Invoke, result: ActivityResult) {
+    val uri = result.data?.data
+    if (result.resultCode != Activity.RESULT_OK || uri == null) {
+      invoke.resolve(JSObject().put("picked", false))
+      return
+    }
+    try {
+      // Persisted so automatic backups can write there after a restart without asking again.
+      ctx.contentResolver.takePersistableUriPermission(
+        uri,
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+      )
+      val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      prefs.getString(PREF_FOLDER, null)?.let { old ->
+        if (old != uri.toString()) {
+          runCatching {
+            ctx.contentResolver.releasePersistableUriPermission(
+              Uri.parse(old),
+              Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+          }
+        }
+      }
+      prefs.edit().putString(PREF_FOLDER, uri.toString()).apply()
+      invoke.resolve(JSObject().put("picked", true))
+    } catch (e: SecurityException) {
+      invoke.reject("the folder did not grant lasting access", "folder_access", e)
+    }
+  }
+
+  @Command
+  fun createInFolder(invoke: Invoke) {
+    val args = invoke.parseArgs(CreateDocumentArgs::class.java)
+    val tree = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PREF_FOLDER, null)?.let(Uri::parse)
+    if (tree == null) {
+      invoke.reject("no backup folder picked", "no_folder")
+      return
+    }
+    try {
+      val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+      val doc = DocumentsContract.createDocument(ctx.contentResolver, parent, args.mime, args.name)
+        ?: throw FileNotFoundException("provider refused to create ${args.name}")
+      val pfd = openForWrite(doc) ?: throw FileNotFoundException("could not open ${args.name}")
+      invoke.resolve(JSObject().put("fd", pfd.detachFd()))
+    } catch (e: SecurityException) {
+      // The user revoked access or removed the folder: they must pick it again.
+      invoke.reject("backup folder access was lost", "folder_access", e)
+    } catch (e: Exception) {
+      invoke.reject("could not create ${args.name}", "io", e)
+    }
+  }
+
+  /** "wt" truncates; some providers support only "w", which is fine for a new document. */
+  private fun openForWrite(uri: Uri): ParcelFileDescriptor? =
+    try {
+      ctx.contentResolver.openFileDescriptor(uri, "wt")
+    } catch (e: Exception) {
+      ctx.contentResolver.openFileDescriptor(uri, "w")
+    }
+
+  private fun resolveFd(invoke: Invoke, result: ActivityResult, open: (Uri) -> ParcelFileDescriptor?) {
+    val uri = result.data?.data
+    if (result.resultCode != Activity.RESULT_OK || uri == null) {
+      invoke.resolve(JSObject().put("cancelled", true))
+      return
+    }
+    try {
+      val pfd = open(uri) ?: throw FileNotFoundException("provider returned no descriptor")
+      // Ownership of the fd passes to Rust, which wraps and closes it.
+      invoke.resolve(JSObject().put("fd", pfd.detachFd()))
+    } catch (e: Exception) {
+      invoke.reject("could not open the document", "io", e)
+    }
+  }
+}

@@ -1,0 +1,205 @@
+## Default Permission
+
+Reminder window, pending events and the permission/settings screens.
+
+#### This default permission set includes the following:
+
+- `allow-set-window`
+- `allow-take-pending-events`
+- `allow-notification-status`
+- `allow-request-notification-permission`
+- `allow-open-exact-alarm-settings`
+- `allow-open-notification-settings`
+- `allow-open-full-screen-settings`
+
+## Permission Table
+
+<table>
+<tr>
+<th>Identifier</th>
+<th>Description</th>
+</tr>
+
+
+<tr>
+<td>
+
+`azu-native:allow-notification-status`
+
+</td>
+<td>
+
+Enables the notification_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-notification-status`
+
+</td>
+<td>
+
+Denies the notification_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-open-exact-alarm-settings`
+
+</td>
+<td>
+
+Enables the open_exact_alarm_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-open-exact-alarm-settings`
+
+</td>
+<td>
+
+Denies the open_exact_alarm_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-open-full-screen-settings`
+
+</td>
+<td>
+
+Enables the open_full_screen_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-open-full-screen-settings`
+
+</td>
+<td>
+
+Denies the open_full_screen_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-open-notification-settings`
+
+</td>
+<td>
+
+Enables the open_notification_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-open-notification-settings`
+
+</td>
+<td>
+
+Denies the open_notification_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-request-notification-permission`
+
+</td>
+<td>
+
+Enables the request_notification_permission command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-request-notification-permission`
+
+</td>
+<td>
+
+Denies the request_notification_permission command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-set-window`
+
+</td>
+<td>
+
+Enables the set_window command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-set-window`
+
+</td>
+<td>
+
+Denies the set_window command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-take-pending-events`
+
+</td>
+<td>
+
+Enables the take_pending_events command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-take-pending-events`
+
+</td>
+<td>
+
+Denies the take_pending_events command without any pre-configured scope.
+
+</td>
+</tr>
+</table>
