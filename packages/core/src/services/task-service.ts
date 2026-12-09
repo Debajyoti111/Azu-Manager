@@ -8,6 +8,7 @@ import type { IdPort } from '../ports/id.js';
 import type { StoragePort, UnitOfWork, XpAward } from '../ports/storage.js';
 import { newSyncMeta } from '../entities/sync-meta.js';
 import type { Subtask } from '../entities/subtask.js';
+import { validateProjectDraft, type Project, type ProjectDraft } from '../entities/project.js';
 import {
   defaultStatus,
   fitScheduleToProject,
@@ -36,6 +37,13 @@ export interface TaskServiceDeps {
   readonly dayStartsAt: () => WallTime;
   /** Called after every commit that can change a reminder firing (§8.1.1, "done things never ring"). */
   readonly onRemindersMayChange?: (taskIds: readonly EntityId[]) => void;
+}
+
+export interface TaskEdit {
+  readonly title?: string;
+  readonly description?: string;
+  readonly schedule?: TaskSchedule;
+  readonly projectId?: EntityId | null;
 }
 
 export interface NewTask {
@@ -102,6 +110,73 @@ export class TaskService {
       },
     );
     return result;
+  }
+
+  /**
+   * Edits a task's fields. A one-off task stays one-off and a habit stays a habit, because
+   * their history (completion vs per-day occurrences) and statuses differ.
+   */
+  async updateTask(taskId: EntityId, edit: TaskEdit): Promise<Result<Task, DomainError>> {
+    const title = edit.title === undefined ? null : validateTitle(edit.title);
+    if (title && !title.ok) return title;
+    if ((edit.description ?? '').length > 50_000)
+      return err(validation('description', 'description is too long'));
+    const checked = edit.schedule === undefined ? null : validateSchedule(edit.schedule);
+    if (checked && !checked.ok) return checked;
+    const result = await this.deps.storage.runInTransaction(
+      async (uow): Promise<Result<Task, DomainError>> => {
+        const task = await uow.getTask(taskId);
+        if (!task || task.deletedAtUtc !== null)
+          return err({ kind: 'not_found', entity: 'task', id: taskId });
+        let schedule = checked?.value ?? task.schedule;
+        if (schedule.kind !== task.schedule.kind)
+          return err(validation('schedule', 'a task cannot become a habit, or a habit a task'));
+        const projectId = edit.projectId === undefined ? task.projectId : edit.projectId;
+        if (projectId !== null) {
+          const project = await uow.getProject(projectId);
+          if (!project || project.deletedAtUtc !== null)
+            return err({ kind: 'not_found', entity: 'project', id: projectId });
+          const fitted = fitScheduleToProject(schedule, project.dates);
+          if (!fitted.ok) return fitted;
+          schedule = fitted.value;
+        }
+        const next: Task = {
+          ...task,
+          title: title?.value ?? task.title,
+          description: edit.description ?? task.description,
+          schedule,
+          projectId,
+          updatedAtUtc: uow.nowUtcMs,
+          hlc: await uow.nextHlc(),
+        };
+        await uow.putTask(next);
+        return ok(next);
+      },
+    );
+    if (result.ok) this.changed([taskId]);
+    return result;
+  }
+
+  async createProject(draft: ProjectDraft): Promise<Result<Project, DomainError>> {
+    const checked = validateProjectDraft(draft);
+    if (!checked.ok) return checked;
+    const d = checked.value;
+    return this.deps.storage.runInTransaction(
+      async (uow): Promise<Result<Project, DomainError>> => {
+        const project: Project = {
+          ...newSyncMeta(uow.nowUtcMs, await uow.nextHlc()),
+          id: this.deps.ids.newId(),
+          title: d.title,
+          description: d.description ?? '',
+          dates: d.dates,
+          status: 'active',
+          colorToken: d.colorToken ?? 'indigo',
+          iconToken: d.iconToken ?? 'folder',
+        };
+        await uow.putProject(project);
+        return ok(project);
+      },
+    );
   }
 
   private async award(
