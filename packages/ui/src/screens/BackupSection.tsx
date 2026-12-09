@@ -63,8 +63,8 @@ export function BackupSection() {
       </h2>
       <p>{lastBackupText(daysSince(status?.lastBackupUtc ?? null, now()))}</p>
       <p className="azu-muted">
-        Your data lives only on this phone. A backup file is the copy that survives a lost or reset
-        phone.
+        Your data lives only on this device. A backup file is the copy that survives a lost or reset
+        device.
       </p>
       <div className="azu-form">
         <button
@@ -92,8 +92,8 @@ export function BackupSection() {
         {confirming ? (
           <div role="alertdialog" aria-labelledby="azu-restore-q" className="azu-hero">
             <p id="azu-restore-q">
-              Replace everything on this phone with the backup you pick? Your current data is saved
-              on the phone first.
+              Replace everything on this device with the backup you pick? Your current data is saved
+              on the device first.
             </p>
             <div className="azu-actions">
               <button

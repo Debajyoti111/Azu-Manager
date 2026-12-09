@@ -27,6 +27,28 @@ jobs:
       - run: npm run lint
       - run: npm test
 
+  windows:
+    # The desktop app (MSVC toolchain, so no generic-sharing workaround is needed here).
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-mobile/src-tauri
+      - run: npm ci
+      - run: npx tauri build --no-bundle
+        working-directory: apps/desktop-mobile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: azu-manager-windows
+          path: apps/desktop-mobile/src-tauri/target/release/azu-manager.exe
+
   rust:
     runs-on: ubuntu-latest
     timeout-minutes: 30

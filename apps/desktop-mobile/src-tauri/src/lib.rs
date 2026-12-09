@@ -99,8 +99,12 @@ fn db_status(state: tauri::State<'_, DbState>) -> Result<DbStatus, IpcError> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_azu_native::init())
+    let builder = tauri::Builder::default().plugin(tauri_plugin_azu_native::init());
+    // Desktop backups use the system file dialog from Rust; no dialog permission is granted
+    // to the webview (capabilities list none).
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+    builder
         .setup(|app| {
             // Migrations run here, in Rust, before the webview gets a handle (§5).
             let dir = app.path().app_data_dir()?;

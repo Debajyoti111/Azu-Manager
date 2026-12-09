@@ -58,15 +58,13 @@ async function start(): Promise<void> {
     dayStartsAt: defaultDayStartsAt,
     onRemindersMayChange: sync,
     prefs: webviewPrefs,
-    ...(android
-      ? { notifications: androidNotifications, backups: tauriBackups, device: androidDevice }
-      : {}),
+    backups: tauriBackups,
+    ...(android ? { notifications: androidNotifications, device: androidDevice } : {}),
   });
-  if (android)
-    autoBackupIfDue(Date.now()).catch((e: unknown) => {
-      // A revoked folder permission lands here; Settings shows "last backup" going stale.
-      console.error('automatic backup failed', e);
-    });
+  autoBackupIfDue(Date.now()).catch((e: unknown) => {
+    // A revoked folder permission lands here; Settings shows "last backup" going stale.
+    console.error('automatic backup failed', e);
+  });
   // Every start rebuilds the window (heals any missed re-arm), as does every return to the
   // app (applies snoozes made from the notification) and an hourly tick (rolls the 7 days).
   sync();

@@ -101,7 +101,7 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
           <>
             <h1 id="azu-onb-title">Keep a copy</h1>
             <p>
-              Your data lives only on this phone. Pick a folder, for example one your cloud drive
+              Your data lives only on this device. Pick a folder, for example one your cloud drive
               syncs, and Azu saves a backup there every day you use it.
             </p>
             <button
