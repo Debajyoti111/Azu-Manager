@@ -1,6 +1,6 @@
 ## Default Permission
 
-Reminder window, pending events and the permission/settings screens.
+Reminder window, pending events, the permission/settings screens, device info and text sharing.
 
 #### This default permission set includes the following:
 
@@ -11,6 +11,9 @@ Reminder window, pending events and the permission/settings screens.
 - `allow-open-exact-alarm-settings`
 - `allow-open-notification-settings`
 - `allow-open-full-screen-settings`
+- `allow-open-app-settings`
+- `allow-device-info`
+- `allow-share-text`
 
 ## Permission Table
 
@@ -20,6 +23,32 @@ Reminder window, pending events and the permission/settings screens.
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`azu-native:allow-device-info`
+
+</td>
+<td>
+
+Enables the device_info command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-device-info`
+
+</td>
+<td>
+
+Denies the device_info command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -43,6 +72,32 @@ Enables the notification_status command without any pre-configured scope.
 <td>
 
 Denies the notification_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-open-app-settings`
+
+</td>
+<td>
+
+Enables the open_app_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-open-app-settings`
+
+</td>
+<td>
+
+Denies the open_app_settings command without any pre-configured scope.
 
 </td>
 </tr>
@@ -173,6 +228,32 @@ Enables the set_window command without any pre-configured scope.
 <td>
 
 Denies the set_window command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-share-text`
+
+</td>
+<td>
+
+Enables the share_text command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-share-text`
+
+</td>
+<td>
+
+Denies the share_text command without any pre-configured scope.
 
 </td>
 </tr>

@@ -484,3 +484,75 @@ textarea.azu-input {
   border-radius: var(--azu-radius);
   background: var(--azu-raised);
 }
+
+.azu-onboarding h1 {
+  margin: 0.5rem 0;
+  font-size: 1.5rem;
+}
+
+.azu-check-item label {
+  display: block;
+  min-height: 3rem;
+  padding: 0.75rem 0;
+}
+
+.azu-report {
+  overflow-x: auto;
+  padding: 0.75rem;
+  border-radius: var(--azu-radius);
+  background: var(--azu-raised);
+  white-space: pre-wrap;
+  font-size: 0.875rem;
+}
+
+.azu-celebrate {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  z-index: 30;
+  padding: 1rem 1.5rem;
+  border-radius: var(--azu-radius);
+  background: var(--azu-accent);
+  color: var(--azu-on-accent);
+  font-weight: 600;
+  transform: translateX(-50%);
+  animation: azu-pop 2.5s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes azu-pop {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.08);
+  }
+  25% {
+    transform: translateX(-50%) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes azu-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .azu-celebrate {
+    animation-name: azu-fade;
+  }
+}

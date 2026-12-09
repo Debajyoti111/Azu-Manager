@@ -14,11 +14,24 @@ import {
   loadProjectTasks,
   loadStats,
   loadTaskDetail,
+  loadTesterFacts,
   loadToday,
+  hasAnyTask,
   SqliteStore,
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
-import type { AzuApi, NotificationsApi } from '@azu/ui';
+import type { AzuApi, BackupsApi, DeviceApi, NotificationsApi } from '@azu/ui';
+
+/** Small device-local UI preferences (not user data, so not in the synced tables). */
+export interface PrefsPort {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+}
+
+export function memoryPrefs(initial: Record<string, string> = {}): PrefsPort {
+  const m = new Map(Object.entries(initial));
+  return { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) };
+}
 
 export interface ApiDeps {
   readonly db: SqliteExecutor;
@@ -28,7 +41,12 @@ export interface ApiDeps {
   readonly dayStartsAt: () => WallTime;
   readonly onRemindersMayChange?: (taskIds: readonly EntityId[]) => void;
   readonly notifications?: NotificationsApi;
+  readonly backups?: BackupsApi;
+  readonly device?: DeviceApi;
+  readonly prefs?: PrefsPort;
 }
+
+const ONBOARDED = 'azu.onboarded';
 
 /**
  * The screens' api over SQLite and core. Platform-free (the executor is injected), so tests
@@ -36,6 +54,7 @@ export interface ApiDeps {
  */
 export function createAzuApi(deps: ApiDeps): AzuApi {
   const { db, clock } = deps;
+  const prefs = deps.prefs ?? memoryPrefs();
   const service = new TaskService({
     storage: new SqliteStore(db, clock),
     clock,
@@ -73,6 +92,21 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     createProject: (draft) => service.createProject(draft),
     addReminder: (taskId, input) => service.addReminder(taskId, input),
     deleteReminder: (taskId, reminderId) => service.deleteReminder(taskId, reminderId),
+    async onboardingNeeded() {
+      if (prefs.get(ONBOARDED) === '1') return false;
+      // Someone who already has tasks (an update, a restore) never needs the first run.
+      if (await hasAnyTask(db)) {
+        prefs.set(ONBOARDED, '1');
+        return false;
+      }
+      return true;
+    },
+    finishOnboarding: () => {
+      prefs.set(ONBOARDED, '1');
+    },
+    testerFacts: () => loadTesterFacts(db, today(), clock.nowUtcMs()),
     notifications: deps.notifications,
+    backups: deps.backups,
+    device: deps.device,
   };
 }

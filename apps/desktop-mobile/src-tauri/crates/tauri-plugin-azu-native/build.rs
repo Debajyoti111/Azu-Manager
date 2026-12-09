@@ -8,6 +8,9 @@ const COMMANDS: &[&str] = &[
     "open_exact_alarm_settings",
     "open_notification_settings",
     "open_full_screen_settings",
+    "open_app_settings",
+    "device_info",
+    "share_text",
 ];
 
 fn main() {

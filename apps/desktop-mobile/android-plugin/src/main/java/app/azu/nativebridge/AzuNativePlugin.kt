@@ -37,6 +37,11 @@ private const val MAX_TITLE = 200
 private const val MAX_SNOOZE_MINUTES = 24 * 60
 
 @InvokeArg
+class ShareArgs {
+  var text: String? = null
+}
+
+@InvokeArg
 class EntryArg {
   lateinit var firingKey: String
   var fireAtUtc: Long = 0
@@ -196,6 +201,34 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
   fun openFullScreenSettings(invoke: Invoke) {
     if (Build.VERSION.SDK_INT < 34) return invoke.resolve()
     openSettings(invoke, Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, packageUri()))
+  }
+
+  @Command
+  fun openAppSettings(invoke: Invoke) {
+    openSettings(invoke, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()))
+  }
+
+  /** Maker and Android version for the battery tip and the tester report (§8.1.1, §11.1). */
+  @Command
+  fun deviceInfo(invoke: Invoke) {
+    val out = JSObject()
+    out.put("maker", Build.MANUFACTURER.lowercase())
+    out.put("osVersion", Build.VERSION.RELEASE)
+    invoke.resolve(out)
+  }
+
+  /** The system share sheet for plain text; the user picks the target (§11.1). */
+  @Command
+  fun shareText(invoke: Invoke) {
+    val args = invoke.parseArgs(ShareArgs::class.java)
+    val text = args.text
+    if (text.isNullOrEmpty() || text.length > 20_000) return invoke.reject("text must be 1..20000 characters")
+    val send = Intent(Intent.ACTION_SEND).apply {
+      type = "text/plain"
+      putExtra(Intent.EXTRA_TEXT, text)
+    }
+    activity.startActivity(Intent.createChooser(send, null))
+    invoke.resolve()
   }
 
   private fun packageUri(): Uri = Uri.parse("package:${ctx.packageName}")

@@ -14,6 +14,7 @@ import {
   type IanaTimezone,
   type ProjectView,
   type StatsView,
+  type TesterFacts,
   type Reminder,
   type Subtask,
   type Task,
@@ -180,4 +181,48 @@ export async function loadTaskDetail(
     reminders,
     todayState: (occ?.['state'] as 'done' | 'skipped' | undefined) ?? null,
   };
+}
+
+const LATE_MS = 2 * 60_000;
+const MISSED_MS = 15 * 60_000;
+
+/**
+ * The tester report's facts (§11.1). Completion days come from live XP awards, which every
+ * completion writes; reminder lateness from `delivered_at_utc` against the planned time.
+ */
+export async function loadTesterFacts(
+  db: SqlRunner,
+  today: CivilDate,
+  nowUtc: number,
+): Promise<TesterFacts> {
+  const from = addDays(today, -29);
+  const sinceUtc = nowUtc - 30 * 86_400_000;
+  const [days] = await db.query(
+    `SELECT count(DISTINCT award_date) AS n FROM xp_awards
+     WHERE revoked = 0 AND award_date BETWEEN ? AND ?`,
+    [from, today],
+  );
+  const firings = await db.query(
+    `SELECT state, fire_at_utc, delivered_at_utc FROM reminder_firings
+     WHERE fire_at_utc BETWEEN ? AND ? ORDER BY fire_at_utc`,
+    [sinceUtc, nowUtc],
+  );
+  const late: { fireAtUtc: number; delayMinutes: number }[] = [];
+  const missed: { fireAtUtc: number }[] = [];
+  for (const f of firings) {
+    const fireAt = Number(f['fire_at_utc']);
+    const delivered = f['delivered_at_utc'] === null ? null : Number(f['delivered_at_utc']);
+    if (f['state'] === 'missed' || (delivered === null && nowUtc - fireAt > MISSED_MS)) {
+      if (f['state'] !== 'dismissed') missed.push({ fireAtUtc: fireAt });
+    } else if (delivered !== null && delivered - fireAt > LATE_MS) {
+      late.push({ fireAtUtc: fireAt, delayMinutes: Math.round((delivered - fireAt) / 60_000) });
+    }
+  }
+  return { activeDays: Number(days?.['n'] ?? 0), late, missed };
+}
+
+/** True once any task was ever created here, deleted ones included (onboarding, §11.1). */
+export async function hasAnyTask(db: SqlRunner): Promise<boolean> {
+  const rows = await db.query('SELECT 1 AS x FROM tasks LIMIT 1');
+  return rows.length > 0;
 }

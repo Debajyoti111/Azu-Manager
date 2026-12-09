@@ -7,6 +7,7 @@ import { useNav } from '../navigation.js';
 import { Empty, Loading, ProgressBar } from '../components/Screen.js';
 import { TaskRow } from '../components/TaskRow.js';
 import { useToast } from '../components/UndoToast.js';
+import { Celebration, useCelebration } from '../components/Celebration.js';
 import { daysSince, lastBackupText } from './BackupSection.js';
 
 function Group({
@@ -49,6 +50,16 @@ export function TodayScreen() {
   const toast = useToast();
   const data = useData((a) => a.today(), 'today');
   const backup = useData((a) => a.backups?.status() ?? Promise.resolve(null), 'backup-status');
+  const ready = data.state === 'ready' ? data.data : null;
+  const dueCount = ready
+    ? ready.view.timed.length + ready.view.anytime.length + ready.view.done.length
+    : 0;
+  const celebration = useCelebration(
+    ready ? ready.stats.level : null,
+    ready
+      ? dueCount > 0 && ready.view.done.length === dueCount && ready.view.overdue.length === 0
+      : null,
+  );
 
   if (data.state === 'loading') return <Loading />;
   if (data.state === 'error') return <p role="alert">Could not load Today: {data.error}</p>;
@@ -105,6 +116,7 @@ export function TodayScreen() {
 
   return (
     <>
+      <Celebration text={celebration.text} />
       <header className="azu-header">
         <h1>{describeDate(view.date)}</h1>
         <button

@@ -3,6 +3,8 @@ export {
   errorText,
   type AzuApi,
   type BackupsApi,
+  type DeviceApi,
+  type DeviceInfo,
   type BackupStatus,
   type RestoreOutcome,
   type NotificationsApi,

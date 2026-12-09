@@ -10,6 +10,8 @@ import { TodayScreen } from './screens/TodayScreen.js';
 import { NewProjectSheet } from './sheets/NewProjectSheet.js';
 import { QuickAddSheet } from './sheets/QuickAddSheet.js';
 import { TaskEditorSheet } from './sheets/TaskEditorSheet.js';
+import { Onboarding } from './sheets/Onboarding.js';
+import { useEffect, useState } from 'react';
 
 const TABS: readonly { tab: Tab; label: string }[] = [
   { tab: 'today', label: 'Today' },
@@ -55,6 +57,32 @@ function OverlayView({
 
 function Shell({ appVersion }: { readonly appVersion: string }) {
   const nav = useNav();
+  const { api, refresh } = useApp();
+  const [onboarding, setOnboarding] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.onboardingNeeded().then(
+      (needed) => {
+        if (live) setOnboarding(needed);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (onboarding)
+    return (
+      <div className="azu-app">
+        <Onboarding
+          onFinish={() => {
+            api.finishOnboarding();
+            setOnboarding(false);
+            refresh();
+          }}
+        />
+      </div>
+    );
   const covered = nav.stack.length > 0;
   return (
     <div className="azu-app">

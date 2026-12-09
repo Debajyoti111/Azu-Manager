@@ -17,6 +17,8 @@ export {
   loadProjectTasks,
   loadStats,
   loadTaskDetail,
+  loadTesterFacts,
+  hasAnyTask,
   type TaskDetailView,
 } from './repositories/views.js';
 export {

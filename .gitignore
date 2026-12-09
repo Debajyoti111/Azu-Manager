@@ -1,6 +1,7 @@
 .claude/skills
 node_modules/
 target/
+target-gnullvm/
 # Tauri regenerates the schemas; gen/android is kept so its patches (targetSdk, allowBackup) are reviewed.
 apps/desktop-mobile/src-tauri/gen/schemas/
 dist/

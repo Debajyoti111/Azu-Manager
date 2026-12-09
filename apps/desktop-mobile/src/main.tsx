@@ -3,12 +3,20 @@ import { createRoot } from 'react-dom/client';
 import { ensureDeviceState } from '@azu/storage-sqlite';
 import { AzuApp } from '@azu/ui';
 import '@azu/ui/azu.css';
-import { createAzuApi } from './app/create-api.js';
+import { createAzuApi, type PrefsPort } from './app/create-api.js';
 import { cryptoIds, defaultDayStartsAt, localeDateOrder, systemClock } from './app/platform.js';
 import { tauriExecutor } from './adapters/tauri-executor.js';
-import { androidNotifications, native } from './adapters/native.js';
+import { androidDevice, androidNotifications, native } from './adapters/native.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 import { createReminderSync } from './app/reminder-sync.js';
+
+/** A UI flag only (first-run done); user data and secrets never go in localStorage. */
+const webviewPrefs: PrefsPort = {
+  get: (k) => localStorage.getItem(k),
+  set: (k, v) => {
+    localStorage.setItem(k, v);
+  },
+};
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('missing #root');
@@ -49,7 +57,10 @@ async function start(): Promise<void> {
     dateOrder: localeDateOrder(),
     dayStartsAt: defaultDayStartsAt,
     onRemindersMayChange: sync,
-    ...(android ? { notifications: androidNotifications, backups: tauriBackups } : {}),
+    prefs: webviewPrefs,
+    ...(android
+      ? { notifications: androidNotifications, backups: tauriBackups, device: androidDevice }
+      : {}),
   });
   if (android)
     autoBackupIfDue(Date.now()).catch((e: unknown) => {

@@ -15,6 +15,7 @@ import type {
   Subtask,
   Task,
   TaskEdit,
+  TesterFacts,
   TodayView,
 } from '@azu/core';
 
@@ -52,6 +53,21 @@ export interface BackupsApi {
   /** Replace everything; the current data is saved on the device first. */
   restore(): Promise<RestoreOutcome>;
   pickFolder(): Promise<boolean>;
+}
+
+export interface DeviceInfo {
+  /** `Build.MANUFACTURER`, lower case, e.g. "samsung". */
+  readonly maker: string;
+  readonly osVersion: string;
+}
+
+/** Phone-only helpers from the native plugin (§8.1.1, §11.1). */
+export interface DeviceApi {
+  info(): Promise<DeviceInfo>;
+  /** The Android share sheet; the user picks where the text goes. */
+  share(text: string): Promise<void>;
+  /** The app's system settings page, where battery use is set. */
+  openAppSettings(): Promise<void>;
 }
 
 export interface TodayData {
@@ -102,9 +118,14 @@ export interface AzuApi {
   createProject(draft: ProjectDraft): Promise<Result<Project, DomainError>>;
   addReminder(taskId: EntityId, input: NewReminder): Promise<Result<Reminder, DomainError>>;
   deleteReminder(taskId: EntityId, reminderId: EntityId): Promise<Result<null, DomainError>>;
+  /** First run on this device with nothing created yet (§11.1 item 8). */
+  onboardingNeeded(): Promise<boolean>;
+  finishOnboarding(): void;
+  testerFacts(): Promise<TesterFacts>;
   /** Present on Android; the desktop and web reminder paths come in later phases. */
   readonly notifications?: NotificationsApi | undefined;
   readonly backups?: BackupsApi | undefined;
+  readonly device?: DeviceApi | undefined;
 }
 
 export function errorText(e: DomainError): string {

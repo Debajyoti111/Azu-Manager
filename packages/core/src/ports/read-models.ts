@@ -33,3 +33,11 @@ export interface StatsView {
   readonly xpIntoLevel: number;
   readonly xpForNextLevel: number;
 }
+
+/** What the tester report may say (§11.1): counts and times only, never titles. */
+export interface TesterFacts {
+  /** Days among the last 30 (today included) with at least one completion. */
+  readonly activeDays: number;
+  readonly late: readonly { readonly fireAtUtc: number; readonly delayMinutes: number }[];
+  readonly missed: readonly { readonly fireAtUtc: number }[];
+}

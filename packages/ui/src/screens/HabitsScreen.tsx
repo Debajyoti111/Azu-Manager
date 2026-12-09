@@ -2,6 +2,7 @@ import { describeSchedule, type HabitDay, weekdayOf } from '@azu/core';
 import { useData } from '../context.js';
 import { useNav } from '../navigation.js';
 import { Empty, Loading } from '../components/Screen.js';
+import { SampleHabits } from '../sheets/SampleHabits.js';
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 const LABEL: Record<HabitDay, string> = {
@@ -25,7 +26,9 @@ export function HabitsScreen() {
       <div className="azu-content">
         {data.data.length === 0 ? (
           <Empty title="No habits yet">
-            <p className="azu-muted">Try “stretch every day 7am” or “gym mon wed fri”.</p>
+            <p className="azu-muted">Pick a few to start:</p>
+            <SampleHabits onDone={() => undefined} />
+            <p className="azu-muted">Or type your own, like “stretch every day 7am”.</p>
             <button
               type="button"
               className="azu-button"

@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { firingKey, type PlannedFiring } from '@azu/core';
 import type { FiringEvent } from '@azu/storage-sqlite';
-import type { NotificationsApi } from '@azu/ui';
+import type { DeviceApi, DeviceInfo, NotificationsApi } from '@azu/ui';
 
 /** One JSON-mirror entry (DESIGN.md §8.1.1): everything Kotlin needs to post without Rust. */
 export interface MirrorEntry {
@@ -68,5 +68,16 @@ export const androidNotifications: NotificationsApi = {
   },
   openFullScreenSettings: async () => {
     await native.openFullScreenSettings();
+  },
+};
+
+/** Maker, share sheet and the app's settings page on Android (§8.1.1, §11.1). */
+export const androidDevice: DeviceApi = {
+  info: () => invoke<DeviceInfo>('plugin:azu-native|device_info'),
+  share: async (text) => {
+    await invoke('plugin:azu-native|share_text', { text });
+  },
+  openAppSettings: async () => {
+    await invoke('plugin:azu-native|open_app_settings');
   },
 };
