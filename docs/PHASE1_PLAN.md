@@ -1,6 +1,6 @@
 # Azu Manager — Phase 1 Build Plan (Android MVP)
 
-> **Status:** v1.0.1, 9 December 2026 (v1.0.1: final pre-build review, see DESIGN.md Appendix E rows 14 to 22). Companion to [`DESIGN.md`](DESIGN.md) v1.5.1, which says *what* Phase 1 contains (§11.1, §11.2) and the rules it follows. This file says *in what order* to build it and *how to know each step is done*.
+> **Status:** v1.0.1, 9 December 2026 (v1.0.1: final pre-build review, see DESIGN.md Appendix E rows 14 to 22; minSdk and applicationId decided, rows 23 and 24). Companion to [`DESIGN.md`](DESIGN.md) v1.5.2, which says *what* Phase 1 contains (§11.1, §11.2) and the rules it follows. This file says *in what order* to build it and *how to know each step is done*.
 >
 > **Branching:** from M1 on, all work happens on feature branches with pull requests; nothing is committed straight to `main` (project rule).
 
@@ -43,7 +43,7 @@ M0 spike (go/no-go) ─▶ M1 scaffold & CI ─┬─▶ M2 core slice ───
 - [ ] `targetSdk 36`, NDK r28+, and the APK passes `zipalign -c -P 16 -v 4` and the ELF alignment check.
 - [ ] Release APK size and cold start to first paint recorded (baseline for M8).
 - [ ] The final `task_alarms` and `task_reminders` channel settings are written down (they cannot change later, DESIGN.md §8.1.1).
-- [ ] The final `applicationId` is chosen.
+- [ ] The spike APK is built with the final `applicationId`, `com.azulul.azu` (decided 9 Dec 2026).
 
 **If it fails:** stop and decide before M1. The fallback is a native Kotlin + Jetpack Compose UI on the same SQLite schema, with `core` rules ported or run through a JS engine; that is a large change and goes back to the owner.
 
@@ -133,6 +133,6 @@ Release-signed APK with R8 and `allowBackup="false"`; tester guide (install, "In
 
 | Decision | Needed by | Default if not decided |
 | :--- | :--- | :--- |
-| Final `applicationId` | M0 | none: must be decided |
-| `minSdk` 26 or 29 | M1 | 26 |
+| ~~Final `applicationId`~~ | M0 | **Decided 9 Dec 2026: `com.azulul.azu`** |
+| ~~`minSdk` 26 or 29~~ | M1 | **Decided 9 Dec 2026: 29 (Android 10 or newer)** |
 | Native UI fallback if M0 fails | End of M0 | Owner decides |
