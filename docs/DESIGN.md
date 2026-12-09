@@ -1,6 +1,6 @@
 # Azu Manager — Technical Design & Architecture Specification
 
-> **Status:** Draft v1.5 (v1.4.1 plus the fixes from the pre-build audit of 9 December 2026: a build plan with a go/no-go spike in [`docs/PHASE1_PLAN.md`](PHASE1_PLAN.md), current Play build rules, schema fixes made while nothing is released, reminder cancellation rules, and a Phase 1 UX section, §11.2. Appendix E lists every change.)
+> **Status:** Draft v1.5.1 (v1.4.1 plus the fixes from the pre-build audit of 9 December 2026: a build plan with a go/no-go spike in [`docs/PHASE1_PLAN.md`](PHASE1_PLAN.md), current Play build rules, schema fixes made while nothing is released, reminder cancellation rules, and a Phase 1 UX section, §11.2. v1.5.1 adds the final pre-build review: one writer for the reminder mirror, Android file access through the Kotlin plugin, migrations run in Rust, optional habit end times, and smaller fixes. Appendix E lists every change.)
 > **Canonical Repo Copy:** [`docs/DESIGN.md`](https://github.com/Debajyoti111/Azu-Manager/blob/main/docs/DESIGN.md)
 > **Targets:** **[v1.4 CHANGED]** Android / Google Play Store (Primary, first), Windows (Primary, second), Web (bonus, later phase). *Why:* the person building Azu decided the main focus is the Android and Windows apps; real reminders and alarms need a native app (§8.1), and the web app is a nice extra.
 > **Stack:** TypeScript (strict), React + Vite, SQLite (native SQLite via Tauri v2 on Android/Windows; `wa-sqlite` OPFS on Web in the bonus phase), Tauri v2 (Rust), a small Kotlin plugin on Android
@@ -13,6 +13,7 @@
 > - **`[v1.3 NEW]`** / **`[v1.3 CHANGED]`**: the same marks for v1.3, which adds the MVP as Phase 1 (§11.1) and renumbers the later phases.
 > - **`[v1.4 NEW]`** / **`[v1.4 CHANGED]`**: the same marks for v1.4, which makes Phase 1 an Android app with reminders and alarms (§11.1, §8.1.1), makes Windows Phase 2, moves Web to a bonus Phase 8, and renumbers the phases in between.
 > - **`[v1.5 NEW]`** / **`[v1.5 CHANGED]`**: the same marks for v1.5, the pre-build audit fixes (Appendix E).
+> - **`[v1.5.1 NEW]`** / **`[v1.5.1 CHANGED]`**: the same marks for v1.5.1, the final pre-build review (Appendix E, v1.5.1 additions).
 >
 > Appendix A lists every change from v1.0 in one table; Appendix B lists the v1.2 changes; Appendix C lists the v1.3 changes; Appendix D lists the v1.4 changes; Appendix E lists the v1.5 changes. Section 12 now answers each reviewer question directly. Section 13 (optional feature ideas) is new and is not required for the MVP.
 
@@ -82,7 +83,8 @@ apps/web (Phase 8) ───┴──▶ packages/storage-sqlite ───┘
 - Platform differences live strictly inside adapter implementations of `StoragePort`, `VaultPort`, `SecretStorePort`, `BackupPort`, **and `NotificationPort`**.
 - **[v1.1 NEW]** Enforce the rule mechanically, not by convention: an ESLint `no-restricted-imports` rule (or `dependency-cruiser`) in CI, and `packages/core/package.json` has no `dependencies` other than an allow-listed validation library (e.g. Zod or Valibot), if one is used at all.
 - **[v1.5 NEW]** `IdPort` is the only source of randomness in `core` (UUIDv7 ids and the HLC's device id). `core` may not call `crypto.getRandomValues`; tests inject a seeded fake so ids are deterministic.
-- **[v1.5 NEW]** The quick-add parser (§13.1) is written in `core` without a date library. The MVP needs only weekday names, times (`7am`, `19:30`), `today`/`tomorrow`, weekday dates (`fri`) and numeric dates in day-month order (`12/1`, `12 jan`), and a hand-written parser keeps `core` dependency-free. *Why:* `chrono-node` would break the zero-dependency rule above and defaults to US month-day order.
+- **[v1.5 NEW]** The quick-add parser (§13.1) is written in `core` without a date library. The MVP needs only weekday names, times (`7am`, `19:30`), `today`/`tomorrow`, weekday dates (`fri`) and numeric dates (`12/1`, `12 jan`), and a hand-written parser keeps `core` dependency-free. *Why:* `chrono-node` would break the zero-dependency rule above and defaults to US month-day order.
+  **[v1.5.1 CHANGED]** Numeric dates follow the phone's locale: the parser takes a `dateOrder` argument (`'DMY' | 'MDY' | 'YMD'`) that `packages/ui` reads from the device locale (`Intl.DateTimeFormat().formatToParts()`), and the preview before saving shows the date written out ("Mon 12 Jan") so a misread is caught. Month names (`12 jan`, `jan 12`) are unambiguous in either order. *Why:* v1.5 fixed day-month order, which misreads every numeric date for a US tester, and §13.8 asks for locale-aware dates from day one. Reading the locale in `ui` keeps `core` free of `Intl` lookups that differ between engines.
 - **[v1.1 NEW]** `ClockPort` is the only source of "now" (wall time, monotonic time, HLC, and the device's current IANA timezone). No `Date.now()` in `core`. This is what makes the DST, travel and clock-skew tests in Phase 3 **[v1.4 CHANGED]** (was Phase 2 in v1.3; the Phase 1 MVP already uses `ClockPort` for Today, "day starts at" and the reminder window) deterministic.
 
 ---
@@ -188,7 +190,11 @@ export type TaskSchedule =
       readonly kind: 'recurring';           // was 'daily'
       readonly horizon: 'intraday';
       readonly weekdays: WeekdayMask;
-      readonly timeRange: TimeRange;
+      // [v1.5.1 CHANGED] was a required timeRange. A habit at a time ("gym mon wed fri 7am")
+      // has a start time and may have no end time, the same rule v1.5 gave one-off 'dated' tasks.
+      // v1.5 still forced an end time here, so the headline quick-add example needed a fake block.
+      readonly startTime: WallTime;
+      readonly endTime: WallTime | null;    // startTime < endTime when set
       readonly activeDateRange: DateRange | null; // Required/clamped if bound to project/milestone
     }
   | {
@@ -334,6 +340,9 @@ export interface Reminder extends SyncMeta {
 // [v1.1 NEW] Validation: `at_start` and `minutes_before` require a start time. They are rejected
 // for 'flexible' recurring tasks and 'unscheduled' tasks (v1.0 allowed a reminder with no time to fire at).
 // [v1.5] They are also rejected for a 'dated' task with no startTime; use custom_time instead.
+// [v1.5.1 NEW] `at_due` is valid only for a 'long_term' task with a dueTime; it is the only horizon
+// with a due time. A 'dated' task's end time is the end of a block, not a deadline; to be reminded
+// at it, use custom_time. *Why:* v1.5 offered at_due on dated tasks, which have no due time.
 
 export type WorkflowTrigger =
   | { readonly type: 'schedule_daily'; readonly time: WallTime; readonly weekdays: WeekdayMask }
@@ -478,7 +487,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   end_date TEXT CHECK (end_date IS NULL OR end_date IS date(end_date)),
   start_time TEXT CHECK (start_time IS NULL OR start_time GLOB '[0-2][0-9]:[0-5][0-9]'),
   end_time TEXT CHECK (end_time IS NULL OR end_time GLOB '[0-2][0-9]:[0-5][0-9]'),
-  due_time TEXT,                                                                              -- v1.1
+  due_time TEXT CHECK (due_time IS NULL OR (due_time GLOB '[0-2][0-9]:[0-5][0-9]' AND horizon = 'long_term')), -- v1.1; v1.5.1: format checked, long_term only
   pinned_timezone TEXT,                                                                       -- v1.1: NULL = floating
   status TEXT NOT NULL,
   completed_at_utc INTEGER,                                                                   -- v1.1
@@ -497,7 +506,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   CHECK (start_time IS NULL OR end_time IS NULL OR start_time < end_time),
   -- v1.1: each (kind, horizon) combination now requires exactly the columns it uses
   CHECK (
-    (kind = 'recurring' AND horizon = 'intraday'    AND weekday_mask IS NOT NULL AND start_time IS NOT NULL AND end_time IS NOT NULL AND status IN ('active','paused','ended')) OR
+    -- v1.5.1: end_time optional for a timed habit (start time only, e.g. "7am")
+    (kind = 'recurring' AND horizon = 'intraday'    AND weekday_mask IS NOT NULL AND start_time IS NOT NULL AND status IN ('active','paused','ended')) OR
     (kind = 'recurring' AND horizon = 'flexible'    AND weekday_mask IS NOT NULL AND start_time IS NULL AND status IN ('active','paused','ended')) OR
     -- v1.5: one-off on a day; time optional, end time only with a start time
     (kind = 'once'      AND horizon = 'dated'       AND weekday_mask IS NULL AND start_date IS NOT NULL AND start_date = end_date AND (end_time IS NULL OR start_time IS NOT NULL) AND status IN ('pending','in_progress','completed','cancelled')) OR
@@ -594,7 +604,7 @@ CREATE INDEX IF NOT EXISTS idx_notes_date ON notes(note_date) WHERE deleted_at_u
 CREATE INDEX IF NOT EXISTS idx_notes_links ON notes(project_id, task_id) WHERE deleted_at_utc IS NULL;
 
 -- v1.1 CHANGED: "xp_ledger" → "xp_awards". One row per thing that can earn XP.
--- Un-doing an action sets revoked_hlc instead of inserting a negative row; redoing it clears it.
+-- Un-doing an action sets revoked = 1 (and advances hlc) instead of inserting a negative row; redoing it sets revoked = 0.
 -- v1.0's UNIQUE source_key + negative delta could not express "check, uncheck, check again".
 -- No FK to tasks: XP history survives a purge (§6.5).
 CREATE TABLE IF NOT EXISTS xp_awards (
@@ -700,6 +710,8 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
 - Migrations are forward-only and each runs in one transaction. Checksums of applied migrations are verified on startup; a mismatch blocks writes and offers "export backup".
 - If the database's `schema_migrations` max version is **newer** than the app knows (e.g. an older Android build opening a DB restored from a newer Windows backup), the app opens read-only and asks the user to update. v1.0 did not say what happens.
 - Because v1.1 changes several tables, ship v1.1 as `001_initial.sql` (nothing is released yet) rather than as a migration on top of v1.0.
+- **[v1.5.1 NEW] On Android and Windows, migrations run in Rust, not over IPC.** The `.sql` files stay in `packages/storage-sqlite/src/migrations/` as the single source; the Tauri build embeds them in the Rust binary (`include_str!`), and Rust verifies the checksums and applies them at start-up, before the webview gets a database handle. The Node integration tests run the same files through a small TypeScript runner. *Why:* migration files need multi-statement SQL and sometimes PRAGMA writes, both of which the IPC authorizer rejects from the webview (§10.2); running them in Rust also keeps schema changes out of reach of webview code.
+- **[v1.5.1 NEW] Pre-migration snapshot.** Before applying a migration, Rust copies the database with SQLite's online backup API into `filesDir/snapshots/pre-<version>.sqlite` (keeping the last 3). If a migration fails, its transaction rolls back and the app opens read-only with "Export backup" (§9.2) and "Report problem". The snapshot is a raw SQLite file for this install's own recovery only and is never offered for import. *Why:* the `.azubackup` exporter is written against the new schema's repositories, so it cannot reliably read the old schema before the migration; a raw copy needs no schema knowledge.
 
 ### Full-Text Search (FTS5)
 **[v1.1 CHANGED]**
@@ -789,7 +801,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
 
 ### 7.1 Dashboard Layout & Cascading Filters
 1. **Default View ("Today"):**
-   - Displays all `recurring` tasks whose `weekdays` include Today's weekday (and whose `activeDateRange` includes Today **and whose status is `active`**), merged with `dated` tasks for Today **[v1.5]** (timed ones in time order, untimed ones in an "Anytime" group), `long_term` tasks spanning Today (`startDate <= today <= endDate`), **[v1.1 NEW] and overdue one-off tasks** (end date before today, not completed) in a collapsible "Overdue" group. v1.0 would have silently dropped a long-term task from Today the day after its end date.
+   - Displays all `recurring` tasks whose `weekdays` include Today's weekday (and whose `activeDateRange` includes Today **and whose status is `active`**), merged with `dated` tasks for Today **[v1.5]** (timed ones in time order, untimed ones in an "Anytime" group), `long_term` tasks spanning Today (`startDate <= today <= endDate`), **[v1.1 NEW] and overdue one-off tasks** (end date before today, **[v1.5.1 CHANGED]** status `pending` or `in_progress`; completed and cancelled tasks are never overdue) in a collapsible "Overdue" group. v1.0 would have silently dropped a long-term task from Today the day after its end date.
    - Top **Today Hero Card**: Live weighted progress bar, XP earned today, active streak flame, and quick-filter chips (`All`, `Recurring`, `Intraday`, `Long-Term`, **`Overdue`**).
    - **[v1.1 NEW]** "Today" is one SQL query with two `UNION ALL` branches (one-off by date index, recurring by `weekday_mask & ?`), left-joined to today's `task_occurrences`. No per-task queries (avoids N+1 on slow OPFS reads).
 2. **Cascading Filter Bar:**
@@ -824,7 +836,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
   - XP is **never subtracted** for missing a day. Only un-doing an action removes the XP that the action gave.
 - **[v1.1 NEW] Streak definition** (v1.0 mentioned a streak flame but never defined it):
   - **[v1.5 CHANGED]** A day *counts* if the user completed anything that day: a habit occurrence or a one-off task. In "strict mode" (for habit purists) it counts only if all due habits were done. *Why:* v1.4 counted only habits, so someone who uses Azu for tasks alone never built a streak, while the Phase 1 success test counts "a task or a habit".
-  - Days with nothing due (no due habits and no dated tasks) **do not break** the streak.
+  - Days with nothing due (no due habits and no dated tasks) **do not break** the streak. **[v1.5.1 CHANGED]** A `long_term` task counts as due only on its end date, not on every day it spans, and `unscheduled` tasks are never due. *Why:* v1.5 did not say, and counting a two-week task as due every day would make most days "due" and break streaks for users who only plan long tasks.
   - Days marked `skipped` do not break it either, up to 2 per week.
   - **Streak freezes:** earn one per 7-day streak (max 2 stored); a freeze is consumed automatically on a missed day. This is the most effective "don't make users quit after one bad day" mechanic in habit apps.
   - A **habit strength** score per recurring task (an exponential moving average of done/due, 0–100%) is shown alongside the streak. It drops gently instead of resetting to zero.
@@ -844,7 +856,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
     - **Do not declare `USE_EXACT_ALARM`.** It is granted at install, but Google Play only allows it for apps whose *core* function is an alarm clock or calendar, and a task manager with reminders is commonly rejected under that policy.
     - Ordinary reminders do not need exact timing: use inexact `setAndAllowWhileIdle()` (or `WorkManager` for the daily window refresh). Exact alarms are reserved for `delivery = 'alarm'`. **[v1.4 CHANGED]** Once the user has granted exact alarms anyway (because they use an Alarm), ordinary reminders may also use `setExactAndAllowWhileIdle()`, because Doze lets an app's allow-while-idle alarms fire at most once per nine minutes, and two reminders a few minutes apart would otherwise arrive late (§8.1.1).
     - Full-screen "alarm clock" style UI needs `USE_FULL_SCREEN_INTENT`, which Android 14+ / Play also restricts to alarm and calling apps. Treat full-screen as a bonus that may be unavailable; a high-priority `task_alarms` channel with sound and vibration is the baseline.
-    - **Reboot and clock changes:** a receiver for `BOOT_COMPLETED`, `LOCKED_BOOT_COMPLETED` (optional), `TIMEZONE_CHANGED`, `TIME_SET` and `MY_PACKAGE_REPLACED` re-schedules the window. **The receiver must not need the Rust/SQLite stack:** the app writes the current window to a small JSON file in `filesDir` every time it changes, and the Kotlin receiver reads that. *Why:* starting the full Tauri runtime from a boot receiver is slow and can be killed by the OS.
+    - **Reboot and clock changes:** a receiver for `BOOT_COMPLETED`, `LOCKED_BOOT_COMPLETED` (optional), `TIMEZONE_CHANGED`, `TIME_SET` and `MY_PACKAGE_REPLACED` re-schedules the window. **The receiver must not need the Rust/SQLite stack:** the app writes the current window to a small JSON file in `filesDir` every time it changes, and the Kotlin receiver reads that. **[v1.5.1 CHANGED]** The app hands the window to the Kotlin plugin, which is the only writer of the file (§8.1.1, "One writer for the mirror"). *Why:* starting the full Tauri runtime from a boot receiver is slow and can be killed by the OS.
     - The Tauri notification plugin covers basic notifications; exact alarms, channels, and the receivers above need the small Kotlin plugin listed in §2 (`android-plugin/`). Verify against the current plugin version before deciding.
     - Fill in the Play **Data safety** form: no data collected by the developer; data sent to an AI provider only when the user configures one (declare it as optional, user-initiated sharing).
   - **Windows (Tauri v2):** **[v1.1 CHANGED]** Use Windows **scheduled toast notifications** (`ScheduledToastNotification` via the WinRT `ToastNotifier`) for the rolling window. Windows shows them at the right time even when Azu Manager is closed, so the tray process and Task Scheduler hook from v1.0 are not required. Keep an optional "start with Windows, minimize to tray" setting (Tauri autostart plugin) for snooze actions and workflows.
@@ -860,7 +872,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
 - **Notification:** a normal notification at the chosen time on the `task_reminders` channel (default importance). Actions: *Open* and *Snooze*.
 - **Alarm:** rings like an alarm clock. It posts on the `task_alarms` channel (high importance, the alarm sound played with `AudioAttributes.USAGE_ALARM`, vibration, `CATEGORY_ALARM`), and the sound **repeats until the user taps Stop or Snooze** (`FLAG_INSISTENT`). Where full-screen permission is available it also opens a full-screen Stop/Snooze screen over the lock screen.
 
-**When it fires.** Trigger modes from §4.2: `at_start` and `minutes_before` (tasks and habits with a time), `at_due` (dated tasks with a due time), and `custom_time`. For a habit, `custom_time` with `customDate = null` means "at this time on every day the habit is due", which is how a habit without a time (`flexible`) gets a reminder. A reminder on a task with no date (inbox) is rejected, as in §4.2.
+**When it fires.** Trigger modes from §4.2: `at_start` and `minutes_before` (tasks and habits with a time), `at_due` (**[v1.5.1 CHANGED]** multi-day `long_term` tasks with a due time; was "dated tasks with a due time", which do not exist), and `custom_time`. For a habit, `custom_time` with `customDate = null` means "at this time on every day the habit is due", which is how a habit without a time (`flexible`) gets a reminder. A reminder on a task with no date (inbox) is rejected, as in §4.2.
 
 **Scheduling, per delivery type.**
 | Delivery | API | Needs exact-alarm access | If access is denied |
@@ -873,6 +885,8 @@ The Kotlin plugin (§2, `android-plugin/`) sets **one OS alarm per distinct fire
 **[v1.5 NEW] The JSON mirror's contents.** Kotlin posts notifications without the Rust/SQLite stack, so each mirror entry carries everything it needs: `firingKey` (`reminder_id` + occurrence key), `fireAtUtc`, `title` (the task title, or "Reminder" when the user hides content on the lock screen, §10.5), `delivery`, `snoozeMinutes`, and the `taskId` to open. The file has a `formatVersion` and is written to a temporary name and renamed, so a receiver never reads half a file.
 
 **[v1.5 NEW] Done things never ring.** The Kotlin side cannot check the database at fire time, so the app keeps the mirror true instead: completing, skipping, cancelling, deleting, editing or rescheduling a task or habit, and Undo of any of these, rebuilds that target's firings and rewrites the mirror and its OS alarms in the same flow, after the database commit. A habit occurrence marked done or skipped before its reminder removes that day's firing. Tests cover each of these writes.
+
+**[v1.5.1 NEW] One writer for the mirror.** The mirror file is written **only by the Kotlin plugin**. The app never writes it directly: after a commit it calls a plugin command (`setWindow`) with the new window, and the plugin, under one lock shared with its receivers and the Snooze action, merges in any snoozed firing the window does not know about yet, writes the file (temporary name, then rename) and re-arms the OS alarms. Before every rebuild of the window the app first applies the pending-events file to `reminder_firings` (not only on app start), so the window it sends already includes the latest snoozes and deliveries. *Why:* in v1.5 both Kotlin (on Snooze) and the app (after any write) rewrote the file, and the app read snooze events only on its next start. Snoozing an alarm and then editing any task would rewrite the mirror without the snooze, and the snoozed alarm would never ring again.
 
 **[v1.5 NEW] Channels are fixed once created.** Android lets the app set a channel's sound, vibration and importance only when the channel is first created; after that only the user can change them. Settle the `task_alarms` and `task_reminders` channel settings in the M0 spike ([`PHASE1_PLAN.md`](PHASE1_PLAN.md)). A later change of design needs a new channel id (for example `task_alarms_v2`) and deleting the old one.
 
@@ -894,7 +908,7 @@ The Kotlin plugin (§2, `android-plugin/`) sets **one OS alarm per distinct fire
 - **Every app start** rebuilds the window too, so any missed re-arm heals the next time the app opens.
 - **Force stop:** **Unverified from official docs this round,** but widely reported: a force stop (by the user or by some makers' "cleaners") cancels the app's alarms and blocks its receivers until the user opens the app again. Firings that passed meanwhile appear once in the "missed" summary (§8.1).
 
-**Snooze.** The Kotlin plugin handles *Snooze* by itself: it re-arms the firing for `snoozeMinutes` later, updates the JSON mirror, and appends the event to a small pending-events file that the app applies to `reminder_firings` on next start. A "Mark done" action on the notification needs a database write outside the app and comes after Phase 1.
+**Snooze.** The Kotlin plugin handles *Snooze* by itself: it re-arms the firing for `snoozeMinutes` later, updates the JSON mirror, and appends the event to a small pending-events file that the app applies to `reminder_firings` on next start **[v1.5.1 CHANGED]** and before every window rebuild (see "One writer for the mirror" above). A "Mark done" action on the notification needs a database write outside the app and comes after Phase 1.
 
 **[v1.5 NEW] Build targets and Play build rules (checked 9 December 2026).** These apply from the first build, because sideloaded builds are not checked by Play and a mismatch would only surface at the first upload.
 - **`targetSdk 36` (Android 16).** Since 31 August 2026, new apps and app updates on Google Play must target API 36.
@@ -1050,11 +1064,13 @@ The Kotlin plugin (§2, `android-plugin/`) sets **one OS alarm per distinct fire
    - Expose only narrow, schema-validated IPC commands (`db_exec`, `db_query`, `vault_put`, `vault_read`, `vault_delete`, `backup_export`, `backup_import`, `secret_get`, `secret_set`).
    - **[v1.1 CHANGED] Raw SQL over IPC.** `db_exec`/`db_query` take a SQL string from the webview, so "parameterized only" is a convention the Rust side cannot check: any script running in the webview can send any SQL. That is acceptable (the webview already owns the data) only if the Rust side also: disables `load_extension`, enables `SQLITE_DBCONFIG_DEFENSIVE`, installs an authorizer that denies `ATTACH`, `DETACH`, `VACUUM INTO` and PRAGMA writes, and rejects multi-statement strings. The stronger option is to replace raw SQL with named repository commands (e.g. `task_upsert`, `today_query`) generated from the `storage-sqlite` package; consider it once the schema is stable.
    - **[v1.5 NEW] Transactions across IPC calls.** `runInTransaction()` runs in TypeScript, but each statement is a separate IPC call, so the Rust side owns the transaction: one SQLite connection behind a lock; `tx_begin` returns a handle that every call inside the transaction must carry; calls without that handle wait for the lock (with a timeout); `tx_commit`/`tx_rollback` end it; a transaction idle for more than 5 seconds is rolled back and its handle rejected (AGENTS.md §4: bound everything). *Why:* without this, a reminder-window read or a second screen's write could run inside another flow's half-finished transaction.
+   - **[v1.5.1 CHANGED] A second, read-only connection for reads.** The lock above guards the **write** connection only. `db_query` calls without a transaction handle run on a separate connection opened with `SQLITE_OPEN_READONLY` (WAL lets it read the last committed state while a write is open), with the same pragmas and authorizer. Reads inside a transaction carry the handle and use the write connection. *Why:* with one connection, the Today screen and every list waited behind any open write, for up to 5 seconds if a flow stalled; a reader that sees only committed data is also what the UI should show.
+   - **[v1.5.1 NEW] No schema changes from the webview.** After start-up migrations (§5), the authorizer also denies `CREATE`, `DROP` and `ALTER` of tables, indexes, triggers and views on both connections. *Why:* the webview never needs DDL once migrations run in Rust, and denying it means a script injected into the webview cannot drop tables or add a trigger.
    - **[v1.1 CHANGED]** `secret_get` must not return arbitrary keys: secrets are named (`llm.anthropic`, `drive.refresh`), and only the Rust side uses the Drive refresh token (the webview gets short-lived access tokens).
-   - Disable arbitrary shell execution and broad filesystem scopes. **[v1.1 CHANGED]** Since the vault is reached only through the Rust vault commands, **do not enable the `fs` plugin at all.** Backup export/import goes through the dialog plugin's user-picked path, handed to a Rust command.
+   - Disable arbitrary shell execution and broad filesystem scopes. **[v1.1 CHANGED]** Since the vault is reached only through the Rust vault commands, **do not enable the `fs` plugin at all.** Backup export/import goes through the dialog plugin's user-picked path, handed to a Rust command. **[v1.5.1 CHANGED]** That works on Windows only. On Android the system pickers return `content://` URIs, not file paths, so the **Kotlin plugin** owns file access there: it runs the pickers (`ACTION_CREATE_DOCUMENT`, `ACTION_OPEN_DOCUMENT`, and `ACTION_OPEN_DOCUMENT_TREE` for the backup folder, calling `takePersistableUriPermission` so the folder survives restarts), opens the chosen document through `ContentResolver`, and hands Rust a file descriptor (`ParcelFileDescriptor.detachFd()`) for that one read or write. Rust never receives a path or URI it could widen. If passing a descriptor proves awkward in Tauri, the fallback is that Kotlin copies between the document and a temporary file in the app's cache directory, which Rust then reads or writes. Proven in the M0 spike ([`PHASE1_PLAN.md`](PHASE1_PLAN.md)). *Why:* v1.5 assumed a path everywhere; Rust cannot open a `content://` URI, and the Tauri dialog plugin's Android folder-picker support is not confirmed.
    - **[v1.1 NEW]** Opener plugin scoped to `https:`/`http:` URLs and vault files only; updater plugin with signature verification (`tauri signer`) for Windows; Android release builds with R8 and `android:allowBackup="false"`. **[v1.5 CHANGED]** *Why:* Android auto-backup is end-to-end encrypted on Android 9+ when the phone has a screen lock, so encryption is not the reason. The reasons are that a restored database would clone `device_state.device_id` onto a new phone (§9.2) and arrive without the exact-alarm grant (§8.1.1), and that `.azubackup` gives the user a copy they control. Revisit with a backup rule that excludes `device_state` if users ask for automatic phone-to-phone restore.
 3. **Resilience & Migrations:**
-   - Migrations run sequentially in transactions with automatic pre-migration snapshot backup.
+   - Migrations run sequentially in transactions with automatic pre-migration snapshot backup. **[v1.5.1 CHANGED]** On Android and Windows both run in Rust at start-up; the snapshot is a raw SQLite copy (§5, migration rules).
    - All async I/O (DB, Vault, future Drive HTTP) accepts an `AbortSignal` and enforces bounded timeouts.
    - **[v1.1 NEW]** A "Repair" command rebuilds FTS and `user_stats`, runs `PRAGMA integrity_check` and `PRAGMA foreign_key_check`, and removes orphan vault files.
 4. **[v1.1 NEW] Web storage specifics (OPFS + wa-sqlite).** **[v1.4 CHANGED]** Everything in this item (storage warnings, `storage.persist()`, the Safari Home Screen prompt, tab coordination and the auto-save folder) belongs to the bonus Web phase (Phase 8). None of it is built in the Android MVP, where the database lives in the app's private storage.
@@ -1100,12 +1116,12 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 
 **In scope**
 1. **Tasks:** a date with an optional time (`dated` horizon, §4.2), an **undated inbox** (`unscheduled` horizon), and **subtasks**. **[v1.5 CHANGED]** A single time such as "7am" is stored as a start time with no end time; v1.4 stored it as a 30-minute block. Multi-day `long_term` tasks are in scope too (they are what makes Overdue useful), entered from the task editor rather than quick-add.
-2. **Recurring habits** on chosen weekdays, with a time (`recurring` + `intraday`) or without one (`recurring` + `flexible`). Done and skipped are recorded as `TaskOccurrence` rows.
+2. **Recurring habits** on chosen weekdays, with a time (`recurring` + `intraday`; **[v1.5.1]** a start time with an optional end time) or without one (`recurring` + `flexible`). Done and skipped are recorded as `TaskOccurrence` rows.
 3. **Today screen** (§7.1) with the **Overdue** group and a **"day starts at"** setting (§6.2). No quick-filter chips beyond what these need.
 4. **Flat projects with a progress bar:** projects own tasks directly, with no milestones. Progress is the plain mean from §7.2 (effort weights are out, so every task weighs 1). The project's dates from §4.2 still apply; **[v1.5]** the end date is optional, so ongoing projects need none.
 5. **Gamification core** (§7.2): XP, levels, **forgiving streaks with freezes**, no XP ever taken away for a missed day, and the **anti-farming caps from day one** (one award per `source_key`, subtask cap, no XP for back-fill, Daily Sweep needs at least 2 due habits, soft daily cap). Milestone XP waits for milestones.
-6. **Quick-add text** such as "gym mon wed fri 7am": weekdays, times and dates parsed locally in `core` (§13.1), with a preview of what will be created before saving.
-7. **Backups:** `.azubackup` export and import with **"Replace everything" only** (§9.2, including the automatic pre-restore backup and the hostile-archive rules), saved to and opened from a place the user picks with Android's system file picker (Tauri dialog plugin), and the **export reminder** ("last backup: N days ago", banner after 7 days, 30-day prompt). **[v1.4 CHANGED]** The browser keep-my-data prompt and the Safari "Add to Home Screen" prompt are Web-only and move to Phase 8. The export reminder stays: Android auto-backup is turned off for the database (§10.2), so an exported file is the only copy that survives a lost or reset phone. **[v1.5 NEW]** Onboarding offers "Pick a backup folder" (Android's folder picker, with a persisted permission). When one is set, the app writes a `.azubackup` there automatically when it starts on a new app version (before running migrations) and at most once a day after changes, keeping the last 7. *Why:* testers install each APK by hand, and an update with the wrong key or an uninstall would otherwise wipe their data.
+6. **Quick-add text** such as "gym mon wed fri 7am": weekdays, times and dates parsed locally in `core` (§13.1), with a preview of what will be created before saving. **[v1.5.1]** Numeric dates follow the phone's locale order (§2).
+7. **Backups:** `.azubackup` export and import with **"Replace everything" only** (§9.2, including the automatic pre-restore backup and the hostile-archive rules), saved to and opened from a place the user picks with Android's system file picker (**[v1.5.1 CHANGED]** run by the Kotlin plugin, §10.2; was the Tauri dialog plugin), and the **export reminder** ("last backup: N days ago", banner after 7 days, 30-day prompt). **[v1.4 CHANGED]** The browser keep-my-data prompt and the Safari "Add to Home Screen" prompt are Web-only and move to Phase 8. The export reminder stays: Android auto-backup is turned off for the database (§10.2), so an exported file is the only copy that survives a lost or reset phone. **[v1.5 NEW]** Onboarding offers "Pick a backup folder" (Android's folder picker, with a persisted permission). When one is set, the app writes a `.azubackup` there automatically when it starts on a new app version and at most once a day after changes, keeping the last 7. **[v1.5.1 CHANGED]** The new-version backup is written right after migrations succeed (was "before running migrations"); the safety copy before a migration is Rust's raw snapshot (§5), because the exporter cannot read the old schema. *Why:* testers install each APK by hand, and an update with the wrong key or an uninstall would otherwise wipe their data.
 8. **Delete with an Undo toast** (§6.5.7) and a **30-second onboarding** that offers a few sample habits the user can keep or remove. **[v1.4 CHANGED]** The one-open-tab guard moves to Phase 8 (an Android app has one database owner). On phones from makers known to kill background apps, onboarding also shows the battery tip from §8.1.1.
 9. **[v1.4 NEW] Reminders:** any task with a date or time, and any habit, can have reminders that post a **notification at the chosen time** (at start, N minutes before, at the due time, or at a custom time; §8.1.1), even when the app is closed. Snooze from the notification.
 10. **[v1.4 NEW] Alarms:** a reminder can instead be an **Alarm** that rings like an alarm clock: alarm sound and vibration repeating until Stop or Snooze, over the lock screen where the user allows it, using exact timing when the user grants *Alarms & reminders*. Permissions are asked only when first needed, with the fallbacks in §8.1.1.
@@ -1329,3 +1345,19 @@ From the pre-build audit of 9 December 2026.
 | 11 | Process | Success test: at least 10 testers; "active" means something completed on 3 of days 22 to 30; "Share tester report" button with no task titles. | §11.1 |
 | 12 | Design | New Phase 1 screens and visual design section: navigation, screens and empty states, light and dark tokens, Android WebView rules, cold-start budget. | §11.2 |
 | 13 | Consistency | Web Worker wording in §5 and §7.1 scoped to Phase 8; Appendix D row 7 marked superseded. | §5, §7.1, Appendix D |
+
+### Appendix E, v1.5.1 additions
+
+From the final pre-build review of 9 December 2026.
+
+| # | Area | Change | Section |
+| :-- | :-- | :-- | :-- |
+| 14 | Reminders | The Kotlin plugin is the only writer of the JSON mirror (`setWindow` command, one lock with receivers and Snooze); the app applies pending events before every window rebuild. Fixes a lost snooze after any edit. | §8.1, §8.1.1 |
+| 15 | Platform | Android file access through the Kotlin plugin: system pickers, persisted backup-folder permission, a file descriptor (or a cache-file copy) handed to Rust. Added to the M0 spike. | §10.2, §11.1, PHASE1_PLAN.md |
+| 16 | Storage | Migrations embedded in and run by Rust at start-up; pre-migration snapshot is a raw SQLite copy; the new-version `.azubackup` is written after migrations succeed. | §5, §10.3, §11.1 |
+| 17 | Security | The authorizer denies DDL (`CREATE`/`DROP`/`ALTER`) from the webview. | §10.2 |
+| 18 | Data model | Timed habits (`recurring` + `intraday`) have a start time and an optional end time. | §4.2, §5, §11.1 |
+| 19 | Reminders | `at_due` only for `long_term` tasks with a due time; `due_time` format-checked and limited to `long_term`. | §4.2, §5, §8.1.1 |
+| 20 | Performance | A second, read-only connection serves reads outside transactions, so screens never wait behind a write. | §10.2 |
+| 21 | Quick-add | Numeric date order follows the phone's locale (`dateOrder` passed in from `ui`); preview writes the date out. | §2, §11.1 |
+| 22 | Consistency | Overdue excludes cancelled tasks; a `long_term` task is due for streaks only on its end date; `xp_awards` comment matches the `revoked` column; build plan dependencies corrected. | §5, §7.1, §7.2, PHASE1_PLAN.md |
