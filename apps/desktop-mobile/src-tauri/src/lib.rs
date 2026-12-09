@@ -1,6 +1,7 @@
 //! Azu Manager's Tauri shell: opens the database before the webview can query, exposes the
 //! narrow IPC commands of DESIGN.md §10.2, and registers the Android plugin.
 
+mod backup;
 mod files;
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -16,7 +17,7 @@ pub enum DbState {
     Failed(String),
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -126,6 +127,11 @@ pub fn run() {
             files::spike_open_document,
             files::spike_pick_folder,
             files::spike_write_to_folder,
+            backup::backup_export,
+            backup::backup_import,
+            backup::backup_pick_folder,
+            backup::backup_to_folder,
+            backup::backup_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Azu Manager");

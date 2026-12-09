@@ -6,16 +6,28 @@ interface AppContextValue {
   /** Bumped after every successful write so every visible screen reloads. */
   readonly version: number;
   readonly refresh: () => void;
+  /** Wall clock for display only (banners); domain time comes from core's ClockPort. */
+  readonly now: () => number;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ api, children }: { api: AzuApi; children: ReactNode }) {
+export function AppProvider({
+  api,
+  now,
+  children,
+}: {
+  api: AzuApi;
+  now: () => number;
+  children: ReactNode;
+}) {
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => {
     setVersion((v) => v + 1);
   }, []);
-  return <AppContext.Provider value={{ api, version, refresh }}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={{ api, version, refresh, now }}>{children}</AppContext.Provider>
+  );
 }
 
 export function useApp(): AppContextValue {

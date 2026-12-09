@@ -1,8 +1,9 @@
 import { useData } from '../context.js';
 import { useNav } from '../navigation.js';
 import { Loading, ProgressBar, Screen } from '../components/Screen.js';
+import { BackupSection } from './BackupSection.js';
 
-/** Progress & Settings (§11.2). Streaks, reminders help and backups join in later milestones. */
+/** Progress & Settings (§11.2). Streaks and reminders help join in later milestones. */
 export function ProgressScreen({ version }: { readonly version: string }) {
   const nav = useNav();
   const data = useData((a) => a.stats(), 'stats');
@@ -23,6 +24,7 @@ export function ProgressScreen({ version }: { readonly version: string }) {
           </p>
         </section>
       )}
+      <BackupSection />
       <section className="azu-group">
         <h2 className="azu-group-title">About</h2>
         <p className="azu-muted">Azu Manager {version}. Your data stays on this device.</p>

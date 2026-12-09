@@ -2,10 +2,12 @@
 //! one guarded write connection whose transactions are owned by Rust behind handles, and a
 //! read-only connection for reads outside a transaction.
 
+pub mod backup;
 mod error;
 mod guard;
 pub mod migrations;
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
@@ -16,6 +18,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use serde_json::{Map, Value as Json};
 
+pub use backup::{ImportReport, Limits};
 pub use error::{DbError, IpcError, ReadOnlyReason, Result};
 use guard::{TrustFlag, harden};
 pub use guard::{check_statement, first_keyword};
@@ -65,6 +68,7 @@ struct Inner {
     reader: Mutex<Connection>,
     trust: TrustFlag,
     read_only: Option<ReadOnlyReason>,
+    migrations: Vec<Migration>,
     idle_timeout: Duration,
     lock_wait: Duration,
 }
@@ -72,7 +76,7 @@ struct Inner {
 #[derive(Clone)]
 pub struct Db(Arc<Inner>);
 
-fn to_sql_value(v: &Json) -> Result<Value> {
+pub(crate) fn to_sql_value(v: &Json) -> Result<Value> {
     Ok(match v {
         Json::Null => Value::Null,
         Json::Bool(b) => Value::Integer(i64::from(*b)),
@@ -90,7 +94,7 @@ fn to_sql_value(v: &Json) -> Result<Value> {
     })
 }
 
-fn to_json(v: ValueRef<'_>) -> Json {
+pub(crate) fn to_json(v: ValueRef<'_>) -> Json {
     match v {
         ValueRef::Null => Json::Null,
         ValueRef::Integer(i) => Json::from(i),
@@ -168,6 +172,7 @@ impl Db {
             reader: Mutex::new(reader),
             trust,
             read_only,
+            migrations: migrations.to_vec(),
             idle_timeout: opts.idle_timeout,
             lock_wait: opts.lock_wait,
         }));
@@ -315,4 +320,75 @@ impl Db {
     pub fn tx_rollback(&self, handle: u64) -> Result<()> {
         self.tx_end(handle, "ROLLBACK")
     }
+
+    /// `backup_export`: a `.azubackup` of committed data, from one read snapshot. Works on a
+    /// read-only database too, since exporting is the way out of one (§5).
+    pub fn export_backup(&self, app_version: &str, now_ms: i64) -> Result<Vec<u8>> {
+        let r = self.0.reader.lock().unwrap_or_else(|p| p.into_inner());
+        self.0.trust.run(|| -> Result<Vec<u8>> {
+            r.execute_batch("BEGIN")?;
+            let out = migrations::current_version(&r)
+                .and_then(|v| backup::export(&r, v.unwrap_or(0), app_version, now_ms));
+            let _ = r.execute_batch("COMMIT");
+            out
+        })
+    }
+
+    /// `backup_import` (Replace everything): validates the archive into a fresh database,
+    /// saves a pre-restore backup of the current data to `pre_restore_dir` (keeping 3), then
+    /// copies the fresh database over the live one with the backup API. Any failure before
+    /// the copy leaves the live data untouched.
+    pub fn import_backup(
+        &self,
+        bytes: &[u8],
+        app_version: &str,
+        now_ms: i64,
+        pre_restore_dir: &Path,
+        limits: &Limits,
+    ) -> Result<ImportReport> {
+        self.ensure_writable()?;
+        let mut w = self.writer(None)?;
+        let (fresh, report) = self
+            .0
+            .trust
+            .run(|| backup::prepare_import(bytes, &self.0.migrations, &w.conn, limits, now_ms))?;
+
+        let current = self.0.trust.run(|| -> Result<Vec<u8>> {
+            w.conn.execute_batch("BEGIN")?;
+            let out = migrations::current_version(&w.conn)
+                .and_then(|v| backup::export(&w.conn, v.unwrap_or(0), app_version, now_ms));
+            let _ = w.conn.execute_batch("COMMIT");
+            out
+        })?;
+        fs::create_dir_all(pre_restore_dir)?;
+        let target = pre_restore_dir.join(format!("pre-restore-{now_ms}.azubackup"));
+        let tmp = target.with_extension("tmp");
+        fs::write(&tmp, &current)?;
+        fs::rename(&tmp, &target)?;
+        keep_newest(pre_restore_dir, "pre-restore-", 3)?;
+
+        self.0.trust.run(|| -> Result<()> {
+            let backup = rusqlite::backup::Backup::new(&fresh, &mut w.conn)?;
+            backup.run_to_completion(256, Duration::ZERO, None)?;
+            Ok(())
+        })?;
+        Ok(report)
+    }
+}
+
+/// Deletes all but the newest `keep` files whose names start with `prefix` (names sort by time).
+fn keep_newest(dir: &Path, prefix: &str, keep: usize) -> Result<()> {
+    let mut files: Vec<PathBuf> = fs::read_dir(dir)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with(prefix) && n.ends_with(".azubackup"))
+        })
+        .collect();
+    files.sort();
+    while files.len() > keep {
+        let _ = fs::remove_file(files.remove(0));
+    }
+    Ok(())
 }

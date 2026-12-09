@@ -7,6 +7,7 @@ import { useNav } from '../navigation.js';
 import { Empty, Loading, ProgressBar } from '../components/Screen.js';
 import { TaskRow } from '../components/TaskRow.js';
 import { useToast } from '../components/UndoToast.js';
+import { daysSince, lastBackupText } from './BackupSection.js';
 
 function Group({
   title,
@@ -43,10 +44,11 @@ function Group({
 }
 
 export function TodayScreen() {
-  const { api, refresh } = useApp();
+  const { api, refresh, now } = useApp();
   const nav = useNav();
   const toast = useToast();
   const data = useData((a) => a.today(), 'today');
+  const backup = useData((a) => a.backups?.status() ?? Promise.resolve(null), 'backup-status');
 
   if (data.state === 'loading') return <Loading />;
   if (data.state === 'error') return <p role="alert">Could not load Today: {data.error}</p>;
@@ -117,6 +119,27 @@ export function TodayScreen() {
         </button>
       </header>
       <div className="azu-content">
+        {backup.state === 'ready' &&
+          backup.data !== null &&
+          (() => {
+            const days = daysSince(backup.data.lastBackupUtc, now());
+            // After 7 days, or once there is something worth keeping and no backup yet (§11.1).
+            const due = days === null ? stats.totalXp > 0 : days >= 7;
+            return due ? (
+              <div className="azu-banner" role="note">
+                <span>{lastBackupText(days)}</span>
+                <button
+                  type="button"
+                  className="azu-text-button"
+                  onClick={() => {
+                    nav.open({ kind: 'progress' });
+                  }}
+                >
+                  Back up
+                </button>
+              </div>
+            ) : null;
+          })()}
         <button
           type="button"
           className="azu-link-row"

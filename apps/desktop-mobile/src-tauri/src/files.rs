@@ -1,6 +1,6 @@
 //! M0 spike step 7: Android documents through the Kotlin plugin, with Rust doing the reading
 //! and writing on a descriptor Kotlin detached (DESIGN.md §10.2). The webview passes only
-//! content, never a path, URI or descriptor. M6 replaces these with backup_export/import.
+//! content, never a path, URI or descriptor. The M6 backup commands (backup.rs) build on this.
 
 use tauri::AppHandle;
 use tauri_plugin_azu_native::AzuNativeExt;
@@ -9,6 +9,15 @@ use tauri_plugin_azu_native::AzuNativeExt;
 pub struct FileError {
     code: &'static str,
     message: String,
+}
+
+impl FileError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        FileError {
+            code,
+            message: message.into(),
+        }
+    }
 }
 
 impl From<tauri_plugin_azu_native::Error> for FileError {
@@ -38,7 +47,7 @@ impl From<std::io::Error> for FileError {
 const MAX_SPIKE_BYTES: u64 = 1024 * 1024;
 
 #[cfg(unix)]
-fn with_fd<T>(
+pub fn with_fd<T>(
     fd: i32,
     f: impl FnOnce(&mut std::fs::File) -> std::io::Result<T>,
 ) -> std::io::Result<T> {
@@ -49,7 +58,7 @@ fn with_fd<T>(
 }
 
 #[cfg(not(unix))]
-fn with_fd<T>(
+pub fn with_fd<T>(
     _fd: i32,
     _f: impl FnOnce(&mut std::fs::File) -> std::io::Result<T>,
 ) -> std::io::Result<T> {

@@ -26,6 +26,8 @@ pub enum DbError {
     UnknownHandle,
     #[error("invalid parameter: {0}")]
     InvalidParam(String),
+    #[error("not a valid Azu backup: {0}")]
+    InvalidBackup(String),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
     #[error(transparent)]
@@ -42,6 +44,7 @@ impl DbError {
             DbError::Busy => "busy",
             DbError::UnknownHandle => "unknown_handle",
             DbError::InvalidParam(_) => "invalid_param",
+            DbError::InvalidBackup(_) => "invalid_backup",
             DbError::Sqlite(rusqlite::Error::SqliteFailure(e, _))
                 if e.code == rusqlite::ErrorCode::ConstraintViolation =>
             {

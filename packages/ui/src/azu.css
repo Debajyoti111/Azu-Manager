@@ -472,3 +472,15 @@ textarea.azu-input {
   color: var(--azu-surface);
   text-decoration: underline;
 }
+
+.azu-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding-left: 1rem;
+  border: 1px solid var(--azu-accent);
+  border-radius: var(--azu-radius);
+  background: var(--azu-raised);
+}

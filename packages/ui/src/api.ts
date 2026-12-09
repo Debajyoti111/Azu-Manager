@@ -34,6 +34,26 @@ export interface NotificationsApi {
   openFullScreenSettings(): Promise<void>;
 }
 
+export interface BackupStatus {
+  readonly lastBackupUtc: number | null;
+  readonly folderSet: boolean;
+}
+
+export type RestoreOutcome =
+  | { readonly outcome: 'cancelled' }
+  | { readonly outcome: 'restored'; readonly rows: number }
+  | { readonly outcome: 'failed'; readonly message: string };
+
+/** `.azubackup` through the system file picker (§9.2); absent where not built yet. */
+export interface BackupsApi {
+  status(): Promise<BackupStatus>;
+  /** Resolves false when the user cancels the picker. */
+  exportNow(): Promise<boolean>;
+  /** Replace everything; the current data is saved on the device first. */
+  restore(): Promise<RestoreOutcome>;
+  pickFolder(): Promise<boolean>;
+}
+
 export interface TodayData {
   readonly view: TodayView;
   readonly stats: StatsView;
@@ -84,6 +104,7 @@ export interface AzuApi {
   deleteReminder(taskId: EntityId, reminderId: EntityId): Promise<Result<null, DomainError>>;
   /** Present on Android; the desktop and web reminder paths come in later phases. */
   readonly notifications?: NotificationsApi | undefined;
+  readonly backups?: BackupsApi | undefined;
 }
 
 export function errorText(e: DomainError): string {

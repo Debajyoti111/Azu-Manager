@@ -109,9 +109,17 @@ function TabButton({ tab, label }: { readonly tab: Tab; readonly label: string }
 }
 
 /** The whole Phase 1 UI. The app injects the platform-backed api. */
-export function AzuApp({ api, appVersion }: { readonly api: AzuApi; readonly appVersion: string }) {
+export function AzuApp({
+  api,
+  appVersion,
+  now = Date.now,
+}: {
+  readonly api: AzuApi;
+  readonly appVersion: string;
+  readonly now?: () => number;
+}) {
   return (
-    <AppProvider api={api}>
+    <AppProvider api={api} now={now}>
       <NavigationProvider>
         <ToastProvider>
           <Shell appVersion={appVersion} />

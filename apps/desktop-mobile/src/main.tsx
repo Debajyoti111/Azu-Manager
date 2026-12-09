@@ -7,6 +7,7 @@ import { createAzuApi } from './app/create-api.js';
 import { cryptoIds, defaultDayStartsAt, localeDateOrder, systemClock } from './app/platform.js';
 import { tauriExecutor } from './adapters/tauri-executor.js';
 import { androidNotifications, native } from './adapters/native.js';
+import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 import { createReminderSync } from './app/reminder-sync.js';
 
 const rootEl = document.getElementById('root');
@@ -48,8 +49,13 @@ async function start(): Promise<void> {
     dateOrder: localeDateOrder(),
     dayStartsAt: defaultDayStartsAt,
     onRemindersMayChange: sync,
-    ...(android ? { notifications: androidNotifications } : {}),
+    ...(android ? { notifications: androidNotifications, backups: tauriBackups } : {}),
   });
+  if (android)
+    autoBackupIfDue(Date.now()).catch((e: unknown) => {
+      // A revoked folder permission lands here; Settings shows "last backup" going stale.
+      console.error('automatic backup failed', e);
+    });
   // Every start rebuilds the window (heals any missed re-arm), as does every return to the
   // app (applies snoozes made from the notification) and an hourly tick (rolls the 7 days).
   sync();

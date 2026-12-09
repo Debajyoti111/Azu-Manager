@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AzuApp } from '@azu/ui';
+import { AzuApp, type BackupsApi } from '@azu/ui';
 import { testApi } from './support.js';
 
 afterEach(cleanup);
@@ -114,5 +114,39 @@ describe('Phase 1 screens on the real api', () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(within(editor).queryByText('Alarm · 30 min before')).toBeNull();
+  });
+
+  it('nudges for a backup once there is progress, and restores only after confirming', async () => {
+    const env = await testApi();
+    const calls: string[] = [];
+    const backups: BackupsApi = {
+      status: () => Promise.resolve({ lastBackupUtc: null, folderSet: false }),
+      exportNow: () => {
+        calls.push('export');
+        return Promise.resolve(true);
+      },
+      restore: () => {
+        calls.push('restore');
+        return Promise.resolve({ outcome: 'restored', rows: 3 });
+      },
+      pickFolder: () => Promise.resolve(false),
+    };
+    render(<AzuApp api={{ ...env.api, backups }} appVersion="test" />);
+    await screen.findByRole('heading', { name: 'Wed 9 Dec' });
+    expect(screen.queryByRole('note')).toBeNull(); // nothing worth backing up yet
+
+    await quickAdd('Water plants today');
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark Water plants done' }));
+    const banner = await screen.findByRole('note');
+    expect(within(banner).getByText('No backup yet')).toBeTruthy();
+
+    fireEvent.click(within(banner).getByRole('button', { name: 'Back up' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export backup' }));
+    await screen.findByText('Backup saved.');
+    fireEvent.click(screen.getByRole('button', { name: 'Restore from backup…' }));
+    expect(calls).toEqual(['export']);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose backup and replace' }));
+    await screen.findByText('Restored 3 items.');
+    expect(calls).toEqual(['export', 'restore']);
   });
 });
