@@ -1,0 +1,12 @@
+node_modules
+dist
+target
+gen
+coverage
+docs
+*.md
+package-lock.json
+opencode.jsonc
+.claude
+.agents
+apps/desktop-mobile/src-tauri

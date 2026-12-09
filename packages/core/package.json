@@ -1,0 +1,12 @@
+{
+  "name": "@azu/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Azu Manager domain: value objects, entities, engines and ports. No runtime dependencies.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "dependencies": {}
+}

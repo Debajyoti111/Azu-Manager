@@ -1,0 +1,15 @@
+{
+  "name": "@azu/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared React screens and view models. Talks to core through ports only.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@azu/core": "0.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

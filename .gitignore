@@ -1,1 +1,10 @@
 .claude/skills
+node_modules/
+target/
+gen/
+dist/
+coverage/
+*.jks
+*.keystore
+key.properties
+*.tsbuildinfo

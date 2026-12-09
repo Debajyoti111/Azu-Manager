@@ -1,0 +1,37 @@
+import type { Result } from './result.js';
+
+export interface ValidationError {
+  readonly kind: 'validation';
+  readonly field: string;
+  readonly message: string;
+}
+
+export interface RangeConflict {
+  readonly entityId: string;
+  readonly reason: string;
+}
+
+export interface RangeConflictError {
+  readonly kind: 'range_conflict';
+  readonly conflicts: readonly RangeConflict[];
+}
+
+export interface NotFoundError {
+  readonly kind: 'not_found';
+  readonly entity: string;
+  readonly id: string;
+}
+
+export type DomainError = ValidationError | RangeConflictError | NotFoundError;
+
+export const validation = (field: string, message: string): ValidationError => ({
+  kind: 'validation',
+  field,
+  message,
+});
+
+/** Unwraps a Result the caller has already proven ok (tests, constants). Throws otherwise. */
+export function unwrap<T, E>(r: Result<T, E>): T {
+  if (r.ok) return r.value;
+  throw new Error(`unwrap on error: ${JSON.stringify(r.error)}`);
+}
