@@ -10,6 +10,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@azu/app-shell": "0.1.0",
     "@azu/core": "0.1.0",
     "@azu/storage-sqlite": "0.1.0",
     "@azu/ui": "0.1.0",

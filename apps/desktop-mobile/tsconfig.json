@@ -10,8 +10,17 @@
   },
   "include": ["src", "tests"],
   "references": [
-    { "path": "../../packages/core" },
-    { "path": "../../packages/storage-sqlite" },
-    { "path": "../../packages/ui" }
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/storage-sqlite"
+    },
+    {
+      "path": "../../packages/ui"
+    },
+    {
+      "path": "../../packages/app-shell"
+    }
   ]
 }

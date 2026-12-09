@@ -13,7 +13,7 @@ import {
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
 import { parseWallTime, unwrap } from '@azu/core';
-import { createAzuApi, memoryPrefs } from '../src/app/create-api.js';
+import { createAzuApi, memoryPrefs } from '@azu/app-shell';
 
 const MIGRATIONS = join(
   import.meta.dirname,

@@ -33,6 +33,7 @@ export default tseslint.config(
       '**/dist-types/**',
       '**/node_modules/**',
       '**/target/**',
+      '**/target-gnullvm/**',
       '**/gen/**',
       'coverage/**',
       '.claude/**',

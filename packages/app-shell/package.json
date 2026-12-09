@@ -1,0 +1,15 @@
+{
+  "name": "@azu/app-shell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The composition root the native and web apps share: the screens' api over core and storage, and browser-standard platform pieces.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@azu/core": "0.1.0",
+    "@azu/storage-sqlite": "0.1.0",
+    "@azu/ui": "0.1.0"
+  }
+}

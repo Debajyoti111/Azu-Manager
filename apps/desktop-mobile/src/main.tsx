@@ -3,8 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { ensureDeviceState } from '@azu/storage-sqlite';
 import { AzuApp } from '@azu/ui';
 import '@azu/ui/azu.css';
-import { createAzuApi, type PrefsPort } from './app/create-api.js';
-import { cryptoIds, defaultDayStartsAt, localeDateOrder, systemClock } from './app/platform.js';
+import {
+  createAzuApi,
+  cryptoIds,
+  defaultDayStartsAt,
+  localeDateOrder,
+  systemClock,
+  type PrefsPort,
+} from '@azu/app-shell';
 import { tauriExecutor } from './adapters/tauri-executor.js';
 import { androidDevice, androidNotifications, native } from './adapters/native.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
