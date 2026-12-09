@@ -1,0 +1,17 @@
+[package]
+name = "azu-db"
+version = "0.1.0"
+edition = "2024"
+description = "Hardened SQLite for Azu Manager: start-up migrations, IPC authorizer, transaction handles."
+publish = false
+
+[dependencies]
+hex = "0.4.3"
+rusqlite = { version = "0.43", features = ["bundled", "hooks", "backup"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+thiserror = "2.0.21"
+
+[dev-dependencies]
+tempfile = "3.27.0"
