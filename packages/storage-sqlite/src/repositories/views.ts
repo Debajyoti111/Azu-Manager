@@ -258,3 +258,23 @@ export async function searchTasks(db: SqlRunner, text: string, limit = 50): Prom
     )
   ).map(rowToTask);
 }
+
+export interface DayXp {
+  readonly date: CivilDate;
+  readonly xp: number;
+}
+
+/** XP earned per day for the last `days` days ending today, oldest first, zero-filled. */
+export async function loadXpHistory(db: SqlRunner, today: CivilDate, days = 84): Promise<DayXp[]> {
+  const from = addDays(today, -(days - 1));
+  const rows = await db.query(
+    `SELECT award_date AS d, sum(xp) AS xp FROM xp_awards
+     WHERE revoked = 0 AND award_date BETWEEN ? AND ? GROUP BY award_date`,
+    [from, today],
+  );
+  const byDay = new Map(rows.map((r) => [String(r['d']), Number(r['xp'])]));
+  return Array.from({ length: days }, (_, i) => {
+    const date = addDays(from, i);
+    return { date, xp: byDay.get(date) ?? 0 };
+  });
+}

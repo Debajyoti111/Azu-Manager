@@ -103,6 +103,8 @@ export interface AzuApi {
   trash(): Promise<Task[]>;
   search(text: string): Promise<Task[]>;
   stats(): Promise<StatsView>;
+  /** XP per day, oldest first, ending today. */
+  xpHistory(): Promise<readonly { readonly date: CivilDate; readonly xp: number }[]>;
   task(id: EntityId): Promise<TaskDetail | null>;
 
   createTask(input: NewTask): Promise<Result<Task, DomainError>>;

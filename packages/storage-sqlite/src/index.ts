@@ -19,6 +19,8 @@ export {
   loadTaskDetail,
   loadTesterFacts,
   loadTrash,
+  loadXpHistory,
+  type DayXp,
   searchTasks,
   hasAnyTask,
   type TaskDetailView,

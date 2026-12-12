@@ -1,6 +1,7 @@
 import { useData } from '../context.js';
 import { useNav } from '../navigation.js';
 import { Loading, ProgressBar, Screen } from '../components/Screen.js';
+import { Heatmap } from '../components/Heatmap.js';
 import { BackupSection } from './BackupSection.js';
 import { RemindersHelp, TesterReport } from './HelpSections.js';
 
@@ -8,6 +9,7 @@ import { RemindersHelp, TesterReport } from './HelpSections.js';
 export function ProgressScreen({ version }: { readonly version: string }) {
   const nav = useNav();
   const data = useData((a) => a.stats(), 'stats');
+  const history = useData((a) => a.xpHistory(), 'xpHistory');
   return (
     <Screen title="Progress & Settings" onBack={nav.close}>
       {data.state === 'loading' && <Loading />}
@@ -23,6 +25,14 @@ export function ProgressScreen({ version }: { readonly version: string }) {
             {data.data.xpIntoLevel} / {data.data.xpForNextLevel} XP to level {data.data.level + 1} ·{' '}
             {data.data.totalXp} XP in total · +{data.data.xpToday} today
           </p>
+        </section>
+      )}
+      {history.state === 'ready' && (
+        <section className="azu-group" aria-labelledby="azu-activity">
+          <h2 id="azu-activity" className="azu-group-title">
+            Activity
+          </h2>
+          <Heatmap days={history.data} />
         </section>
       )}
       <button
