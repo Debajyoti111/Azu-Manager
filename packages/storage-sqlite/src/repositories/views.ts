@@ -12,6 +12,7 @@ import {
   type HabitDay,
   type HabitView,
   type IanaTimezone,
+  type Milestone,
   type ProjectView,
   type StatsView,
   type TesterFacts,
@@ -20,7 +21,7 @@ import {
   type Task,
 } from '@azu/core';
 import type { SqlRunner } from '../driver.js';
-import { rowToProject, rowToReminder, rowToSubtask, rowToTask } from './rows.js';
+import { rowToMilestone, rowToProject, rowToReminder, rowToSubtask, rowToTask } from './rows.js';
 
 /** Days of history behind habit strength; the EMA forgets older days anyway. */
 const STRENGTH_DAYS = 60;
@@ -277,4 +278,14 @@ export async function loadXpHistory(db: SqlRunner, today: CivilDate, days = 84):
     const date = addDays(from, i);
     return { date, xp: byDay.get(date) ?? 0 };
   });
+}
+
+/** Live milestones of a project, in order. */
+export async function loadMilestones(db: SqlRunner, projectId: EntityId): Promise<Milestone[]> {
+  return (
+    await db.query(
+      'SELECT * FROM milestones WHERE project_id = ? AND deleted_at_utc IS NULL ORDER BY sort_key',
+      [projectId],
+    )
+  ).map(rowToMilestone);
 }

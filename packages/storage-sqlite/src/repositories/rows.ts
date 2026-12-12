@@ -3,6 +3,7 @@ import type {
   EntityId,
   Hlc,
   IanaTimezone,
+  Milestone,
   Project,
   Reminder,
   ReminderTrigger,
@@ -147,7 +148,7 @@ export const taskToRow = (t: Task): RowObject => ({
   description: t.description,
   ...scheduleColumns(t.schedule),
   project_id: t.projectId,
-  milestone_id: null,
+  milestone_id: t.projectId === null ? null : (t.milestoneId ?? null),
   pinned_timezone: t.pinnedTimezone,
   status: t.status,
   completed_at_utc: t.completedAtUtc,
@@ -162,6 +163,7 @@ export const rowToTask = (r: Row): Task => ({
   title: str(r, 'title'),
   description: str(r, 'description'),
   projectId: strOrNull(r, 'project_id') as EntityId | null,
+  milestoneId: strOrNull(r, 'milestone_id') as EntityId | null,
   schedule: rowToSchedule(r),
   pinnedTimezone: strOrNull(r, 'pinned_timezone') as IanaTimezone | null,
   status: str(r, 'status') as Task['status'],
@@ -300,4 +302,27 @@ export const rowToXp = (r: Row): XpAward => ({
   awardedAtUtc: num(r, 'awarded_at_utc'),
   revoked: num(r, 'revoked') === 1,
   hlc: str(r, 'hlc') as Hlc,
+});
+
+export const milestoneToRow = (m: Milestone): RowObject => ({
+  id: m.id,
+  project_id: m.projectId,
+  short_name: m.shortName,
+  title: m.title,
+  description: '',
+  start_date: m.start,
+  end_date: m.end,
+  sort_key: m.sortKey,
+  ...metaToRow(m),
+});
+
+export const rowToMilestone = (r: Row): Milestone => ({
+  id: str(r, 'id') as EntityId,
+  projectId: str(r, 'project_id') as EntityId,
+  shortName: str(r, 'short_name'),
+  title: str(r, 'title'),
+  start: str(r, 'start_date') as CivilDate,
+  end: str(r, 'end_date') as CivilDate,
+  sortKey: str(r, 'sort_key'),
+  ...rowToMeta(r),
 });

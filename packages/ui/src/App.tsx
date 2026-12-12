@@ -6,6 +6,7 @@ import { HabitsScreen } from './screens/HabitsScreen.js';
 import { InboxScreen } from './screens/InboxScreen.js';
 import { ProgressScreen } from './screens/ProgressScreen.js';
 import { SearchScreen } from './screens/SearchScreen.js';
+import { NewMilestoneSheet } from './sheets/NewMilestoneSheet.js';
 import { useSavedTheme } from './screens/AppearanceSection.js';
 import { TrashScreen } from './screens/TrashScreen.js';
 import { ProjectScreen, ProjectsScreen } from './screens/ProjectsScreen.js';
@@ -63,6 +64,10 @@ function OverlayView({
       return <TaskEditorSheet taskId={overlay.taskId} onClose={nav.close} />;
     case 'newProject':
       return <NewProjectSheet onClose={nav.close} onCreated={created} />;
+    case 'newMilestone':
+      return (
+        <NewMilestoneSheet projectId={overlay.projectId} onClose={nav.close} onCreated={created} />
+      );
     case 'trash':
       return <TrashScreen />;
     case 'search':

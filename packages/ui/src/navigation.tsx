@@ -20,6 +20,7 @@ export type Overlay =
   | { readonly kind: 'editor'; readonly taskId: EntityId }
   | { readonly kind: 'newProject' }
   | { readonly kind: 'trash' }
+  | { readonly kind: 'newMilestone'; readonly projectId: EntityId }
   | { readonly kind: 'search' };
 
 interface Nav {

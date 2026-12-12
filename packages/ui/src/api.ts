@@ -1,5 +1,7 @@
 import type {
   CivilDate,
+  Milestone,
+  MilestoneDraft,
   DomainError,
   EntityId,
   HabitView,
@@ -131,6 +133,11 @@ export interface AzuApi {
     done: boolean,
   ): Promise<Result<null, DomainError>>;
   createProject(draft: ProjectDraft): Promise<Result<Project, DomainError>>;
+  milestones(projectId: EntityId): Promise<Milestone[]>;
+  createMilestone(
+    projectId: EntityId,
+    draft: MilestoneDraft,
+  ): Promise<Result<Milestone, DomainError>>;
   addReminder(taskId: EntityId, input: NewReminder): Promise<Result<Reminder, DomainError>>;
   deleteReminder(taskId: EntityId, reminderId: EntityId): Promise<Result<null, DomainError>>;
   /** First run on this device with nothing created yet (§11.1 item 8). */

@@ -16,6 +16,11 @@ import {
 } from '../entities/reminder.js';
 import { validateProjectDraft, type Project, type ProjectDraft } from '../entities/project.js';
 import {
+  validateMilestoneDraft,
+  type Milestone,
+  type MilestoneDraft,
+} from '../entities/milestone.js';
+import {
   defaultStatus,
   fitScheduleToProject,
   validateSchedule,
@@ -50,6 +55,8 @@ export interface TaskEdit {
   readonly description?: string;
   readonly schedule?: TaskSchedule;
   readonly projectId?: EntityId | null;
+  /** null clears it; changing the project clears it unless a new one is given. */
+  readonly milestoneId?: EntityId | null;
 }
 
 export interface NewReminder {
@@ -153,12 +160,25 @@ export class TaskService {
           if (!fitted.ok) return fitted;
           schedule = fitted.value;
         }
+        let milestoneId =
+          edit.milestoneId !== undefined
+            ? edit.milestoneId
+            : projectId === task.projectId
+              ? (task.milestoneId ?? null)
+              : null;
+        if (milestoneId !== null) {
+          const m = await uow.getMilestone(milestoneId);
+          if (!m || m.deletedAtUtc !== null || m.projectId !== projectId)
+            return err(validation('milestoneId', 'pick a milestone of this task’s project'));
+        }
+        if (projectId === null) milestoneId = null;
         const next: Task = {
           ...task,
           title: title?.value ?? task.title,
           description: edit.description ?? task.description,
           schedule,
           projectId,
+          milestoneId,
           updatedAtUtc: uow.nowUtcMs,
           hlc: await uow.nextHlc(),
         };
@@ -188,6 +208,35 @@ export class TaskService {
         };
         await uow.putProject(project);
         return ok(project);
+      },
+    );
+  }
+
+  async createMilestone(
+    projectId: EntityId,
+    draft: MilestoneDraft,
+  ): Promise<Result<Milestone, DomainError>> {
+    return this.deps.storage.runInTransaction(
+      async (uow): Promise<Result<Milestone, DomainError>> => {
+        const project = await uow.getProject(projectId);
+        if (!project || project.deletedAtUtc !== null)
+          return err({ kind: 'not_found', entity: 'project', id: projectId });
+        const checked = validateMilestoneDraft(draft, project.dates);
+        if (!checked.ok) return checked;
+        const existing = await uow.listMilestones(projectId);
+        const milestone: Milestone = {
+          ...newSyncMeta(uow.nowUtcMs, await uow.nextHlc()),
+          id: this.deps.ids.newId(),
+          projectId,
+          shortName: checked.value.shortName,
+          title: checked.value.title ?? '',
+          start: checked.value.start,
+          end: checked.value.end,
+          // Fixed-width so text order is creation order.
+          sortKey: String(existing.length).padStart(6, '0'),
+        };
+        await uow.putMilestone(milestone);
+        return ok(milestone);
       },
     );
   }

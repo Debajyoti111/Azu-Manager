@@ -36,6 +36,7 @@ interface Form {
   title: string;
   description: string;
   projectId: string;
+  milestoneId: string;
   mode: DateMode;
   date: string;
   start: string;
@@ -51,6 +52,7 @@ function formFrom(d: TaskDetail, today: CivilDate): Form {
     title: d.task.title,
     description: d.task.description,
     projectId: d.task.projectId ?? '',
+    milestoneId: d.task.milestoneId ?? '',
     mode: 'none',
     date: today,
     start: today,
@@ -184,6 +186,10 @@ function EditorForm({
   const [error, setError] = useState<string | null>(null);
   const [newSubtask, setNewSubtask] = useState('');
   const projects = useData((a) => a.projects(), 'projects');
+  const milestones = useData(
+    (a) => (form.projectId === '' ? Promise.resolve([]) : a.milestones(form.projectId as EntityId)),
+    `milestones:${form.projectId}`,
+  );
   const set = (patch: Partial<Form>) => {
     setForm((f) => ({ ...f, ...patch }));
     setError(null);
@@ -203,6 +209,7 @@ function EditorForm({
         description: form.description,
         schedule: schedule.value,
         projectId: form.projectId === '' ? null : (form.projectId as EntityId),
+        milestoneId: form.milestoneId === '' ? null : (form.milestoneId as EntityId),
       })
       .then((r) => {
         if (!r.ok) {
@@ -374,7 +381,7 @@ function EditorForm({
           className="azu-input"
           value={form.projectId}
           onChange={(e) => {
-            set({ projectId: e.target.value });
+            set({ projectId: e.target.value, milestoneId: '' });
           }}
         >
           <option value="">None</option>
@@ -386,6 +393,26 @@ function EditorForm({
             ))}
         </select>
       </label>
+
+      {milestones.state === 'ready' && milestones.data.length > 0 && (
+        <label className="azu-field">
+          <span>Milestone</span>
+          <select
+            className="azu-input"
+            value={form.milestoneId}
+            onChange={(e) => {
+              set({ milestoneId: e.target.value });
+            }}
+          >
+            <option value="">None</option>
+            {milestones.data.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.shortName}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <label className="azu-field">
         <span>Notes</span>

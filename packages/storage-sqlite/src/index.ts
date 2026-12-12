@@ -19,6 +19,7 @@ export {
   loadTaskDetail,
   loadTesterFacts,
   loadTrash,
+  loadMilestones,
   loadXpHistory,
   type DayXp,
   searchTasks,

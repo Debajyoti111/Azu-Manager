@@ -1,5 +1,5 @@
 import type { EntityId } from '@azu/core';
-import { describeSchedule } from '@azu/core';
+import { describeSchedule, describeDate, type Milestone, type Task } from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { tick } from '../haptics.js';
@@ -68,6 +68,7 @@ export function ProjectScreen({ projectId }: { readonly projectId: EntityId }) {
   const toast = useToast();
   const projects = useData((a) => a.projects(), 'projects');
   const tasks = useData((a) => a.projectTasks(projectId), `project:${projectId}`);
+  const milestones = useData((a) => a.milestones(projectId), `milestones:${projectId}`);
   const title =
     projects.state === 'ready'
       ? (projects.data.find((p) => p.project.id === projectId)?.project.title ?? 'Project')
@@ -77,51 +78,115 @@ export function ProjectScreen({ projectId }: { readonly projectId: EntityId }) {
       title={title}
       onBack={nav.close}
       actions={
-        <button
-          type="button"
-          className="azu-text-button"
-          onClick={() => {
-            nav.open({ kind: 'quickAdd', projectId });
-          }}
-        >
-          Add task
-        </button>
+        <>
+          <button
+            type="button"
+            className="azu-text-button"
+            onClick={() => {
+              nav.open({ kind: 'newMilestone', projectId });
+            }}
+          >
+            Milestone
+          </button>
+          <button
+            type="button"
+            className="azu-text-button"
+            onClick={() => {
+              nav.open({ kind: 'quickAdd', projectId });
+            }}
+          >
+            Add task
+          </button>
+        </>
       }
     >
       {tasks.state === 'loading' && <Loading />}
       {tasks.state === 'error' && <p role="alert">{tasks.error}</p>}
       {tasks.state === 'ready' &&
-        (tasks.data.length === 0 ? (
+        (tasks.data.length === 0 &&
+        (milestones.state !== 'ready' || milestones.data.length === 0) ? (
           <Empty title="No tasks in this project yet" />
         ) : (
-          <ul className="azu-list">
-            {tasks.data.map((t) => {
-              const done = t.status === 'completed';
+          groupByMilestone(tasks.data, milestones.state === 'ready' ? milestones.data : []).map(
+            (g) => {
+              const done = g.tasks.filter((t) => t.status === 'completed').length;
               return (
-                <TaskRow
-                  key={t.id}
-                  title={t.title}
-                  detail={describeSchedule(t.schedule)}
-                  done={done}
-                  onToggle={
-                    t.schedule.kind === 'once'
-                      ? () => {
-                          if (!done) tick();
-                          void api.setCompleted(t.id, !done).then((r) => {
-                            if (r.ok) refresh();
-                            else toast({ message: errorText(r.error) });
-                          });
-                        }
-                      : undefined
-                  }
-                  onOpen={() => {
-                    nav.open({ kind: 'editor', taskId: t.id });
-                  }}
-                />
+                <section key={g.key} className="azu-group" aria-label={g.label}>
+                  <h2 className="azu-group-title azu-milestone-title">
+                    <span>{g.label}</span>
+                    {g.tasks.length > 0 && (
+                      <span className="azu-muted">
+                        {done}/{g.tasks.length}
+                      </span>
+                    )}
+                  </h2>
+                  {g.range && <p className="azu-muted azu-milestone-range">{g.range}</p>}
+                  {g.tasks.length === 0 ? (
+                    <p className="azu-muted">No tasks yet. Pick this milestone in a task.</p>
+                  ) : (
+                    <ul className="azu-list">
+                      {g.tasks.map((t) => {
+                        const isDone = t.status === 'completed';
+                        return (
+                          <TaskRow
+                            key={t.id}
+                            title={t.title}
+                            detail={describeSchedule(t.schedule)}
+                            done={isDone}
+                            onToggle={
+                              t.schedule.kind === 'once'
+                                ? () => {
+                                    if (!isDone) tick();
+                                    void api.setCompleted(t.id, !isDone).then((r) => {
+                                      if (r.ok) refresh();
+                                      else toast({ message: errorText(r.error) });
+                                    });
+                                  }
+                                : undefined
+                            }
+                            onOpen={() => {
+                              nav.open({ kind: 'editor', taskId: t.id });
+                            }}
+                          />
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
               );
-            })}
-          </ul>
+            },
+          )
         ))}
     </Screen>
   );
+}
+
+interface Group {
+  readonly key: string;
+  readonly label: string;
+  readonly range: string | null;
+  readonly tasks: readonly Task[];
+}
+
+/** Milestones in order, then tasks without one; an empty "Other" group is left out. */
+export function groupByMilestone(
+  tasks: readonly Task[],
+  milestones: readonly Milestone[],
+): Group[] {
+  const groups: Group[] = milestones.map((m) => ({
+    key: m.id,
+    label: m.shortName,
+    range: `${describeDate(m.start)} – ${describeDate(m.end)}`,
+    tasks: tasks.filter((t) => t.milestoneId === m.id),
+  }));
+  const known = new Set(milestones.map((m) => m.id));
+  const rest = tasks.filter((t) => !t.milestoneId || !known.has(t.milestoneId));
+  if (rest.length > 0 || groups.length === 0)
+    groups.push({
+      key: 'none',
+      label: groups.length ? 'Other tasks' : 'Tasks',
+      range: null,
+      tasks: rest,
+    });
+  return groups;
 }

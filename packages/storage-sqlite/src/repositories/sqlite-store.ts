@@ -7,6 +7,7 @@ import {
   type EntityId,
   type Hlc,
   type IdPort,
+  type Milestone,
   type Project,
   type Reminder,
   type StoragePort,
@@ -23,6 +24,8 @@ import {
   reminderToRow,
   rowToOccurrence,
   rowToProject,
+  rowToMilestone,
+  milestoneToRow,
   rowToReminder,
   rowToSubtask,
   rowToTask,
@@ -34,10 +37,11 @@ import {
 } from './rows.js';
 
 type SyncedTable =
-  'projects' | 'tasks' | 'subtasks' | 'task_occurrences' | 'reminders' | 'xp_awards';
+  'projects' | 'milestones' | 'tasks' | 'subtasks' | 'task_occurrences' | 'reminders' | 'xp_awards';
 
 const ENTITY_TYPE: Record<SyncedTable, string> = {
   projects: 'project',
+  milestones: 'milestone',
   tasks: 'task',
   subtasks: 'subtask',
   task_occurrences: 'occurrence',
@@ -136,6 +140,20 @@ class SqliteUnitOfWork implements UnitOfWork {
   }
   putProject(project: Project): Promise<void> {
     return this.write('projects', 'id', projectToRow(project));
+  }
+  async getMilestone(id: EntityId): Promise<Milestone | null> {
+    const [r] = await this.tx.query('SELECT * FROM milestones WHERE id = ?', [id]);
+    return r ? rowToMilestone(r) : null;
+  }
+  putMilestone(milestone: Milestone): Promise<void> {
+    return this.write('milestones', 'id', milestoneToRow(milestone));
+  }
+  async listMilestones(projectId: EntityId): Promise<Milestone[]> {
+    const rows = await this.tx.query(
+      'SELECT * FROM milestones WHERE project_id = ? AND deleted_at_utc IS NULL ORDER BY sort_key',
+      [projectId],
+    );
+    return rows.map(rowToMilestone);
   }
   async listRecurringTasks(): Promise<Task[]> {
     const rows = await this.tx.query(

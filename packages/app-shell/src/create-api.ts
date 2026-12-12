@@ -11,6 +11,7 @@ import {
   loadHabits,
   loadInbox,
   loadTrash,
+  loadMilestones,
   loadXpHistory,
   searchTasks,
   loadProjects,
@@ -120,6 +121,8 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     addSubtask: (taskId, text) => service.addSubtask(taskId, text),
     setSubtaskDone: (taskId, subtaskId, done) => service.setSubtaskDone(taskId, subtaskId, done),
     createProject: (draft) => service.createProject(draft),
+    milestones: (projectId) => loadMilestones(db, projectId),
+    createMilestone: (projectId, draft) => service.createMilestone(projectId, draft),
     addReminder: (taskId, input) => service.addReminder(taskId, input),
     deleteReminder: (taskId, reminderId) => service.deleteReminder(taskId, reminderId),
     async onboardingNeeded() {

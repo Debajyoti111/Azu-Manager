@@ -1052,3 +1052,13 @@ body {
 .azu-swatch[aria-pressed='true'] {
   border-color: var(--azu-text);
 }
+
+.azu-milestone-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.azu-milestone-range {
+  margin: -0.25rem 0 0.5rem 0.25rem;
+  font-size: 0.8125rem;
+}

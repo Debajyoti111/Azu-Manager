@@ -53,6 +53,8 @@ export interface Task extends SyncMeta {
   readonly title: string;
   readonly description: string;
   readonly projectId: EntityId | null;
+  /** Only with a projectId, and only a milestone of that project (the database enforces it). */
+  readonly milestoneId?: EntityId | null;
   readonly schedule: TaskSchedule;
   readonly pinnedTimezone: IanaTimezone | null;
   /** Matches schedule.kind: one-off tasks use OnceStatus, habits RecurringStatus. */
