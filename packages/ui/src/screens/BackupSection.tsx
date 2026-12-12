@@ -77,18 +77,20 @@ export function BackupSection() {
         >
           Export backup
         </button>
-        <button
-          type="button"
-          className="azu-text-button"
-          disabled={busy}
-          onClick={act('Choosing a folder', async () =>
-            (await backups.pickFolder())
-              ? 'Azu will save a backup there every day you make changes.'
-              : null,
-          )}
-        >
-          {status?.folderSet ? 'Change backup folder' : 'Pick a backup folder'}
-        </button>
+        {backups.pickFolder && (
+          <button
+            type="button"
+            className="azu-text-button"
+            disabled={busy}
+            onClick={act('Choosing a folder', async () =>
+              (await backups.pickFolder?.())
+                ? 'Azu will save a backup there every day you make changes.'
+                : null,
+            )}
+          >
+            {status?.folderSet ? 'Change backup folder' : 'Pick a backup folder'}
+          </button>
+        )}
         {confirming ? (
           <div role="alertdialog" aria-labelledby="azu-restore-q" className="azu-hero">
             <p id="azu-restore-q">

@@ -119,6 +119,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-azu-native",
  "tauri-plugin-dialog",
+ "windows",
 ]
 
 [[package]]

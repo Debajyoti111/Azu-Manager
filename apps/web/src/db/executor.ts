@@ -2,7 +2,16 @@ import type { Row, SqlRunner, SqlValue, SqliteExecutor } from '@azu/storage-sqli
 import type { DbRequest, DbResponse } from './protocol.js';
 
 type Send = (req: DbRequest) => Promise<DbResponse>;
-type Body = { kind: 'query' | 'exec'; sql: string; params: readonly SqlValue[] };
+type Body =
+  | { kind: 'query' | 'exec'; sql: string; params: readonly SqlValue[] }
+  | { kind: 'export'; appVersion: string; nowUtc: number }
+  | { kind: 'restore'; bytes: Uint8Array; nowUtc: number };
+
+/** Backup calls run under the same lock as transactions, so they never split one. */
+export interface WorkerDb extends SqliteExecutor {
+  exportBackup(appVersion: string, nowUtc: number): Promise<Uint8Array>;
+  restoreBackup(bytes: Uint8Array, nowUtc: number): Promise<Readonly<Record<string, number>>>;
+}
 
 /** Each worker call is bounded (§4): a stuck worker surfaces as an error, not a hang. */
 const CALL_TIMEOUT_MS = 15_000;
@@ -12,7 +21,7 @@ const CALL_TIMEOUT_MS = 15_000;
  * boundary: a transaction holds a lock that every other statement waits for, which keeps
  * reads outside it from seeing its uncommitted rows (the contract of driver.ts).
  */
-export function workerExecutor(send: Send): SqliteExecutor {
+export function workerExecutor(send: Send): WorkerDb {
   let nextId = 1;
   let tail: Promise<unknown> = Promise.resolve();
 
@@ -21,12 +30,19 @@ export function workerExecutor(send: Send): SqliteExecutor {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        reject(new Error(`database call timed out: ${body.sql.slice(0, 40)}`));
+        reject(
+          new Error(
+            `database call timed out: ${'sql' in body ? body.sql.slice(0, 40) : body.kind}`,
+          ),
+        );
       }, CALL_TIMEOUT_MS);
     });
     try {
       const res = await Promise.race([send({ id, ...body }), timeout]);
-      if (!res.ok) throw new Error(res.message);
+      if (!res.ok)
+        throw new Error(res.message, {
+          cause: 'invalidBackup' in res ? 'invalid_backup' : undefined,
+        });
       return res;
     } finally {
       clearTimeout(timer);
@@ -48,6 +64,14 @@ export function workerExecutor(send: Send): SqliteExecutor {
   };
 
   return {
+    exportBackup: (appVersion, nowUtc) =>
+      locked(async () => {
+        const res = await call({ kind: 'export', appVersion, nowUtc });
+        if (!res.bytes) throw new Error('the worker returned no backup');
+        return res.bytes;
+      }),
+    restoreBackup: (bytes, nowUtc) =>
+      locked(async () => (await call({ kind: 'restore', bytes, nowUtc })).restored ?? {}),
     query: (sql, params): Promise<Row[]> => locked(() => direct.query(sql, params)),
     exec: (sql, params) => locked(() => direct.exec(sql, params)),
     transaction: (fn) =>

@@ -52,7 +52,8 @@ export interface BackupsApi {
   exportNow(): Promise<boolean>;
   /** Replace everything; the current data is saved on the device first. */
   restore(): Promise<RestoreOutcome>;
-  pickFolder(): Promise<boolean>;
+  /** Absent where a chosen folder cannot be kept (the browser). */
+  pickFolder?: () => Promise<boolean>;
 }
 
 export interface DeviceInfo {

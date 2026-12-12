@@ -32,3 +32,13 @@ strip = true
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-dialog = "2"
+
+[target.'cfg(windows)'.dependencies]
+# Scheduled toasts for reminders (DESIGN.md §8.1, Phase 2) and the AUMID registration they need.
+windows = { version = "0.62", features = [
+  "Data_Xml_Dom",
+  "Foundation",
+  "Foundation_Collections",
+  "UI_Notifications",
+  "Win32_System_Registry",
+] }

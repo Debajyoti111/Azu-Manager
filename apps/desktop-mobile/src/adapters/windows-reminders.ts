@@ -1,75 +1,58 @@
+import { invoke } from '@tauri-apps/api/core';
 import type { NotificationsApi } from '@azu/ui';
 import type { FiringEvent } from '@azu/storage-sqlite';
 import type { MirrorEntry } from './native.js';
 import type { ReminderPlugin } from '../app/reminder-sync.js';
 
-const MAX_TIMER_MS = 24 * 60 * 60 * 1000;
+type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
 /**
- * Windows desktop reminder adapter: schedules in-process timers for upcoming reminders within
- * 24 hours and fires WebView2 OS notifications when permitted, recording deliveries for the
- * shared ReminderSync loop.
+ * Windows reminders (§8.1, Phase 2): Rust hands the window to Windows as scheduled toasts,
+ * which appear even when Azu is closed. Windows does not report back when a toast shows, so
+ * a toast whose time has passed is recorded as delivered at its scheduled time; without
+ * this every Windows reminder would look missed in the tester report.
  */
 export function createWindowsReminderPlugin(
   nowMs: () => number = () => Date.now(),
+  call: Invoke = invoke,
 ): ReminderPlugin {
-  let timers: ReturnType<typeof setTimeout>[] = [];
-  let pending: FiringEvent[] = [];
-
-  const clearTimers = () => {
-    for (const id of timers) clearTimeout(id);
-    timers = [];
-  };
-
-  const notify = (entry: MirrorEntry) => {
-    const atUtc = nowMs();
-    pending.push({ type: 'delivered', firingKey: entry.firingKey, atUtc });
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      new Notification(entry.delivery === 'alarm' ? `Alarm: ${entry.title}` : entry.title, {
-        tag: entry.firingKey,
-        requireInteraction: entry.delivery === 'alarm',
-      });
-    }
-  };
+  let scheduled: MirrorEntry[] = [];
 
   return {
-    setWindow(entries) {
-      clearTimers();
-      const now = nowMs();
-      for (const entry of entries) {
-        const delay = entry.fireAtUtc - now;
-        if (delay >= 0 && delay <= MAX_TIMER_MS) {
-          timers.push(
-            setTimeout(() => {
-              notify(entry);
-            }, delay),
-          );
-        }
-      }
-      return Promise.resolve();
+    async setWindow(entries) {
+      await call('win_reminders_set', {
+        entries: entries.map((e) => ({
+          firingKey: e.firingKey,
+          fireAtUtc: e.fireAtUtc,
+          title: e.title,
+          delivery: e.delivery,
+          snoozeMinutes: e.snoozeMinutes,
+        })),
+      });
+      scheduled = [...entries];
     },
     takePendingEvents() {
-      const events = pending;
-      pending = [];
+      const now = nowMs();
+      const events: FiringEvent[] = scheduled
+        .filter((e) => e.fireAtUtc <= now)
+        .map((e) => ({ type: 'delivered', firingKey: e.firingKey, atUtc: e.fireAtUtc }));
+      scheduled = scheduled.filter((e) => e.fireAtUtc > now);
       return Promise.resolve({ events });
     },
   };
 }
 
+const openSettings = () =>
+  invoke<undefined>('win_open_notification_settings').then(() => undefined);
+
+/** What Windows allows for Azu's toasts. Exact timing and full screen are always on. */
 export const windowsNotifications: NotificationsApi = {
-  status: () => {
-    const granted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
-    return Promise.resolve({
-      notificationsEnabled: granted,
-      exactAlarms: granted,
-      fullScreen: false,
-    });
+  status: async () => {
+    const enabled = await invoke<boolean>('win_reminders_enabled').catch(() => false);
+    return { notificationsEnabled: enabled, exactAlarms: true, fullScreen: true };
   },
-  requestPermission: async () => {
-    if (typeof Notification === 'undefined') return false;
-    return (await Notification.requestPermission()) === 'granted';
-  },
-  openExactAlarmSettings: () => Promise.resolve(),
-  openNotificationSettings: () => Promise.resolve(),
-  openFullScreenSettings: () => Promise.resolve(),
+  requestPermission: () => invoke<boolean>('win_reminders_enabled').catch(() => false),
+  openExactAlarmSettings: openSettings,
+  openNotificationSettings: openSettings,
+  openFullScreenSettings: openSettings,
 };

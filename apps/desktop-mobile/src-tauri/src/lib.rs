@@ -3,6 +3,7 @@
 
 mod backup;
 mod files;
+mod win_toast;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -113,6 +114,11 @@ pub fn run() {
     });
     builder
         .setup(|app| {
+            // Scheduled toasts need a registered app user model ID (unpackaged app, §8.1).
+            #[cfg(windows)]
+            if let Err(e) = win_toast::register_aumid("Azu Manager", None) {
+                eprintln!("toast registration failed: {e:?}");
+            }
             // Migrations run here, in Rust, before the webview gets a handle (§5).
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -143,6 +149,9 @@ pub fn run() {
             backup::backup_pick_folder,
             backup::backup_to_folder,
             backup::backup_status,
+            win_toast::win_reminders_set,
+            win_toast::win_reminders_enabled,
+            win_toast::win_open_notification_settings,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Azu Manager");

@@ -15,7 +15,7 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
   const steps: Step[] = [
     'habits',
     ...(api.notifications ? (['reminders'] as const) : []),
-    ...(api.backups ? (['backup'] as const) : []),
+    ...(api.backups?.pickFolder ? (['backup'] as const) : []),
   ];
   const [index, setIndex] = useState(0);
   const [device, setDevice] = useState<DeviceInfo | null>(null);
@@ -97,7 +97,7 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
             )}
           </>
         )}
-        {step === 'backup' && api.backups && (
+        {step === 'backup' && api.backups?.pickFolder && (
           <>
             <h1 id="azu-onb-title">Keep a copy</h1>
             <p>
@@ -108,7 +108,7 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
               type="button"
               className="azu-button"
               onClick={() => {
-                void api.backups?.pickFolder().then(
+                void api.backups?.pickFolder?.().then(
                   (picked) => {
                     if (picked) next();
                   },

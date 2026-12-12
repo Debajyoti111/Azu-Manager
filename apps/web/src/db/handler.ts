@@ -1,4 +1,12 @@
-import { normalizeSql, parseMigrationFileName, runMigrations } from '@azu/storage-sqlite';
+import {
+  exportBackup,
+  InvalidBackupError,
+  normalizeSql,
+  parseMigrationFileName,
+  restoreBackup,
+  runMigrations,
+  type MigrationTarget,
+} from '@azu/storage-sqlite';
 import type { DbRequest, DbResponse, Engine } from './protocol.js';
 
 /**
@@ -7,6 +15,13 @@ import type { DbRequest, DbResponse, Engine } from './protocol.js';
  */
 export function createHandler(engine: Engine): (req: DbRequest) => DbResponse {
   let opened = false;
+  const target: MigrationTarget = {
+    execScript: (sql) => {
+      engine.script(sql);
+    },
+    all: (sql, params = []) => engine.all(sql, params),
+    run: (sql, params = []) => void engine.run(sql, params),
+  };
   return (req) => {
     try {
       if (req.kind === 'open') {
@@ -17,13 +32,7 @@ export function createHandler(engine: Engine): (req: DbRequest) => DbResponse {
           return p ? [{ ...p, sql: m.sql }] : [];
         });
         const outcome = runMigrations(
-          {
-            execScript: (sql) => {
-              engine.script(sql);
-            },
-            all: (sql, params = []) => engine.all(sql, params),
-            run: (sql, params = []) => void engine.run(sql, params),
-          },
+          target,
           migrations,
           (text) => {
             // The page hashes every file it sends: SubtleCrypto is async and this callback is not.
@@ -39,10 +48,27 @@ export function createHandler(engine: Engine): (req: DbRequest) => DbResponse {
         return { id: req.id, ok: true };
       }
       if (!opened) return { id: req.id, ok: false, message: 'the database is not open' };
+      if (req.kind === 'export') {
+        // One read transaction, so every table comes from the same snapshot.
+        engine.script('BEGIN');
+        try {
+          return { id: req.id, ok: true, bytes: exportBackup(target, req.appVersion, req.nowUtc) };
+        } finally {
+          engine.script('COMMIT');
+        }
+      }
+      if (req.kind === 'restore')
+        return {
+          id: req.id,
+          ok: true,
+          restored: restoreBackup(target, req.bytes, req.nowUtc).rows,
+        };
       if (req.kind === 'query')
         return { id: req.id, ok: true, rows: engine.all(req.sql, req.params) };
       return { id: req.id, ok: true, changes: engine.run(req.sql, req.params) };
     } catch (e) {
+      if (e instanceof InvalidBackupError)
+        return { id: req.id, ok: false, invalidBackup: true, message: e.message };
       return { id: req.id, ok: false, message: e instanceof Error ? e.message : String(e) };
     }
   };

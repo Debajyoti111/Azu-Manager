@@ -27,3 +27,11 @@ export {
   type FiringEvent,
   type WindowOptions,
 } from './repositories/reminder-window.js';
+export {
+  BACKUP_TABLES,
+  exportBackup,
+  InvalidBackupError,
+  readBackup,
+  restoreBackup,
+  type RestoreReport,
+} from './backup.js';

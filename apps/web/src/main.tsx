@@ -13,6 +13,7 @@ import {
 } from '@azu/app-shell';
 import { workerExecutor, workerSend } from './db/executor.js';
 import type { MigrationFile } from './db/protocol.js';
+import { webBackups } from './backups.js';
 
 // The schema's single source (DESIGN.md §5), bundled as text.
 const MIGRATION_SQL = import.meta.glob<string>(
@@ -76,6 +77,7 @@ async function start(): Promise<void> {
     dateOrder: localeDateOrder(),
     dayStartsAt: defaultDayStartsAt,
     prefs,
+    backups: webBackups(db, prefs, __APP_VERSION__),
   });
   root.render(
     <StrictMode>
