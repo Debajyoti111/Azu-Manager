@@ -18,7 +18,9 @@ export type Overlay =
   | { readonly kind: 'project'; readonly projectId: EntityId }
   | { readonly kind: 'quickAdd'; readonly projectId?: EntityId; readonly text?: string }
   | { readonly kind: 'editor'; readonly taskId: EntityId }
-  | { readonly kind: 'newProject' };
+  | { readonly kind: 'newProject' }
+  | { readonly kind: 'trash' }
+  | { readonly kind: 'search' };
 
 interface Nav {
   readonly tab: Tab;

@@ -5,6 +5,8 @@ import { ToastProvider } from './components/UndoToast.js';
 import { HabitsScreen } from './screens/HabitsScreen.js';
 import { InboxScreen } from './screens/InboxScreen.js';
 import { ProgressScreen } from './screens/ProgressScreen.js';
+import { SearchScreen } from './screens/SearchScreen.js';
+import { TrashScreen } from './screens/TrashScreen.js';
 import { ProjectScreen, ProjectsScreen } from './screens/ProjectsScreen.js';
 import { TodayScreen } from './screens/TodayScreen.js';
 import { NewProjectSheet } from './sheets/NewProjectSheet.js';
@@ -60,6 +62,10 @@ function OverlayView({
       return <TaskEditorSheet taskId={overlay.taskId} onClose={nav.close} />;
     case 'newProject':
       return <NewProjectSheet onClose={nav.close} onCreated={created} />;
+    case 'trash':
+      return <TrashScreen />;
+    case 'search':
+      return <SearchScreen />;
   }
 }
 
@@ -86,6 +92,11 @@ function Shell({ appVersion }: { readonly appVersion: string }) {
       if (e.key === 'Escape' && covered && !e.defaultPrevented) {
         e.preventDefault();
         nav.close();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !onboarding && !covered) {
+        e.preventDefault();
+        nav.open({ kind: 'search' });
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !onboarding && !covered) {

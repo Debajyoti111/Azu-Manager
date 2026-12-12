@@ -10,6 +10,8 @@ import {
 import {
   loadHabits,
   loadInbox,
+  loadTrash,
+  searchTasks,
   loadProjects,
   loadProjectTasks,
   loadStats,
@@ -79,6 +81,8 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     projects: () => loadProjects(db),
     projectTasks: (id) => loadProjectTasks(db, id),
     inbox: () => loadInbox(db),
+    trash: () => loadTrash(db),
+    search: (text) => searchTasks(db, text),
     stats: () => loadStats(db, today()),
     task: (id) => loadTaskDetail(db, id, today()),
     createTask: (input) => service.createTask(input),

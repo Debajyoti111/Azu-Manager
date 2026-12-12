@@ -18,6 +18,8 @@ export {
   loadStats,
   loadTaskDetail,
   loadTesterFacts,
+  loadTrash,
+  searchTasks,
   hasAnyTask,
   type TaskDetailView,
 } from './repositories/views.js';

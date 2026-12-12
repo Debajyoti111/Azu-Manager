@@ -99,6 +99,9 @@ export interface AzuApi {
   projects(): Promise<ProjectView[]>;
   projectTasks(projectId: EntityId): Promise<Task[]>;
   inbox(): Promise<Task[]>;
+  /** Deleted tasks that can still be restored. */
+  trash(): Promise<Task[]>;
+  search(text: string): Promise<Task[]>;
   stats(): Promise<StatsView>;
   task(id: EntityId): Promise<TaskDetail | null>;
 

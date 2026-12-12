@@ -226,3 +226,35 @@ export async function hasAnyTask(db: SqlRunner): Promise<boolean> {
   const rows = await db.query('SELECT 1 AS x FROM tasks LIMIT 1');
   return rows.length > 0;
 }
+
+/** Deleted tasks still inside the retention window, newest first (§6.5 Trash). */
+export async function loadTrash(db: SqlRunner): Promise<Task[]> {
+  return (
+    await db.query(
+      `SELECT * FROM tasks WHERE deleted_at_utc IS NOT NULL AND deleted_by_cascade_of IS NULL
+       ORDER BY deleted_at_utc DESC LIMIT 200`,
+    )
+  ).map(rowToTask);
+}
+
+/** LIKE wildcards in user text match literally. */
+const likePattern = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/**
+ * Live tasks whose title or description contains the text, title matches first. A plain
+ * LIKE scan is fast enough for Phase 1-sized data; FTS5 can replace it behind this function.
+ */
+export async function searchTasks(db: SqlRunner, text: string, limit = 50): Promise<Task[]> {
+  const q = text.trim();
+  if (!q) return [];
+  const pattern = likePattern(q.slice(0, 200));
+  return (
+    await db.query(
+      `SELECT * FROM tasks WHERE deleted_at_utc IS NULL
+         AND (title LIKE ?1 ESCAPE '\\' OR description LIKE ?1 ESCAPE '\\')
+       ORDER BY (title LIKE ?1 ESCAPE '\\') DESC, status IN ('completed', 'cancelled'), updated_at_utc DESC
+       LIMIT ?2`,
+      [pattern, limit],
+    )
+  ).map(rowToTask);
+}

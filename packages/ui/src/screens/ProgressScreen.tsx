@@ -25,6 +25,15 @@ export function ProgressScreen({ version }: { readonly version: string }) {
           </p>
         </section>
       )}
+      <button
+        type="button"
+        className="azu-link-row"
+        onClick={() => {
+          nav.open({ kind: 'trash' });
+        }}
+      >
+        Trash
+      </button>
       <BackupSection />
       <RemindersHelp />
       <TesterReport version={version} />
