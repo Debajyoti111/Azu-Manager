@@ -1,7 +1,7 @@
 import { useState, type SyntheticEvent } from 'react';
 import { describeSchedule, parseQuickAdd, type EntityId } from '@azu/core';
 import { errorText } from '../api.js';
-import { useApp } from '../context.js';
+import { useApp, useData } from '../context.js';
 import { Sheet } from '../components/Sheet.js';
 
 const EXAMPLES = [
@@ -28,16 +28,39 @@ export function QuickAddSheet({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const parsed = text.trim() === '' ? null : parseQuickAdd(text, api.quickAddContext());
+  const projects = useData((a) => a.projects(), 'projects');
+  const tag = parsed?.ok ? parsed.value.projectTag : undefined;
+  // "#home" matches a project whose name starts with "home", ignoring case and spaces.
+  const tagged =
+    tag && projects.state === 'ready'
+      ? (projects.data.find((p) =>
+          p.project.title.toLowerCase().replace(/\s+/g, '').startsWith(tag),
+        ) ?? null)
+      : null;
 
   const submit = (e: SyntheticEvent) => {
     e.preventDefault();
     if (!parsed?.ok || busy) return;
     setBusy(true);
-    void api.createTask({ ...parsed.value, ...(projectId ? { projectId } : {}) }).then((r) => {
+    const { title, schedule, reminder } = parsed.value;
+    const target = tagged?.project.id ?? projectId;
+    void (async () => {
+      const r = await api.createTask({ title, schedule, ...(target ? { projectId: target } : {}) });
+      if (r.ok && reminder) {
+        const added = await api.addReminder(r.value.id, {
+          delivery: reminder,
+          trigger: { mode: 'at_start' },
+        });
+        if (!added.ok) {
+          setBusy(false);
+          setError(`Task added, but the reminder failed: ${errorText(added.error)}`);
+          return;
+        }
+      }
       setBusy(false);
       if (r.ok) onCreated();
       else setError(errorText(r.error));
-    });
+    })();
   };
 
   return (
@@ -79,6 +102,22 @@ export function QuickAddSheet({
               <strong>{parsed.value.title}</strong>
               <br />
               <span className="azu-muted">{describeSchedule(parsed.value.schedule)}</span>
+              {tag && (
+                <>
+                  <br />
+                  <span className={tagged ? 'azu-muted' : 'azu-error'}>
+                    {tagged ? `In ${tagged.project.title}` : `No project matches #${tag}`}
+                  </span>
+                </>
+              )}
+              {parsed.value.reminder && (
+                <>
+                  <br />
+                  <span className="azu-muted">
+                    {parsed.value.reminder === 'alarm' ? 'Alarm' : 'Reminder'} at the start time
+                  </span>
+                </>
+              )}
             </p>
           ) : (
             <p className="azu-error">{parsed.error.message}</p>

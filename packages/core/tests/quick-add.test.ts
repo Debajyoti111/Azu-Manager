@@ -95,3 +95,18 @@ describe('quick-add', () => {
     expect(parseQuickAdd('mon 7am', { today, dateOrder: 'DMY' }).ok).toBe(false);
   });
 });
+
+describe('quick-add tokens', () => {
+  it('reads #project and !alarm and leaves them out of the title', () => {
+    const r = parse('Pay rent #Home tomorrow 9am !alarm');
+    expect(r.title).toBe('Pay rent');
+    expect(r.projectTag).toBe('home');
+    expect(r.reminder).toBe('alarm');
+  });
+  it('needs a time for a reminder', () => {
+    expect(parseQuickAdd('Call bank !remind', { today, dateOrder: 'DMY' }).ok).toBe(false);
+  });
+  it('keeps a lone # or ! in the title', () => {
+    expect(parse('Buy # 2 pencils!').title).toBe('Buy # 2 pencils!');
+  });
+});

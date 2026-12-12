@@ -23,6 +23,10 @@ export interface QuickAddContext {
 export interface QuickAddResult {
   readonly title: string;
   readonly schedule: TaskSchedule;
+  /** "#home" names a project; the UI matches it to an existing one (§13.1). */
+  readonly projectTag?: string;
+  /** "!alarm" or "!remind": add a reminder at the start time. */
+  readonly reminder?: 'alarm' | 'notification';
 }
 
 const WEEKDAYS: Record<string, Weekday> = {
@@ -200,12 +204,26 @@ export function parseQuickAdd(
   let date: CivilDate | null = null;
   let start: number | null = null;
   let end: number | null = null;
+  let projectTag: string | undefined;
+  let reminder: 'alarm' | 'notification' | undefined;
 
   for (let i = 0; i < words.length; i++) {
     const raw = words[i] ?? '';
     const w = norm(raw);
     const next = words[i + 1] !== undefined ? norm(words[i + 1] ?? '') : undefined;
 
+    if (/^#[\p{L}\p{N}_-]{1,60}$/u.test(raw)) {
+      projectTag = raw.slice(1).toLowerCase();
+      continue;
+    }
+    if (w === '!alarm' || w === '!a') {
+      reminder = 'alarm';
+      continue;
+    }
+    if (w === '!remind' || w === '!r' || w === '!reminder') {
+      reminder = 'notification';
+      continue;
+    }
     if ((w === 'at' || w === 'on') && next !== undefined) {
       // Only a connector when what follows is a time or a date/day; otherwise part of the title.
       const after = words[i + 2] !== undefined ? norm(words[i + 2] ?? '') : undefined;
@@ -299,6 +317,9 @@ export function parseQuickAdd(
   if (title.length > 300) return err(validation('title', 'title must be at most 300 characters'));
   const startTime = toTime(start);
   const endTime = toTime(end);
+  if (reminder && startTime === null)
+    return err(validation('reminder', 'add a time for the reminder, e.g. 7am'));
+  const extras = { ...(projectTag ? { projectTag } : {}), ...(reminder ? { reminder } : {}) };
 
   if (weekdays.size >= 2 || (recurringHint && weekdays.size >= 1)) {
     const mask = weekdayMaskFromDays(weekdays);
@@ -314,7 +335,7 @@ export function parseQuickAdd(
             activeDateRange: null,
           }
         : { kind: 'recurring', horizon: 'flexible', weekdays: mask.value, activeDateRange: null };
-    return ok({ title, schedule });
+    return ok({ title, schedule, ...extras });
   }
   if (weekdays.size === 1 && date === null) {
     const target = [...weekdays][0] ?? 0;
@@ -322,8 +343,13 @@ export function parseQuickAdd(
     date = addDays(ctx.today, ahead);
   }
   if (date === null && startTime !== null) date = ctx.today;
-  if (date === null) return ok({ title, schedule: { kind: 'once', horizon: 'unscheduled' } });
-  return ok({ title, schedule: { kind: 'once', horizon: 'dated', date, startTime, endTime } });
+  if (date === null)
+    return ok({ title, schedule: { kind: 'once', horizon: 'unscheduled' }, ...extras });
+  return ok({
+    title,
+    schedule: { kind: 'once', horizon: 'dated', date, startTime, endTime },
+    ...extras,
+  });
 }
 
 /** Writes a date out in words ("Mon 12 Jan") so a misread numeric date is caught (§2). */
