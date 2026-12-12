@@ -17,6 +17,7 @@ export const BACKUP_TABLES = [
   'projects',
   'milestones',
   'tasks',
+  'notes',
   'subtasks',
   'task_occurrences',
   'reminders',

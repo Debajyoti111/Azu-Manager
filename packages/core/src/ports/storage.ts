@@ -3,6 +3,7 @@ import type { EntityId } from '../value-objects/entity-id.js';
 import type { Hlc } from '../value-objects/hlc.js';
 import type { Project } from '../entities/project.js';
 import type { Milestone } from '../entities/milestone.js';
+import type { Note } from '../entities/note.js';
 import type { Reminder } from '../entities/reminder.js';
 import type { Subtask } from '../entities/subtask.js';
 import type { Task } from '../entities/task.js';
@@ -35,6 +36,8 @@ export interface UnitOfWork {
   putMilestone(milestone: Milestone): Promise<void>;
   /** Live milestones of a project, in order. */
   listMilestones(projectId: EntityId): Promise<Milestone[]>;
+  getNote(id: EntityId): Promise<Note | null>;
+  putNote(note: Note): Promise<void>;
   /** Live habits (any status); used for the Daily Sweep and the reminder window. */
   listRecurringTasks(): Promise<Task[]>;
   /** Live occurrences on a date. */

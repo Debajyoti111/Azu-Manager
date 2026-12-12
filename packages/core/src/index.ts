@@ -14,6 +14,7 @@ export * from './ports/read-models.js';
 export * from './entities/sync-meta.js';
 export * from './entities/project.js';
 export * from './entities/milestone.js';
+export * from './entities/note.js';
 export * from './entities/task.js';
 export * from './entities/subtask.js';
 export * from './entities/occurrence.js';

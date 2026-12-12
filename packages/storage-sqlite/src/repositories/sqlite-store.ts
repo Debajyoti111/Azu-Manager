@@ -8,6 +8,7 @@ import {
   type Hlc,
   type IdPort,
   type Milestone,
+  type Note,
   type Project,
   type Reminder,
   type StoragePort,
@@ -26,6 +27,8 @@ import {
   rowToProject,
   rowToMilestone,
   milestoneToRow,
+  rowToNote,
+  noteToRow,
   rowToReminder,
   rowToSubtask,
   rowToTask,
@@ -37,11 +40,19 @@ import {
 } from './rows.js';
 
 type SyncedTable =
-  'projects' | 'milestones' | 'tasks' | 'subtasks' | 'task_occurrences' | 'reminders' | 'xp_awards';
+  | 'projects'
+  | 'milestones'
+  | 'notes'
+  | 'tasks'
+  | 'subtasks'
+  | 'task_occurrences'
+  | 'reminders'
+  | 'xp_awards';
 
 const ENTITY_TYPE: Record<SyncedTable, string> = {
   projects: 'project',
   milestones: 'milestone',
+  notes: 'note',
   tasks: 'task',
   subtasks: 'subtask',
   task_occurrences: 'occurrence',
@@ -154,6 +165,13 @@ class SqliteUnitOfWork implements UnitOfWork {
       [projectId],
     );
     return rows.map(rowToMilestone);
+  }
+  async getNote(id: EntityId): Promise<Note | null> {
+    const [r] = await this.tx.query('SELECT * FROM notes WHERE id = ?', [id]);
+    return r ? rowToNote(r) : null;
+  }
+  putNote(note: Note): Promise<void> {
+    return this.write('notes', 'id', noteToRow(note));
   }
   async listRecurringTasks(): Promise<Task[]> {
     const rows = await this.tx.query(

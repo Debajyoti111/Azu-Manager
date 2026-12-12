@@ -6,6 +6,8 @@ import { HabitsScreen } from './screens/HabitsScreen.js';
 import { InboxScreen } from './screens/InboxScreen.js';
 import { ProgressScreen } from './screens/ProgressScreen.js';
 import { SearchScreen } from './screens/SearchScreen.js';
+import { NotesScreen } from './screens/NotesScreen.js';
+import { NoteSheet } from './sheets/NoteSheet.js';
 import { NewMilestoneSheet } from './sheets/NewMilestoneSheet.js';
 import { useSavedTheme } from './screens/AppearanceSection.js';
 import { TrashScreen } from './screens/TrashScreen.js';
@@ -23,12 +25,14 @@ const ICONS: Record<Tab, string> = {
     'M4 7h16M4 7v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7M4 7V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1M8 2v4M16 2v4M9 14l2 2 4-4',
   habits: 'M12 21a9 9 0 1 1 9-9M12 7v5l3 2M17 17l2 2 3-4',
   projects: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  notes: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5',
 };
 
 const TABS: readonly { tab: Tab; label: string }[] = [
   { tab: 'today', label: 'Today' },
   { tab: 'habits', label: 'Habits' },
   { tab: 'projects', label: 'Projects' },
+  { tab: 'notes', label: 'Notes' },
 ];
 
 function OverlayView({
@@ -68,6 +72,8 @@ function OverlayView({
       return (
         <NewMilestoneSheet projectId={overlay.projectId} onClose={nav.close} onCreated={created} />
       );
+    case 'note':
+      return <NoteSheet noteId={overlay.noteId} onClose={nav.close} />;
     case 'trash':
       return <TrashScreen />;
     case 'search':
@@ -135,6 +141,7 @@ function Shell({ appVersion }: { readonly appVersion: string }) {
         {nav.tab === 'today' && <TodayScreen />}
         {nav.tab === 'habits' && <HabitsScreen />}
         {nav.tab === 'projects' && <ProjectsScreen />}
+        {nav.tab === 'notes' && <NotesScreen />}
       </main>
       <nav className="azu-tabs" aria-label="Main" aria-hidden={covered} inert={covered}>
         <div className="azu-brand" aria-hidden="true">

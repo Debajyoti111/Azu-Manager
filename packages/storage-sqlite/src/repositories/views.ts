@@ -13,6 +13,7 @@ import {
   type HabitView,
   type IanaTimezone,
   type Milestone,
+  type Note,
   type ProjectView,
   type StatsView,
   type TesterFacts,
@@ -21,7 +22,14 @@ import {
   type Task,
 } from '@azu/core';
 import type { SqlRunner } from '../driver.js';
-import { rowToMilestone, rowToProject, rowToReminder, rowToSubtask, rowToTask } from './rows.js';
+import {
+  rowToMilestone,
+  rowToNote,
+  rowToProject,
+  rowToReminder,
+  rowToSubtask,
+  rowToTask,
+} from './rows.js';
 
 /** Days of history behind habit strength; the EMA forgets older days anyway. */
 const STRENGTH_DAYS = 60;
@@ -288,4 +296,13 @@ export async function loadMilestones(db: SqlRunner, projectId: EntityId): Promis
       [projectId],
     )
   ).map(rowToMilestone);
+}
+
+/** Live notes, pinned first, then most recently edited. */
+export async function loadNotes(db: SqlRunner): Promise<Note[]> {
+  return (
+    await db.query(
+      'SELECT * FROM notes WHERE deleted_at_utc IS NULL ORDER BY pinned DESC, updated_at_utc DESC',
+    )
+  ).map(rowToNote);
 }

@@ -278,7 +278,7 @@ describe('TypeScript migration runner', () => {
     const migrations = loadMigrations();
     expect(runMigrations(migrationTarget(db), migrations, sha256, T0)).toEqual({
       kind: 'ok',
-      applied: [1],
+      applied: migrations.map((m) => m.version),
     });
     expect(runMigrations(migrationTarget(db), migrations, sha256, T0)).toEqual({
       kind: 'ok',
@@ -313,17 +313,21 @@ describe('TypeScript migration runner', () => {
   });
   it('rolls back a migration that fails part-way', () => {
     const db = openDb();
+    const real = loadMigrations();
+    const last = real[real.length - 1]?.version ?? 0;
     const migrations = [
-      ...loadMigrations(),
+      ...real,
       {
-        version: 2,
+        version: last + 1,
         name: 'broken',
         sql: 'CREATE TABLE half (x INTEGER); INSERT INTO nowhere VALUES (1);',
       },
     ];
     const r = runMigrations(migrationTarget(db), migrations, sha256, T0);
-    expect(r).toMatchObject({ kind: 'failed', version: 2 });
+    expect(r).toMatchObject({ kind: 'failed', version: last + 1 });
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'half'").all()).toEqual([]);
-    expect(db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get()).toEqual({ v: 1 });
+    expect(db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get()).toEqual({
+      v: last,
+    });
   });
 });

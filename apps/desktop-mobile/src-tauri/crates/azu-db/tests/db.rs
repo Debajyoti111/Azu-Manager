@@ -257,6 +257,16 @@ fn rollback_discards_and_a_wrong_handle_is_rejected() {
     assert_eq!(count_projects(&db), 0);
 }
 
+/// The version right after the last real migration.
+fn next_version() -> i64 {
+    migrations::EMBEDDED
+        .iter()
+        .map(|m| m.version)
+        .max()
+        .unwrap_or(0)
+        + 1
+}
+
 static BROKEN: &str = "CREATE TABLE half_done (x INTEGER); INSERT INTO no_such_table VALUES (1);";
 
 #[test]
@@ -267,15 +277,16 @@ fn a_failed_migration_leaves_the_database_unchanged_with_a_snapshot_and_read_onl
         insert_project(&db, "keep", None);
     }
     let mut with_broken: Vec<Migration> = migrations::EMBEDDED.to_vec();
+    let next = next_version();
     with_broken.push(Migration {
-        version: 2,
+        version: next,
         name: "broken",
         sql: BROKEN,
     });
     let db = Db::open(&opts(&dir), &with_broken, NOW).unwrap();
     assert!(matches!(
         db.read_only_reason(),
-        Some(ReadOnlyReason::MigrationFailed { version: 2, .. })
+        Some(ReadOnlyReason::MigrationFailed { version, .. }) if *version == next
     ));
     // Unchanged: the data is there and the half-made table is not.
     assert_eq!(count_projects(&db), 1);
@@ -290,9 +301,14 @@ fn a_failed_migration_leaves_the_database_unchanged_with_a_snapshot_and_read_onl
     let version = db
         .query("SELECT MAX(version) AS v FROM schema_migrations", &[], None)
         .unwrap();
-    assert_eq!(version[0]["v"], json!(1));
+    assert_eq!(version[0]["v"], json!(next - 1));
     // Snapshot present.
-    assert!(dir.path().join("snapshots").join("pre-002.sqlite").exists());
+    assert!(
+        dir.path()
+            .join("snapshots")
+            .join(format!("pre-{next:03}.sqlite"))
+            .exists()
+    );
     // Read-only: writes are refused, reads still work.
     assert!(matches!(
         db.exec("DELETE FROM projects", &[], None),
@@ -305,8 +321,9 @@ fn a_failed_migration_leaves_the_database_unchanged_with_a_snapshot_and_read_onl
 fn a_newer_or_changed_schema_opens_read_only() {
     let dir = TempDir::new().unwrap();
     let mut future: Vec<Migration> = migrations::EMBEDDED.to_vec();
+    let next = next_version();
     future.push(Migration {
-        version: 2,
+        version: next,
         name: "future",
         sql: "CREATE TABLE future_t (x)",
     });
@@ -315,7 +332,7 @@ fn a_newer_or_changed_schema_opens_read_only() {
     let db = open(&dir);
     assert_eq!(
         db.read_only_reason(),
-        Some(&ReadOnlyReason::NewerSchema { db_version: 2 })
+        Some(&ReadOnlyReason::NewerSchema { db_version: next })
     );
 
     let dir2 = TempDir::new().unwrap();

@@ -2,6 +2,8 @@ import type {
   CivilDate,
   Milestone,
   MilestoneDraft,
+  Note,
+  NoteDraft,
   DomainError,
   EntityId,
   HabitView,
@@ -134,6 +136,10 @@ export interface AzuApi {
   ): Promise<Result<null, DomainError>>;
   createProject(draft: ProjectDraft): Promise<Result<Project, DomainError>>;
   milestones(projectId: EntityId): Promise<Milestone[]>;
+  notes(): Promise<Note[]>;
+  /** Creates a note, or with `id` updates it. */
+  saveNote(draft: NoteDraft, id?: EntityId): Promise<Result<Note, DomainError>>;
+  setNoteDeleted(id: EntityId, deleted: boolean): Promise<Result<null, DomainError>>;
   createMilestone(
     projectId: EntityId,
     draft: MilestoneDraft,

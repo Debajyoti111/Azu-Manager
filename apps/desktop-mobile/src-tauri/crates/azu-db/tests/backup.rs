@@ -190,7 +190,10 @@ fn the_archive_has_only_the_format_paths_and_valid_checksums() {
         .unwrap();
     let m: Value = serde_json::from_str(&manifest).unwrap();
     assert_eq!(m["formatVersion"], json!(1));
-    assert_eq!(m["schemaVersion"], json!(1));
+    assert_eq!(
+        m["schemaVersion"],
+        json!(azu_db::migrations::EMBEDDED.len())
+    );
     assert_eq!(m["files"]["data/tasks.jsonl"]["rows"], json!(2));
 }
 

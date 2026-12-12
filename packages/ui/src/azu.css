@@ -1062,3 +1062,17 @@ body {
   margin: -0.25rem 0 0.5rem 0.25rem;
   font-size: 0.8125rem;
 }
+
+.azu-note-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+.azu-note-grid .azu-card {
+  height: 100%;
+  min-height: 6rem;
+}
+.azu-note-body {
+  min-height: 12rem;
+  resize: vertical;
+}

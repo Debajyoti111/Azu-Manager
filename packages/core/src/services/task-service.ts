@@ -20,6 +20,7 @@ import {
   type Milestone,
   type MilestoneDraft,
 } from '../entities/milestone.js';
+import { validateNoteDraft, type Note, type NoteDraft } from '../entities/note.js';
 import {
   defaultStatus,
   fitScheduleToProject,
@@ -239,6 +240,52 @@ export class TaskService {
         return ok(milestone);
       },
     );
+  }
+
+  /** Creates a note, or with `id` replaces that note's fields. */
+  async saveNote(draft: NoteDraft, id?: EntityId): Promise<Result<Note, DomainError>> {
+    const checked = validateNoteDraft(draft);
+    if (!checked.ok) return checked;
+    const d = checked.value;
+    return this.deps.storage.runInTransaction(async (uow): Promise<Result<Note, DomainError>> => {
+      const projectId = d.projectId ?? null;
+      if (projectId !== null) {
+        const p = await uow.getProject(projectId);
+        if (!p || p.deletedAtUtc !== null)
+          return err({ kind: 'not_found', entity: 'project', id: projectId });
+      }
+      const old = id === undefined ? null : await uow.getNote(id);
+      if (id !== undefined && (!old || old.deletedAtUtc !== null))
+        return err({ kind: 'not_found', entity: 'note', id });
+      const hlc = await uow.nextHlc();
+      const note: Note = {
+        ...(old ?? newSyncMeta(uow.nowUtcMs, hlc)),
+        id: old?.id ?? this.deps.ids.newId(),
+        projectId,
+        title: d.title,
+        body: d.body ?? '',
+        pinned: d.pinned ?? false,
+        updatedAtUtc: uow.nowUtcMs,
+        hlc,
+      };
+      await uow.putNote(note);
+      return ok(note);
+    });
+  }
+
+  /** Soft delete or restore; the retention purge removes it later (§6.5). */
+  async setNoteDeleted(id: EntityId, deleted: boolean): Promise<Result<null, DomainError>> {
+    return this.deps.storage.runInTransaction(async (uow): Promise<Result<null, DomainError>> => {
+      const note = await uow.getNote(id);
+      if (!note) return err({ kind: 'not_found', entity: 'note', id });
+      await uow.putNote({
+        ...note,
+        deletedAtUtc: deleted ? uow.nowUtcMs : null,
+        updatedAtUtc: uow.nowUtcMs,
+        hlc: await uow.nextHlc(),
+      });
+      return ok(null);
+    });
   }
 
   /** Phase 1 caps reminders per task so one task cannot crowd the 100-entry window. */

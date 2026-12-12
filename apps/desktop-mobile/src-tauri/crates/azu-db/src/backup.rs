@@ -29,6 +29,7 @@ pub const TABLES: &[&str] = &[
     "projects",
     "milestones",
     "tasks",
+    "notes",
     "subtasks",
     "task_occurrences",
     "reminders",
@@ -380,7 +381,8 @@ fn build_restored(
             "SELECT max(h) FROM (SELECT max(hlc) AS h FROM settings UNION ALL SELECT max(hlc) FROM projects
              UNION ALL SELECT max(hlc) FROM milestones UNION ALL SELECT max(hlc) FROM tasks
              UNION ALL SELECT max(hlc) FROM subtasks UNION ALL SELECT max(hlc) FROM task_occurrences
-             UNION ALL SELECT max(hlc) FROM reminders UNION ALL SELECT max(hlc) FROM xp_awards)",
+             UNION ALL SELECT max(hlc) FROM reminders UNION ALL SELECT max(hlc) FROM xp_awards
+             UNION ALL SELECT max(hlc) FROM notes)",
             [],
             |r| r.get(0),
         )?;

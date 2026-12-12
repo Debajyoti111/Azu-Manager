@@ -19,6 +19,7 @@ export async function purgeDeleted(
     const steps = [
       'DELETE FROM reminder_firings WHERE reminder_id IN (SELECT id FROM reminders WHERE deleted_at_utc IS NOT NULL AND deleted_at_utc < ?1)',
       'DELETE FROM reminders WHERE deleted_at_utc IS NOT NULL AND deleted_at_utc < ?1',
+      'DELETE FROM notes WHERE deleted_at_utc IS NOT NULL AND deleted_at_utc < ?1',
       'DELETE FROM task_occurrences WHERE deleted_at_utc IS NOT NULL AND deleted_at_utc < ?1',
       'DELETE FROM subtasks WHERE deleted_at_utc IS NOT NULL AND deleted_at_utc < ?1',
       `DELETE FROM tasks WHERE deleted_at_utc IS NOT NULL AND deleted_at_utc < ?1

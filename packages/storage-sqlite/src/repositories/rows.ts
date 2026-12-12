@@ -4,6 +4,7 @@ import type {
   Hlc,
   IanaTimezone,
   Milestone,
+  Note,
   Project,
   Reminder,
   ReminderTrigger,
@@ -324,5 +325,23 @@ export const rowToMilestone = (r: Row): Milestone => ({
   start: str(r, 'start_date') as CivilDate,
   end: str(r, 'end_date') as CivilDate,
   sortKey: str(r, 'sort_key'),
+  ...rowToMeta(r),
+});
+
+export const noteToRow = (n: Note): RowObject => ({
+  id: n.id,
+  project_id: n.projectId,
+  title: n.title,
+  body: n.body,
+  pinned: n.pinned ? 1 : 0,
+  ...metaToRow(n),
+});
+
+export const rowToNote = (r: Row): Note => ({
+  id: str(r, 'id') as EntityId,
+  projectId: strOrNull(r, 'project_id') as EntityId | null,
+  title: str(r, 'title'),
+  body: str(r, 'body'),
+  pinned: num(r, 'pinned') === 1,
   ...rowToMeta(r),
 });
