@@ -58,6 +58,13 @@ export interface BackupsApi {
   pickFolder?: () => Promise<boolean>;
 }
 
+export type ThemeMode = 'system' | 'light' | 'dark';
+export type AccentName = 'indigo' | 'teal' | 'rose' | 'amber' | 'green';
+export interface ThemePref {
+  readonly mode: ThemeMode;
+  readonly accent: AccentName;
+}
+
 export interface DeviceInfo {
   /** `Build.MANUFACTURER`, lower case, e.g. "samsung". */
   readonly maker: string;
@@ -129,6 +136,9 @@ export interface AzuApi {
   /** First run on this device with nothing created yet (§11.1 item 8). */
   onboardingNeeded(): Promise<boolean>;
   finishOnboarding(): void;
+  /** A UI preference on this device; not synced. */
+  theme(): ThemePref;
+  setTheme(t: ThemePref): void;
   testerFacts(): Promise<TesterFacts>;
   /** Present on Android; the desktop and web reminder paths come in later phases. */
   readonly notifications?: NotificationsApi | undefined;

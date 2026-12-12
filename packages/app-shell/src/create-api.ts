@@ -23,7 +23,15 @@ import {
   SqliteStore,
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
-import type { AzuApi, BackupsApi, DeviceApi, NotificationsApi } from '@azu/ui';
+import type {
+  AccentName,
+  AzuApi,
+  BackupsApi,
+  DeviceApi,
+  NotificationsApi,
+  ThemeMode,
+  ThemePref,
+} from '@azu/ui';
 
 /** Small device-local UI preferences (not user data, so not in the synced tables). */
 export interface PrefsPort {
@@ -50,6 +58,22 @@ export interface ApiDeps {
 }
 
 const ONBOARDED = 'azu.onboarded';
+const THEME = 'azu.theme';
+const MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
+const ACCENTS: readonly AccentName[] = ['indigo', 'teal', 'rose', 'amber', 'green'];
+
+/** Stored text is untrusted (another version may have written it): unknown values fall back. */
+function parseTheme(raw: string | null): ThemePref {
+  try {
+    const v = JSON.parse(raw ?? '{}') as Partial<Record<string, unknown>>;
+    return {
+      mode: MODES.find((m) => m === v['mode']) ?? 'system',
+      accent: ACCENTS.find((a) => a === v['accent']) ?? 'indigo',
+    };
+  } catch {
+    return { mode: 'system', accent: 'indigo' };
+  }
+}
 
 /**
  * The screens' api over SQLite and core. Platform-free (the executor is injected), so tests
@@ -106,6 +130,10 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
         return false;
       }
       return true;
+    },
+    theme: () => parseTheme(prefs.get(THEME)),
+    setTheme: (t) => {
+      prefs.set(THEME, JSON.stringify(t));
     },
     finishOnboarding: () => {
       prefs.set(ONBOARDED, '1');

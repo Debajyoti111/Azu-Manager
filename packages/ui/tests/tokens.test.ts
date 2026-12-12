@@ -58,3 +58,22 @@ describe('design tokens', () => {
     });
   }
 });
+
+describe('accent choices', () => {
+  const light = { teal: '#0f766e', rose: '#be123c', amber: '#b45309', green: '#15803d' };
+  const dark = { teal: '#5eead4', rose: '#fda4af', amber: '#fcd34d', green: '#86efac' };
+  it('azu.css uses these values', () => {
+    for (const v of [...Object.values(light), ...Object.values(dark)])
+      expect(css).toContain(`--azu-accent: ${v};`);
+  });
+  it('meet WCAG AA with their text and surfaces', () => {
+    for (const v of Object.values(light)) {
+      expect(contrast(tokens.light.onAccent, v)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(v, tokens.light.surfaceRaised)).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const v of Object.values(dark)) {
+      expect(contrast(tokens.dark.onAccent, v)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(v, tokens.dark.surfaceRaised)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

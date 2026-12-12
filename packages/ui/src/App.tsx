@@ -6,6 +6,7 @@ import { HabitsScreen } from './screens/HabitsScreen.js';
 import { InboxScreen } from './screens/InboxScreen.js';
 import { ProgressScreen } from './screens/ProgressScreen.js';
 import { SearchScreen } from './screens/SearchScreen.js';
+import { useSavedTheme } from './screens/AppearanceSection.js';
 import { TrashScreen } from './screens/TrashScreen.js';
 import { ProjectScreen, ProjectsScreen } from './screens/ProjectsScreen.js';
 import { TodayScreen } from './screens/TodayScreen.js';
@@ -72,6 +73,7 @@ function OverlayView({
 function Shell({ appVersion }: { readonly appVersion: string }) {
   const nav = useNav();
   const { api, refresh } = useApp();
+  useSavedTheme();
   const [onboarding, setOnboarding] = useState(false);
   useEffect(() => {
     let live = true;

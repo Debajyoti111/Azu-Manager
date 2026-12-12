@@ -2,6 +2,7 @@ import { useData } from '../context.js';
 import { useNav } from '../navigation.js';
 import { Loading, ProgressBar, Screen } from '../components/Screen.js';
 import { Heatmap } from '../components/Heatmap.js';
+import { AppearanceSection } from './AppearanceSection.js';
 import { BackupSection } from './BackupSection.js';
 import { RemindersHelp, TesterReport } from './HelpSections.js';
 
@@ -44,6 +45,7 @@ export function ProgressScreen({ version }: { readonly version: string }) {
       >
         Trash
       </button>
+      <AppearanceSection />
       <BackupSection />
       <RemindersHelp />
       <TesterReport version={version} />

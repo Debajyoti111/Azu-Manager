@@ -26,7 +26,7 @@
   line-height: 1.4;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --azu-surface: #090d16;
     --azu-raised: #111827;
     --azu-text: #f1f5f9;
@@ -41,6 +41,60 @@
   :root {
     --azu-fast: 0ms;
   }
+}
+/* A chosen mode overrides the system one (Settings > Appearance). */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --azu-surface: #090d16;
+  --azu-raised: #111827;
+  --azu-text: #f1f5f9;
+  --azu-muted: #94a3b8;
+  --azu-accent: #a5b4fc;
+  --azu-on-accent: #0f172a;
+  --azu-danger: #fda4af;
+  --azu-border: #1e293b;
+}
+/* Accents keep AA contrast: dark text on the light-theme accents is never used. */
+:root[data-accent='teal'] {
+  --azu-accent: #0f766e;
+}
+:root[data-accent='rose'] {
+  --azu-accent: #be123c;
+}
+:root[data-accent='amber'] {
+  --azu-accent: #b45309;
+}
+:root[data-accent='green'] {
+  --azu-accent: #15803d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light'])[data-accent='teal'] {
+    --azu-accent: #5eead4;
+  }
+  :root:not([data-theme='light'])[data-accent='rose'] {
+    --azu-accent: #fda4af;
+  }
+  :root:not([data-theme='light'])[data-accent='amber'] {
+    --azu-accent: #fcd34d;
+  }
+  :root:not([data-theme='light'])[data-accent='green'] {
+    --azu-accent: #86efac;
+  }
+}
+:root[data-theme='dark'][data-accent='teal'] {
+  --azu-accent: #5eead4;
+}
+:root[data-theme='dark'][data-accent='rose'] {
+  --azu-accent: #fda4af;
+}
+:root[data-theme='dark'][data-accent='amber'] {
+  --azu-accent: #fcd34d;
+}
+:root[data-theme='dark'][data-accent='green'] {
+  --azu-accent: #86efac;
 }
 
 html,
@@ -981,4 +1035,20 @@ body {
 }
 .azu-heat-4 {
   background: var(--azu-accent);
+}
+
+.azu-swatches {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.azu-swatch {
+  width: var(--azu-touch);
+  height: var(--azu-touch);
+  border: 3px solid transparent;
+  border-radius: 50%;
+  background-clip: padding-box;
+}
+.azu-swatch[aria-pressed='true'] {
+  border-color: var(--azu-text);
 }
