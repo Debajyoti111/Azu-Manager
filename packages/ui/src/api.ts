@@ -33,6 +33,8 @@ export interface NotificationsApi {
   openExactAlarmSettings(): Promise<void>;
   openNotificationSettings(): Promise<void>;
   openFullScreenSettings(): Promise<void>;
+  /** A platform limit the user must know about (the browser's tab-open-only reminders). */
+  readonly limitation?: string;
 }
 
 export interface BackupStatus {

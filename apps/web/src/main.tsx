@@ -5,6 +5,7 @@ import { AzuApp } from '@azu/ui';
 import '@azu/ui/azu.css';
 import {
   createAzuApi,
+  createReminderSync,
   cryptoIds,
   defaultDayStartsAt,
   localeDateOrder,
@@ -14,6 +15,7 @@ import {
 import { workerExecutor, workerSend } from './db/executor.js';
 import type { MigrationFile } from './db/protocol.js';
 import { webBackups } from './backups.js';
+import { createWebReminderPlugin, webNotifications } from './reminders.js';
 
 // The schema's single source (DESIGN.md §5), bundled as text.
 const MIGRATION_SQL = import.meta.glob<string>(
@@ -70,6 +72,17 @@ async function start(): Promise<void> {
   if (!opened.ok) throw new Error(opened.message);
   const db = workerExecutor(send);
   await ensureDeviceState(db, cryptoIds, systemClock);
+  const reminders = createReminderSync({
+    db,
+    clock: systemClock,
+    plugin: createWebReminderPlugin(() => systemClock.nowUtcMs()),
+    onError: (e) => {
+      console.error('reminder window rebuild failed', e);
+    },
+  });
+  const sync = () => {
+    void reminders.request();
+  };
   const api = createAzuApi({
     db,
     clock: systemClock,
@@ -78,7 +91,12 @@ async function start(): Promise<void> {
     dayStartsAt: defaultDayStartsAt,
     prefs,
     backups: webBackups(db, prefs, __APP_VERSION__),
+    notifications: webNotifications,
+    onRemindersMayChange: sync,
   });
+  // Timers cover 24 hours; a rebuild at start, on return and hourly keeps an open tab armed.
+  sync();
+  setInterval(sync, 60 * 60 * 1000);
   root.render(
     <StrictMode>
       <AzuApp api={api} appVersion={__APP_VERSION__} />

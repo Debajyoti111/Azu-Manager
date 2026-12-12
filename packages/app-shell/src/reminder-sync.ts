@@ -1,11 +1,29 @@
-import type { ClockPort } from '@azu/core';
+import { firingKey, type ClockPort, type PlannedFiring } from '@azu/core';
 import {
   applyFiringEvents,
   buildReminderWindow,
   type FiringEvent,
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
-import { toMirrorEntry, type MirrorEntry } from '../adapters/native.js';
+
+/** One reminder as a platform plugin takes it (Kotlin mirror, Windows toast, web timer, §8.1). */
+export interface MirrorEntry {
+  readonly firingKey: string;
+  readonly fireAtUtc: number;
+  readonly title: string;
+  readonly delivery: 'notification' | 'alarm';
+  readonly snoozeMinutes: number;
+  readonly taskId: string;
+}
+
+export const toMirrorEntry = (f: PlannedFiring): MirrorEntry => ({
+  firingKey: firingKey(f.reminderId, f.occurrenceKey),
+  fireAtUtc: f.fireAtUtc,
+  title: f.title,
+  delivery: f.delivery,
+  snoozeMinutes: f.snoozeMinutes,
+  taskId: f.taskId,
+});
 
 /** The two plugin commands the sync needs; injected so tests run without a device. */
 export interface ReminderPlugin {

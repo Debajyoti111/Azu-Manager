@@ -64,6 +64,9 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
           <>
             <h1 id="azu-onb-title">Reminders</h1>
             <p>Azu can remind you and ring alarms for tasks with a time. It needs your OK first.</p>
+            {api.notifications.limitation && (
+              <p className="azu-muted">{api.notifications.limitation}</p>
+            )}
             <button
               type="button"
               className="azu-button"

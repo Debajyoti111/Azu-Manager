@@ -1,17 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
-import { firingKey, type PlannedFiring } from '@azu/core';
 import type { FiringEvent } from '@azu/storage-sqlite';
 import type { DeviceApi, DeviceInfo, NotificationsApi } from '@azu/ui';
+import type { MirrorEntry } from '@azu/app-shell';
 
-/** One JSON-mirror entry (DESIGN.md §8.1.1): everything Kotlin needs to post without Rust. */
-export interface MirrorEntry {
-  readonly firingKey: string;
-  readonly fireAtUtc: number;
-  readonly title: string;
-  readonly delivery: 'notification' | 'alarm';
-  readonly snoozeMinutes: number;
-  readonly taskId: string;
-}
+export type { MirrorEntry } from '@azu/app-shell';
 
 /** Events the plugin queued (delivered, snoozed, dismissed, missed); see FiringEvent. */
 export type PendingEvent = FiringEvent;
@@ -25,15 +17,6 @@ export interface NotificationStatus {
   readonly manufacturer: string;
   readonly sdkInt: number;
 }
-
-export const toMirrorEntry = (f: PlannedFiring): MirrorEntry => ({
-  firingKey: firingKey(f.reminderId, f.occurrenceKey),
-  fireAtUtc: f.fireAtUtc,
-  title: f.title,
-  delivery: f.delivery,
-  snoozeMinutes: f.snoozeMinutes,
-  taskId: f.taskId,
-});
 
 /** The Kotlin plugin is the only writer of the mirror; the app hands it the window. */
 export const native = {

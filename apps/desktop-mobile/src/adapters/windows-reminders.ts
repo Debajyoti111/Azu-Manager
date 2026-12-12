@@ -1,8 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { NotificationsApi } from '@azu/ui';
 import type { FiringEvent } from '@azu/storage-sqlite';
-import type { MirrorEntry } from './native.js';
-import type { ReminderPlugin } from '../app/reminder-sync.js';
+import type { MirrorEntry, ReminderPlugin } from '@azu/app-shell';
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 

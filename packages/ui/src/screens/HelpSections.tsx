@@ -49,6 +49,7 @@ export function RemindersHelp() {
       <h2 id="azu-rem-help" className="azu-group-title">
         Reminders not arriving?
       </h2>
+      {n.limitation && <p className="azu-hero">{n.limitation}</p>}
       <ul className="azu-list">
         {row(access?.notificationsEnabled, 'Notifications', () => n.openNotificationSettings())}
         {row(access?.exactAlarms, 'Alarms on time', () => n.openExactAlarmSettings())}

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseWallTime, unwrap, weekdayMaskFromDays } from '@azu/core';
 import type { FiringEvent } from '@azu/storage-sqlite';
-import type { MirrorEntry } from '../src/adapters/native.js';
-import { createReminderSync, type ReminderPlugin } from '../src/app/reminder-sync.js';
+import type { MirrorEntry } from '@azu/app-shell';
+import { createReminderSync, type ReminderPlugin } from '@azu/app-shell';
 import { testApi } from './support.js';
 
 /** A stand-in for the Kotlin plugin: keeps the last window and queues events. */

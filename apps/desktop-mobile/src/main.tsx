@@ -5,6 +5,7 @@ import { AzuApp } from '@azu/ui';
 import '@azu/ui/azu.css';
 import {
   createAzuApi,
+  createReminderSync,
   cryptoIds,
   defaultDayStartsAt,
   localeDateOrder,
@@ -15,7 +16,6 @@ import { tauriExecutor } from './adapters/tauri-executor.js';
 import { androidDevice, androidNotifications, native } from './adapters/native.js';
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
-import { createReminderSync } from './app/reminder-sync.js';
 
 /** A UI flag only (first-run done); user data and secrets never go in localStorage. */
 const webviewPrefs: PrefsPort = {
