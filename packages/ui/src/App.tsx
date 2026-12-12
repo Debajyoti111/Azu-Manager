@@ -71,6 +71,19 @@ function Shell({ appVersion }: { readonly appVersion: string }) {
       live = false;
     };
   }, [api]);
+  const covered = nav.stack.length > 0;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !onboarding && !covered) {
+        e.preventDefault();
+        nav.open({ kind: 'quickAdd' });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [covered, nav, onboarding]);
   if (onboarding)
     return (
       <div className="azu-app">
@@ -83,7 +96,6 @@ function Shell({ appVersion }: { readonly appVersion: string }) {
         />
       </div>
     );
-  const covered = nav.stack.length > 0;
   return (
     <div className="azu-app">
       {/* Kept mounted under overlays so scroll position survives; hidden from assistive tech. */}
@@ -93,23 +105,22 @@ function Shell({ appVersion }: { readonly appVersion: string }) {
         {nav.tab === 'projects' && <ProjectsScreen />}
       </main>
       <nav className="azu-tabs" aria-label="Main" aria-hidden={covered} inert={covered}>
-        {TABS.slice(0, 1).map(({ tab, label }) => (
-          <TabButton key={tab} tab={tab} label={label} />
-        ))}
-        <button
-          type="button"
-          className="azu-fab"
-          aria-label="Quick add"
-          onClick={() => {
-            nav.open({ kind: 'quickAdd' });
-          }}
-        >
-          +
-        </button>
-        {TABS.slice(1).map(({ tab, label }) => (
+        {TABS.map(({ tab, label }) => (
           <TabButton key={tab} tab={tab} label={label} />
         ))}
       </nav>
+      <button
+        type="button"
+        className="azu-fab"
+        aria-label="Quick add"
+        aria-hidden={covered}
+        inert={covered}
+        onClick={() => {
+          nav.open({ kind: 'quickAdd' });
+        }}
+      >
+        +
+      </button>
       {nav.stack.map((o, i) => (
         <div key={i} className="azu-overlay" inert={i < nav.stack.length - 1}>
           <OverlayView overlay={o} appVersion={appVersion} />

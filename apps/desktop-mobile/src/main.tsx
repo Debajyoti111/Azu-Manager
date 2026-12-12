@@ -13,6 +13,7 @@ import {
 } from '@azu/app-shell';
 import { tauriExecutor } from './adapters/tauri-executor.js';
 import { androidDevice, androidNotifications, native } from './adapters/native.js';
+import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 import { createReminderSync } from './app/reminder-sync.js';
 
@@ -41,20 +42,18 @@ async function start(): Promise<void> {
   }
   const db = tauriExecutor();
   await ensureDeviceState(db, cryptoIds, systemClock);
-  // Android is the Phase 1 target; Windows toasts (Phase 2) plug in the same way.
   const android = /Android/i.test(navigator.userAgent);
-  const reminders = android
-    ? createReminderSync({
-        db,
-        clock: systemClock,
-        plugin: native,
-        onError: (e) => {
-          console.error('reminder window rebuild failed', e);
-        },
-      })
-    : null;
+  const plugin = android ? native : createWindowsReminderPlugin(() => systemClock.nowUtcMs());
+  const reminders = createReminderSync({
+    db,
+    clock: systemClock,
+    plugin,
+    onError: (e) => {
+      console.error('reminder window rebuild failed', e);
+    },
+  });
   const sync = () => {
-    void reminders?.request();
+    void reminders.request();
   };
   const api = createAzuApi({
     db,
@@ -65,7 +64,8 @@ async function start(): Promise<void> {
     onRemindersMayChange: sync,
     prefs: webviewPrefs,
     backups: tauriBackups,
-    ...(android ? { notifications: androidNotifications, device: androidDevice } : {}),
+    notifications: android ? androidNotifications : windowsNotifications,
+    ...(android ? { device: androidDevice } : {}),
   });
   autoBackupIfDue(Date.now()).catch((e: unknown) => {
     // A revoked folder permission lands here; Settings shows "last backup" going stale.

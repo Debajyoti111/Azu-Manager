@@ -104,6 +104,13 @@ pub fn run() {
     // to the webview (capabilities list none).
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_dialog::init());
+    // WebView2 shows no prompt for web notifications and denies them unless the host allows
+    // them; Windows reminders are web notifications. Every other permission keeps the default.
+    #[cfg(desktop)]
+    let builder = builder.on_permission_request(|_, kind| match kind {
+        tauri::webview::PermissionKind::Notifications => tauri::webview::PermissionResponse::Allow,
+        _ => tauri::webview::PermissionResponse::Default,
+    });
     builder
         .setup(|app| {
             // Migrations run here, in Rust, before the webview gets a handle (§5).
