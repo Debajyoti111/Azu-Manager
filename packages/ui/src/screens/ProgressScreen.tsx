@@ -47,6 +47,18 @@ export function ProgressScreen({ version }: { readonly version: string }) {
       </button>
       <AppearanceSection />
       <BackupSection />
+      <section className="azu-group" aria-labelledby="azu-sync">
+        <h2 id="azu-sync" className="azu-group-title">
+          Sync across devices
+        </h2>
+        <p className="azu-muted">
+          Google Drive sync is built into Azu&apos;s storage but not switched on in this version:
+          it needs a Google sign-in set up for the app. Until then, move data with a backup file.
+        </p>
+        <button type="button" className="azu-button" disabled>
+          Connect Google Drive (coming soon)
+        </button>
+      </section>
       <RemindersHelp />
       <TesterReport version={version} />
       <section className="azu-group">

@@ -73,12 +73,12 @@ export function nodeExecutor(db: DatabaseSync): SqliteExecutor {
 
 export const T0 = Date.parse('2026-12-09T09:00:00Z');
 
-export async function freshStore() {
+export async function freshStore(seed = 42) {
   const raw = openDb();
   const outcome = runMigrations(migrationTarget(raw), loadMigrations(), sha256, T0);
   if (outcome.kind !== 'ok') throw new Error(`migration failed: ${JSON.stringify(outcome)}`);
   const clock = new FakeClock(T0);
-  const ids = new SeededIds(42, clock);
+  const ids = new SeededIds(seed, clock);
   const db = nodeExecutor(raw);
   await ensureDeviceState(db, ids, clock);
   return { raw, db, clock, ids, store: new SqliteStore(db, clock) };

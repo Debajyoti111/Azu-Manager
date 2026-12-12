@@ -41,3 +41,11 @@ export {
   restoreBackup,
   type RestoreReport,
 } from './backup.js';
+export {
+  applyRemoteChanges,
+  markSent,
+  pendingChanges,
+  syncOnce,
+  type SyncChange,
+  type SyncTransport,
+} from './sync.js';
