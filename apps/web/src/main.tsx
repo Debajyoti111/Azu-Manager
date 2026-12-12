@@ -126,3 +126,10 @@ function run(): void {
 }
 
 run();
+
+// Installable and usable offline in production builds only; dev keeps Vite's live reload.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch((e: unknown) => {
+    console.error('service worker registration failed', e);
+  });
+}

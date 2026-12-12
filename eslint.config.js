@@ -35,6 +35,8 @@ export default tseslint.config(
       '**/target/**',
       '**/target-gnullvm/**',
       '**/gen/**',
+      // Served as-is to the browser, outside the TypeScript project.
+      'apps/web/public/**',
       'coverage/**',
       '.claude/**',
       '.agents/**',
