@@ -13,6 +13,14 @@ import { TaskEditorSheet } from './sheets/TaskEditorSheet.js';
 import { Onboarding } from './sheets/Onboarding.js';
 import { useEffect, useState } from 'react';
 
+/** 24px stroke icons; decorative, so the label carries the name. */
+const ICONS: Record<Tab, string> = {
+  today:
+    'M4 7h16M4 7v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7M4 7V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1M8 2v4M16 2v4M9 14l2 2 4-4',
+  habits: 'M12 21a9 9 0 1 1 9-9M12 7v5l3 2M17 17l2 2 3-4',
+  projects: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+};
+
 const TABS: readonly { tab: Tab; label: string }[] = [
   { tab: 'today', label: 'Today' },
   { tab: 'habits', label: 'Habits' },
@@ -74,6 +82,12 @@ function Shell({ appVersion }: { readonly appVersion: string }) {
   const covered = nav.stack.length > 0;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Escape closes the top sheet or screen, as the back gesture does on Android.
+      if (e.key === 'Escape' && covered && !e.defaultPrevented) {
+        e.preventDefault();
+        nav.close();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !onboarding && !covered) {
         e.preventDefault();
         nav.open({ kind: 'quickAdd' });
@@ -105,6 +119,10 @@ function Shell({ appVersion }: { readonly appVersion: string }) {
         {nav.tab === 'projects' && <ProjectsScreen />}
       </main>
       <nav className="azu-tabs" aria-label="Main" aria-hidden={covered} inert={covered}>
+        <div className="azu-brand" aria-hidden="true">
+          <span className="azu-brand-mark">A</span>
+          Azu
+        </div>
         {TABS.map(({ tab, label }) => (
           <TabButton key={tab} tab={tab} label={label} />
         ))}
@@ -142,6 +160,17 @@ function TabButton({ tab, label }: { readonly tab: Tab; readonly label: string }
         nav.setTab(tab);
       }}
     >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d={ICONS[tab]} />
+      </svg>
       {label}
     </button>
   );

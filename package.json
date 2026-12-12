@@ -18,7 +18,8 @@
     "android:build": "npm run tauri --workspace apps/desktop-mobile -- android build --apk --debug",
     "check": "npm run typecheck && npm run lint && npm run test",
     "android:build:spike": "npm run tauri --workspace apps/desktop-mobile -- android build --apk --debug --config src-tauri/tauri.spike.conf.json",
-    "desktop:build:gnullvm": "bash scripts/desktop-build-gnullvm.sh"
+    "desktop:build:gnullvm": "bash scripts/desktop-build-gnullvm.sh",
+    "android:release": "npm run tauri --workspace apps/desktop-mobile -- android build --apk --aab --target aarch64 x86_64"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

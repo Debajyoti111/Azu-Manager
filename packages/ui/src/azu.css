@@ -340,6 +340,7 @@ button {
 .azu-overlay {
   position: fixed;
   inset: 0;
+  z-index: 20;
 }
 .azu-screen-layer {
   position: absolute;
@@ -499,10 +500,6 @@ textarea.azu-input {
   background: var(--azu-raised);
 }
 
-.azu-onboarding {
-  padding: var(--azu-top) var(--azu-right) var(--azu-bottom) var(--azu-left);
-}
-
 .azu-onboarding h1 {
   margin: 0.5rem 0;
   font-size: 1.5rem;
@@ -575,6 +572,265 @@ textarea.azu-input {
   }
 }
 
+/* Visual polish (Phase 2 design pass). Layout and state rules above stay the source of truth;
+   these refine surfaces, depth and motion. Colour still comes only from the tokens. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+:root {
+  --azu-accent-soft: color-mix(in srgb, var(--azu-accent) 14%, transparent);
+  --azu-shadow-sm: 0 1px 2px rgb(15 23 42 / 6%), 0 1px 3px rgb(15 23 42 / 8%);
+  --azu-shadow-lg: 0 12px 32px rgb(15 23 42 / 18%);
+  --azu-radius-lg: 1rem;
+}
+body {
+  -webkit-font-smoothing: antialiased;
+}
+.azu-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 0.75rem 1rem;
+  background: color-mix(in srgb, var(--azu-surface) 86%, transparent);
+  backdrop-filter: blur(12px);
+}
+.azu-header h1 {
+  font-size: 1.75rem;
+  font-weight: 750;
+}
+.azu-button {
+  box-shadow: var(--azu-shadow-sm);
+  transition:
+    transform var(--azu-fast),
+    filter var(--azu-fast);
+}
+.azu-button:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+.azu-button:not(:disabled):active,
+.azu-fab:active {
+  transform: scale(0.97);
+}
+.azu-text-button {
+  border-radius: 0.5rem;
+}
+.azu-text-button:hover {
+  background: var(--azu-accent-soft);
+}
+.azu-badge {
+  background: var(--azu-accent-soft);
+  border-color: transparent;
+  color: var(--azu-accent);
+}
+.azu-link-row,
+.azu-hero,
+.azu-card,
+.azu-banner {
+  border-radius: var(--azu-radius-lg);
+  box-shadow: var(--azu-shadow-sm);
+}
+.azu-link-row:hover,
+.azu-card:hover {
+  border-color: color-mix(in srgb, var(--azu-accent) 45%, var(--azu-border));
+}
+.azu-hero {
+  padding: 1.25rem;
+  background: linear-gradient(135deg, var(--azu-accent-soft), transparent 70%), var(--azu-raised);
+}
+.azu-hero-line {
+  font-size: 1.375rem;
+  font-variant-numeric: tabular-nums;
+}
+.azu-progress {
+  height: 0.625rem;
+  background: color-mix(in srgb, var(--azu-border) 70%, transparent);
+}
+.azu-progress-fill {
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--azu-accent),
+    color-mix(in srgb, var(--azu-accent) 60%, #22d3ee)
+  );
+}
+.azu-group {
+  margin-bottom: 1.5rem;
+}
+.azu-group-title {
+  margin: 0 0 0.5rem 0.25rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+}
+/* Rows of one group read as one card. */
+.azu-list:has(> .azu-row) {
+  overflow: hidden;
+  border: 1px solid var(--azu-border);
+  border-radius: var(--azu-radius-lg);
+  background: var(--azu-raised);
+  box-shadow: var(--azu-shadow-sm);
+}
+.azu-row {
+  background: none;
+  transition: background var(--azu-fast);
+}
+.azu-row:last-child {
+  border-bottom: 0;
+}
+.azu-row:hover {
+  background: color-mix(in srgb, var(--azu-accent) 5%, transparent);
+}
+.azu-check-mark {
+  position: relative;
+  border-color: color-mix(in srgb, var(--azu-muted) 70%, transparent);
+}
+.azu-row-check:hover .azu-check-mark {
+  border-color: var(--azu-accent);
+}
+.is-done .azu-check-mark {
+  box-shadow: none;
+}
+.is-done .azu-check-mark::after {
+  content: '';
+  position: absolute;
+  left: 0.36rem;
+  top: 0.14rem;
+  width: 0.3rem;
+  height: 0.62rem;
+  border: solid var(--azu-on-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.azu-row-title {
+  font-weight: 500;
+}
+.azu-row-detail {
+  font-size: 0.875rem;
+}
+.azu-dot {
+  width: 2rem;
+  height: 2rem;
+  font-weight: 600;
+}
+.azu-empty {
+  padding: 3rem 1rem;
+}
+.azu-empty-title {
+  font-size: 1.25rem;
+}
+.azu-tabs {
+  z-index: 10;
+  background: color-mix(in srgb, var(--azu-raised) 92%, transparent);
+  backdrop-filter: blur(12px);
+}
+.azu-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  font-size: 0.75rem;
+  border-radius: 0.75rem;
+  transition:
+    color var(--azu-fast),
+    background var(--azu-fast);
+}
+.azu-tab svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.azu-tab[aria-current='page'] svg {
+  filter: drop-shadow(0 2px 6px var(--azu-accent-soft));
+}
+.azu-tab:hover {
+  color: var(--azu-text);
+}
+.azu-brand {
+  display: none;
+}
+.azu-fab {
+  z-index: 11;
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    var(--azu-accent),
+    color-mix(in srgb, var(--azu-accent) 70%, #22d3ee)
+  );
+  box-shadow:
+    0 8px 24px color-mix(in srgb, var(--azu-accent) 45%, transparent),
+    var(--azu-shadow-sm);
+  transition: transform var(--azu-fast);
+}
+.azu-fab:hover {
+  transform: translateY(-2px);
+}
+.azu-backdrop {
+  background: rgb(2 6 23 / 55%);
+  backdrop-filter: blur(2px);
+}
+.azu-sheet {
+  box-shadow: var(--azu-shadow-lg);
+  animation: azu-rise 180ms ease-out;
+}
+.azu-sheet::before {
+  content: '';
+  display: block;
+  width: 2.5rem;
+  height: 0.25rem;
+  margin: 0 auto 0.5rem;
+  border-radius: 999px;
+  background: var(--azu-border);
+}
+@keyframes azu-rise {
+  from {
+    transform: translateY(1.5rem);
+    opacity: 0;
+  }
+}
+.azu-input {
+  border-radius: 0.625rem;
+  transition:
+    border-color var(--azu-fast),
+    box-shadow var(--azu-fast);
+}
+.azu-input:focus {
+  outline: none;
+  border-color: var(--azu-accent);
+  box-shadow: 0 0 0 3px var(--azu-accent-soft);
+}
+.azu-day,
+.azu-segmented button,
+.azu-chip {
+  transition: background var(--azu-fast);
+}
+.azu-chip:hover,
+.azu-day:hover {
+  background: var(--azu-accent-soft);
+}
+.azu-toast {
+  box-shadow: var(--azu-shadow-lg);
+}
+.azu-onboarding {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: calc(var(--azu-top) + 2rem) calc(var(--azu-right) + 1.25rem) var(--azu-bottom)
+    calc(var(--azu-left) + 1.25rem);
+}
+.azu-onboarding h1 {
+  font-size: 2rem;
+  letter-spacing: -0.02em;
+}
+.azu-celebrate {
+  box-shadow: var(--azu-shadow-lg);
+  border-radius: var(--azu-radius-lg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .azu-sheet {
+    animation: none;
+  }
+}
+
 @media (min-width: 840px) {
   .azu-tabs {
     top: 0;
@@ -590,9 +846,42 @@ textarea.azu-input {
   }
   .azu-tab {
     flex: 0 0 auto;
-    text-align: left;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 0.75rem;
     padding: 0 1rem;
+    font-size: 0.9375rem;
     border-radius: var(--azu-radius);
+  }
+  .azu-tab svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .azu-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0 0.75rem 1.25rem;
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .azu-brand-mark {
+    width: 2rem;
+    height: 2rem;
+    display: grid;
+    place-items: center;
+    border-radius: 0.625rem;
+    background: linear-gradient(
+      135deg,
+      var(--azu-accent),
+      color-mix(in srgb, var(--azu-accent) 70%, #22d3ee)
+    );
+    color: var(--azu-on-accent);
+    font-size: 1rem;
+  }
+  .azu-tab:hover {
+    background: color-mix(in srgb, var(--azu-accent) 6%, transparent);
   }
   .azu-tab[aria-current='page'] {
     background: color-mix(in srgb, var(--azu-accent) 12%, transparent);
@@ -610,8 +899,16 @@ textarea.azu-input {
     margin-right: auto;
   }
   .azu-fab {
-    right: 2rem;
-    bottom: 2rem;
+    right: 2.5rem;
+    bottom: 2.5rem;
+    width: 3.75rem;
+    height: 3.75rem;
+  }
+  .azu-sheet::before {
+    display: none;
+  }
+  .azu-header {
+    padding-top: 1.5rem;
   }
   .azu-sheet-layer {
     justify-content: center;
