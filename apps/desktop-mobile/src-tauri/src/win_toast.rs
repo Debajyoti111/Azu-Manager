@@ -8,7 +8,10 @@
 
 use serde::Deserialize;
 
+// The toasts themselves exist only on Windows; CI also lints and tests this file on Linux.
+#[cfg(windows)]
 pub const AUMID: &str = "com.azulul.azu";
+#[cfg(windows)]
 const GROUP: &str = "azu";
 const MAX_ENTRIES: usize = 100;
 
@@ -16,6 +19,7 @@ const MAX_ENTRIES: usize = 100;
 #[serde(rename_all = "camelCase")]
 pub struct ToastEntry {
     pub firing_key: String,
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fire_at_utc: i64,
     pub title: String,
     pub delivery: String,
@@ -53,6 +57,7 @@ fn validate(entries: &[ToastEntry]) -> Result<(), ToastError> {
     Ok(())
 }
 
+#[cfg(any(windows, test))]
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -61,6 +66,7 @@ fn escape(s: &str) -> String {
         .replace('\'', "&apos;")
 }
 
+#[cfg(any(windows, test))]
 /// Toast XML. The title is the only user text and is escaped; everything else is fixed.
 pub fn toast_xml(e: &ToastEntry) -> String {
     let title = escape(&e.title);
@@ -76,6 +82,7 @@ pub fn toast_xml(e: &ToastEntry) -> String {
     }
 }
 
+#[cfg(any(windows, test))]
 /// Toast tags are short (16 characters on older Windows 10), so the firing key is hashed.
 pub fn tag_for(firing_key: &str) -> String {
     // FNV-1a: stable across runs and builds, which is all a tag needs.
@@ -172,9 +179,6 @@ mod imp {
 mod imp {
     use super::{ToastEntry, ToastError};
 
-    pub fn register_aumid(_: &str, _: Option<&str>) -> Result<(), ToastError> {
-        Ok(())
-    }
     pub fn enabled() -> Result<bool, ToastError> {
         Ok(false)
     }
@@ -186,6 +190,7 @@ mod imp {
     }
 }
 
+#[cfg(windows)]
 pub use imp::register_aumid;
 
 #[tauri::command]
@@ -235,6 +240,7 @@ mod tests {
     }
 
     /// Real scheduled toasts, 30 s out; run by hand: `cargo test --lib live_toast -- --ignored`.
+    #[cfg(windows)]
     #[test]
     #[ignore = "shows real Windows toasts"]
     fn live_toast() {
