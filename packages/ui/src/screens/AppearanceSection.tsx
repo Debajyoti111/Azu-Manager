@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AccentName, ThemeMode, ThemePref } from '../api.js';
+import type { ThemeMode, ThemePref } from '../api.js';
 import { useApp } from '../context.js';
 
 const MODES: readonly { mode: ThemeMode; label: string }[] = [
@@ -7,22 +7,12 @@ const MODES: readonly { mode: ThemeMode; label: string }[] = [
   { mode: 'light', label: 'Light' },
   { mode: 'dark', label: 'Dark' },
 ];
-/** Swatch colours only; the applied accent comes from azu.css per theme. */
-const ACCENTS: readonly { accent: AccentName; label: string; swatch: string }[] = [
-  { accent: 'indigo', label: 'Indigo', swatch: '#6366f1' },
-  { accent: 'teal', label: 'Teal', swatch: '#14b8a6' },
-  { accent: 'rose', label: 'Rose', swatch: '#f43f5e' },
-  { accent: 'amber', label: 'Amber', swatch: '#f59e0b' },
-  { accent: 'green', label: 'Green', swatch: '#22c55e' },
-];
 
 /** Puts the preference on <html>, where azu.css reads it. */
 export function applyTheme(t: ThemePref): void {
   const root = document.documentElement;
   if (t.mode === 'system') delete root.dataset['theme'];
   else root.dataset['theme'] = t.mode;
-  if (t.accent === 'indigo') delete root.dataset['accent'];
-  else root.dataset['accent'] = t.accent;
 }
 
 /** Applies the saved theme once at start. */
@@ -59,21 +49,6 @@ export function AppearanceSection() {
             >
               {label}
             </button>
-          ))}
-        </div>
-        <div className="azu-swatches" role="group" aria-label="Accent colour">
-          {ACCENTS.map(({ accent, label, swatch }) => (
-            <button
-              key={accent}
-              type="button"
-              className="azu-swatch"
-              style={{ background: swatch }}
-              aria-label={label}
-              aria-pressed={theme.accent === accent}
-              onClick={() => {
-                choose({ ...theme, accent });
-              }}
-            />
           ))}
         </div>
       </div>

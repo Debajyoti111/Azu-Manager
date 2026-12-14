@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { describeDate, describeSchedule, type Task, type TodayItem } from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
+import { useCountUp } from '../effects.js';
 import { tick } from '../haptics.js';
 import { useNav } from '../navigation.js';
 import { Empty, Loading, ProgressBar } from '../components/Screen.js';
@@ -60,6 +61,7 @@ export function TodayScreen() {
       ? dueCount > 0 && ready.view.done.length === dueCount && ready.view.overdue.length === 0
       : null,
   );
+  const xpToday = useCountUp(ready ? ready.stats.xpToday : null);
 
   if (data.state === 'loading') return <Loading />;
   if (data.state === 'error') return <p role="alert">Could not load Today: {data.error}</p>;
@@ -116,7 +118,7 @@ export function TodayScreen() {
 
   return (
     <>
-      <Celebration text={celebration.text} />
+      <Celebration reward={celebration.reward} />
       <header className="azu-header">
         <h1>{describeDate(view.date)}</h1>
         <button
@@ -146,7 +148,7 @@ export function TodayScreen() {
           onClick={() => {
             nav.open({ kind: 'progress' });
           }}
-          aria-label={`Level ${String(stats.level)}, ${String(stats.totalXp)} XP. Open progress and settings`}
+          aria-label={`Level ${String(stats.level)}, ${String(stats.totalXp)} XP. Open profile`}
         >
           Lv {stats.level}
         </button>
@@ -188,7 +190,10 @@ export function TodayScreen() {
               {view.done.length} of {due} done
             </p>
             <ProgressBar value={view.done.length / due} label="Done today" />
-            <p className="azu-muted">+{stats.xpToday} XP today</p>
+            <p className="azu-muted">+{xpToday} XP today</p>
+            {view.done.length < due && view.overdue.length === 0 && (
+              <p className="azu-muted">{due - view.done.length} to go for a daily sweep</p>
+            )}
           </section>
         )}
         {nothingDue ? (

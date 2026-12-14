@@ -15,7 +15,7 @@ export function lastBackupText(days: number | null): string {
 }
 
 /**
- * Backups in Progress & Settings (§9.2, §11.1 item 7). Restore asks first, because it
+ * Backups in Profile (§9.2, §11.1 item 7). Restore asks first, because it
  * replaces everything; the app keeps a copy of the current data before it does.
  */
 export function BackupSection() {

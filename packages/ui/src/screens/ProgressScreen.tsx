@@ -6,13 +6,13 @@ import { AppearanceSection } from './AppearanceSection.js';
 import { BackupSection } from './BackupSection.js';
 import { RemindersHelp, TesterReport } from './HelpSections.js';
 
-/** Progress & Settings (§11.2): level, backups, reminders help, tester report, about. */
+/** Profile (§11.2): level, backups, reminders help, tester report, about. */
 export function ProgressScreen({ version }: { readonly version: string }) {
   const nav = useNav();
   const data = useData((a) => a.stats(), 'stats');
   const history = useData((a) => a.xpHistory(), 'xpHistory');
   return (
-    <Screen title="Progress & Settings" onBack={nav.close}>
+    <Screen title="Profile" onBack={nav.close}>
       {data.state === 'loading' && <Loading />}
       {data.state === 'error' && <p role="alert">{data.error}</p>}
       {data.state === 'ready' && (

@@ -85,7 +85,7 @@ Only what Phase 1 uses: value objects (`CivilDate`, `WallTime`, `DateRange`, `We
 
 ## M4 — Screens (`packages/ui`)
 
-Design tokens (light and dark), bottom navigation, Today, Habits, Projects, Inbox, task editor sheet, quick-add sheet, Progress & Settings, Undo toast (DESIGN.md §11.2).
+Design tokens (light and dark), bottom navigation, Today, Habits, Projects, Inbox, task editor sheet, quick-add sheet, Profile, Undo toast (DESIGN.md §11.2).
 
 **DoD:**
 - [ ] Every screen in §11.2 works with real data, in light and dark, at 100% and 200% font size.

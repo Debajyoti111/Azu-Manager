@@ -63,10 +63,8 @@ export interface BackupsApi {
 }
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type AccentName = 'indigo' | 'teal' | 'rose' | 'amber' | 'green';
 export interface ThemePref {
   readonly mode: ThemeMode;
-  readonly accent: AccentName;
 }
 
 export interface DeviceInfo {

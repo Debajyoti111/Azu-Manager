@@ -60,7 +60,11 @@ export function ProgressBar({ value, label }: { readonly value: number; readonly
       aria-valuemax={100}
       aria-valuenow={pct}
     >
-      <div className="azu-progress-fill" style={{ width: `${String(pct)}%` }} />
+      {/* Slid, not resized, so the segments keep their size and nothing relays out. */}
+      <div
+        className="azu-progress-fill"
+        style={{ transform: `translateX(${String(pct - 100)}%)` }}
+      />
     </div>
   );
 }

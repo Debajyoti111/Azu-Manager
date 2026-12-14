@@ -10,6 +10,7 @@ const VARS = {
   text: '--azu-text',
   textMuted: '--azu-muted',
   accent: '--azu-accent',
+  accent2: '--azu-accent-2',
   onAccent: '--azu-on-accent',
   danger: '--azu-danger',
   border: '--azu-border',
@@ -52,28 +53,11 @@ describe('design tokens', () => {
         [t.textMuted, t.surfaceRaised],
         [t.onAccent, t.accent],
         [t.accent, t.surfaceRaised],
+        [t.onAccent, t.accent2],
+        [t.accent2, t.surfaceRaised],
         [t.danger, t.surfaceRaised],
       ] as const)
         expect(contrast(fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     });
   }
-});
-
-describe('accent choices', () => {
-  const light = { teal: '#0f766e', rose: '#be123c', amber: '#b45309', green: '#15803d' };
-  const dark = { teal: '#5eead4', rose: '#fda4af', amber: '#fcd34d', green: '#86efac' };
-  it('azu.css uses these values', () => {
-    for (const v of [...Object.values(light), ...Object.values(dark)])
-      expect(css).toContain(`--azu-accent: ${v};`);
-  });
-  it('meet WCAG AA with their text and surfaces', () => {
-    for (const v of Object.values(light)) {
-      expect(contrast(tokens.light.onAccent, v)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(v, tokens.light.surfaceRaised)).toBeGreaterThanOrEqual(4.5);
-    }
-    for (const v of Object.values(dark)) {
-      expect(contrast(tokens.dark.onAccent, v)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(v, tokens.dark.surfaceRaised)).toBeGreaterThanOrEqual(4.5);
-    }
-  });
 });

@@ -26,7 +26,6 @@ import {
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
 import type {
-  AccentName,
   AzuApi,
   BackupsApi,
   DeviceApi,
@@ -62,7 +61,6 @@ export interface ApiDeps {
 const ONBOARDED = 'azu.onboarded';
 const THEME = 'azu.theme';
 const MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
-const ACCENTS: readonly AccentName[] = ['indigo', 'teal', 'rose', 'amber', 'green'];
 
 /** Stored text is untrusted (another version may have written it): unknown values fall back. */
 function parseTheme(raw: string | null): ThemePref {
@@ -70,10 +68,9 @@ function parseTheme(raw: string | null): ThemePref {
     const v = JSON.parse(raw ?? '{}') as Partial<Record<string, unknown>>;
     return {
       mode: MODES.find((m) => m === v['mode']) ?? 'system',
-      accent: ACCENTS.find((a) => a === v['accent']) ?? 'indigo',
     };
   } catch {
-    return { mode: 'system', accent: 'indigo' };
+    return { mode: 'system' };
   }
 }
 

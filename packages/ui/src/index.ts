@@ -11,7 +11,6 @@ export {
   type ReminderAccess,
   type TaskDetail,
   type TodayData,
-  type AccentName,
   type ThemeMode,
   type ThemePref,
 } from './api.js';

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { sparkBurst } from '../effects.js';
 
 interface TaskRowProps {
   readonly title: string;
@@ -22,7 +23,10 @@ export function TaskRow({ title, detail, done, onToggle, onOpen, trailing }: Tas
           className="azu-row-check"
           aria-pressed={done}
           aria-label={done ? `Mark ${title} not done` : `Mark ${title} done`}
-          onClick={onToggle}
+          onClick={(e) => {
+            if (!done) sparkBurst(e.currentTarget);
+            onToggle();
+          }}
         >
           <span className="azu-check-mark" aria-hidden="true" />
         </button>

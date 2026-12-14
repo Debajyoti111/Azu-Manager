@@ -8,6 +8,7 @@ export interface ThemeTokens {
   readonly text: string;
   readonly textMuted: string;
   readonly accent: string;
+  readonly accent2: string;
   readonly onAccent: string;
   readonly danger: string;
   readonly border: string;
@@ -15,27 +16,29 @@ export interface ThemeTokens {
 
 export const tokens = {
   light: {
-    surface: '#f7f7fb',
+    surface: '#f3f2fb',
     surfaceRaised: '#ffffff',
-    text: '#16161d',
-    textMuted: '#55556a',
-    accent: '#4338ca',
+    text: '#14122b',
+    textMuted: '#524f78',
+    accent: '#006a7a',
+    accent2: '#b0127f',
     onAccent: '#ffffff',
-    danger: '#b42318',
-    border: '#d9d9e3',
+    danger: '#b3123c',
+    border: '#cdc9ee',
   },
   dark: {
-    surface: '#090d16',
-    surfaceRaised: '#111827',
-    text: '#f1f5f9',
-    textMuted: '#94a3b8',
-    accent: '#a5b4fc',
-    onAccent: '#0f172a',
-    danger: '#fda4af',
-    border: '#1e293b',
+    surface: '#07060f',
+    surfaceRaised: '#12102a',
+    text: '#eef2ff',
+    textMuted: '#a9add0',
+    accent: '#5ef2ff',
+    accent2: '#ff5fd2',
+    onAccent: '#07060f',
+    danger: '#ff9db0',
+    border: '#2b2760',
   },
   space: (n: number): string => `${n * 4}px`,
-  radius: { sm: '8px', md: '12px', lg: '20px' },
+  radius: { sm: '4px', md: '4px', lg: '4px' },
   motion: { fast: '120ms', normal: '200ms' },
   minTouch: '48px',
 } as const satisfies { light: ThemeTokens; dark: ThemeTokens } & Record<string, unknown>;
