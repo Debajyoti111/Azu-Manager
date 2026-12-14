@@ -9,10 +9,14 @@ import type { DbRequest, DbResponse, Engine } from './protocol.js';
 
 declare const self: DedicatedWorkerGlobalScope;
 
-async function openEngine(): Promise<Engine> {
+/** One file per account: "/azu.sqlite" (the first) or "/azu-<32 hex>.sqlite". */
+const FILE = /^\/azu(-[0-9a-f]{32})?\.sqlite$/;
+
+async function openEngine(file: string): Promise<Engine> {
+  if (!FILE.test(file)) throw new Error('not an account database');
   const sqlite3 = await sqlite3InitModule();
   const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'azu' });
-  const db = new pool.OpfsSAHPoolDb('/azu.sqlite');
+  const db = new pool.OpfsSAHPoolDb(file);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF;');
   const bind = (params: readonly SqlValue[]) => (params.length ? [...params] : undefined);
   return {
@@ -28,10 +32,15 @@ async function openEngine(): Promise<Engine> {
   };
 }
 
-const ready = openEngine().then(createHandler);
+// The first request ("open") names the file; one worker serves one account for its life.
+let ready: Promise<(req: DbRequest) => DbResponse> | null = null;
 
 self.addEventListener('message', (e: MessageEvent<DbRequest>) => {
   const req = e.data;
+  ready ??=
+    req.kind === 'open'
+      ? openEngine(req.file).then(createHandler)
+      : Promise.reject(new Error('the database is not open'));
   ready.then(
     (handle) => {
       self.postMessage(handle(req));

@@ -50,7 +50,13 @@ async function open() {
         r(handle(req));
       }, 0),
     );
-  const opened = await send({ id: 0, kind: 'open', migrations: files(), nowUtc: 1 });
+  const opened = await send({
+    id: 0,
+    kind: 'open',
+    file: '/azu.sqlite',
+    migrations: files(),
+    nowUtc: 1,
+  });
   expect(opened.ok).toBe(true);
   return workerExecutor(send);
 }
@@ -64,10 +70,12 @@ describe('web database worker', () => {
     const first = createHandler(engine);
     expect(first({ id: 1, kind: 'query', sql: 'SELECT 1', params: [] }).ok).toBe(false);
     const recorded = files().map((f) => ({ ...f, sha256: '00' }));
-    expect(first({ id: 2, kind: 'open', migrations: recorded, nowUtc: 1 }).ok).toBe(true);
+    expect(
+      first({ id: 2, kind: 'open', file: '/azu.sqlite', migrations: recorded, nowUtc: 1 }).ok,
+    ).toBe(true);
     // The next start sees a different checksum for an applied file and stops (§5).
     const next = createHandler(engine);
-    const res = next({ id: 3, kind: 'open', migrations: files(), nowUtc: 1 });
+    const res = next({ id: 3, kind: 'open', file: '/azu.sqlite', migrations: files(), nowUtc: 1 });
     expect(res.ok ? '' : res.message).toContain('checksum_mismatch');
   });
 

@@ -1,0 +1,161 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { browserAccounts, memoryPrefs } from '@azu/app-shell';
+import { AccountGate, type AccountResult, type AccountsApi, type NewAccount } from '@azu/ui';
+
+afterEach(cleanup);
+
+const newAccount = (over: Partial<NewAccount> = {}): NewAccount => ({
+  username: 'Neo_99',
+  nickname: 'Neo',
+  avatar: { kind: 'preset', id: 'kira' },
+  style: 'minimal',
+  password: null,
+  ...over,
+});
+
+describe('browser account list', () => {
+  it('gives each account its own database file and keeps usernames unique', async () => {
+    const prefs = memoryPrefs();
+    const accounts = browserAccounts(prefs, { hasEarlierData: true, restart: () => undefined });
+    expect((await accounts.state()).hasEarlierData).toBe(true);
+
+    expect(await accounts.create(newAccount())).toEqual({ ok: true });
+    const first = accounts.current();
+    expect(first?.file).toBe('/azu.sqlite');
+    expect(first?.profile.username).toBe('neo_99');
+
+    const again = await accounts.create(newAccount({ username: 'NEO_99' }));
+    expect(again.ok).toBe(false);
+    expect(!again.ok && again.code).toBe('taken');
+
+    expect((await accounts.create(newAccount({ username: 'trin' }))).ok).toBe(true);
+    expect(accounts.current()?.file).toMatch(/^\/azu-[0-9a-f]{32}\.sqlite$/);
+
+    // A fresh page reads the same list back.
+    const reread = browserAccounts(prefs, { hasEarlierData: true, restart: () => undefined });
+    const state = await reread.state();
+    expect(state.accounts.map((a) => a.username)).toEqual(['neo_99', 'trin']);
+    expect(state.hasEarlierData).toBe(false);
+    expect(state.lastUsed).toBe(state.accounts[1]?.id);
+  });
+
+  it('refuses passwords and bad names, and treats a damaged list as an error', async () => {
+    const prefs = memoryPrefs();
+    const accounts = browserAccounts(prefs, { hasEarlierData: false, restart: () => undefined });
+    expect((await accounts.create(newAccount({ password: 'secret1' }))).ok).toBe(false);
+    expect((await accounts.create(newAccount({ username: 'a b' }))).ok).toBe(false);
+    expect((await accounts.create(newAccount({ nickname: '  ' }))).ok).toBe(false);
+
+    prefs.set('azu.accounts', '{"accounts":[{"id":"../x","file":"/etc"}]}');
+    await expect(accounts.state()).rejects.toThrow('damaged');
+  });
+});
+
+function fakeAccounts(created: NewAccount[], opened: [string, string | null][]): AccountsApi {
+  const ok = (): Promise<AccountResult> => Promise.resolve({ ok: true });
+  return {
+    passwords: true,
+    state: () =>
+      Promise.resolve({
+        accounts: [
+          {
+            id: 'a1',
+            username: 'locked',
+            nickname: 'Locked one',
+            avatar: { kind: 'none' },
+            style: 'neon',
+            hasPassword: true,
+          },
+        ],
+        current: null,
+        lastUsed: 'a1',
+        hasEarlierData: false,
+      }),
+    create: (input) => {
+      created.push(input);
+      return ok();
+    },
+    open: (id, password) => {
+      opened.push([id, password]);
+      return Promise.resolve(
+        password === 'right-one'
+          ? { ok: true }
+          : { ok: false, code: 'wrong_password', message: 'That password is not right.' },
+      );
+    },
+    update: ok,
+    setPassword: ok,
+    switchAccount: () => undefined,
+  };
+}
+
+describe('account screen', () => {
+  it('asks for the password of a locked account', async () => {
+    const opened: [string, string | null][] = [];
+    let entered = false;
+    render(
+      <AccountGate
+        accounts={fakeAccounts([], opened)}
+        onOpen={() => {
+          entered = true;
+        }}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Locked one/ }));
+    const field = await screen.findByLabelText('Password or PIN');
+    fireEvent.change(field, { target: { value: 'wrong-one' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await screen.findByText('That password is not right.');
+    expect(entered).toBe(false);
+
+    fireEvent.change(field, { target: { value: 'right-one' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    await screen.findByRole('button', { name: 'Unlock' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(entered).toBe(true);
+    expect(opened).toEqual([
+      ['a1', 'wrong-one'],
+      ['a1', 'right-one'],
+    ]);
+  });
+
+  it('creates an account with style, names, picture and password', async () => {
+    const created: NewAccount[] = [];
+    render(<AccountGate accounts={fakeAccounts(created, [])} onOpen={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add account' }));
+
+    fireEvent.click(await screen.findByRole('radio', { name: /Minimal/ }));
+    expect(document.documentElement.dataset['style']).toBe('minimal');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    fireEvent.change(screen.getByLabelText(/^Username/), { target: { value: 'locked' } });
+    expect(await screen.findByText('That username is already used here.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Username/), { target: { value: 'trinity' } });
+    fireEvent.change(screen.getByLabelText('Nickname'), { target: { value: 'Trin' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: /Kira/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Use a password' }));
+    fireEvent.change(screen.getByLabelText(/Password or PIN/), { target: { value: '271828' } });
+    fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: '271829' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByText('The two do not match.')).toBeTruthy();
+    expect(created).toEqual([]);
+
+    fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: '271828' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(created).toEqual([
+      {
+        username: 'trinity',
+        nickname: 'Trin',
+        avatar: { kind: 'preset', id: 'kira' },
+        style: 'minimal',
+        password: '271828',
+      },
+    ]);
+  });
+});

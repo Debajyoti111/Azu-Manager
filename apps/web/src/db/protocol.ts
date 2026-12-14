@@ -12,6 +12,8 @@ export type DbRequest =
   | {
       readonly id: number;
       readonly kind: 'open';
+      /** The account's OPFS file, e.g. "/azu.sqlite"; only the page's account list names it. */
+      readonly file: string;
       readonly migrations: readonly MigrationFile[];
       readonly nowUtc: number;
     }

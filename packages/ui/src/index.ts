@@ -14,5 +14,22 @@ export {
   type ThemeMode,
   type ThemePref,
   type AvatarPref,
+  type AccountProfile,
+  type AccountResult,
+  type AccountsApi,
+  type AccountsState,
+  type NewAccount,
+  type ProfilePatch,
+  type UiStyle,
 } from './api.js';
 export { AzuApp } from './App.js';
+export { AccountGate } from './screens/AccountGate.js';
+export { applyStyle, applyTheme } from './screens/AppearanceSection.js';
+export {
+  nicknameProblem,
+  normalizeUsername,
+  parseAvatar,
+  parseStyle,
+  passwordProblem,
+  usernameProblem,
+} from './account-rules.js';

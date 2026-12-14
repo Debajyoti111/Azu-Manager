@@ -38,16 +38,19 @@ fn checked_name(name: &str) -> Result<&str, FileError> {
     }
 }
 
+/// The open account's folder: its backup markers, folder choice and pre-restore copies.
 fn data_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, FileError> {
-    app.path()
-        .app_data_dir()
-        .map_err(|e| FileError::new("io", e.to_string()))
+    app.state::<DbState>()
+        .lock()
+        .as_ref()
+        .map(|s| s.dir.clone())
+        .ok_or_else(|| FileError::new("locked", "No account is open."))
 }
 
 fn ready_db<R: Runtime>(app: &AppHandle<R>) -> Result<Db, FileError> {
-    match &*app.state::<DbState>() {
-        DbState::Ready(db) => Ok(db.clone()),
-        DbState::Failed(m) => Err(FileError::new("unavailable", m.clone())),
+    match app.state::<DbState>().lock().as_ref() {
+        Some(s) => s.db.clone().map_err(|m| FileError::new("unavailable", m)),
+        None => Err(FileError::new("locked", "No account is open.")),
     }
 }
 

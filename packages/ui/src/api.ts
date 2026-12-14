@@ -74,6 +74,63 @@ export type AvatarPref =
   /** A downscaled `data:image/jpeg` URL. */
   | { readonly kind: 'image'; readonly dataUrl: string };
 
+/** The two looks (§11.2): Neon (cut corners, glow) and Minimal (rounded, plain). */
+export type UiStyle = 'neon' | 'minimal';
+
+/** One account on this device. Each has its own database; the hash never reaches the UI. */
+export interface AccountProfile {
+  readonly id: string;
+  readonly username: string;
+  readonly nickname: string;
+  readonly avatar: AvatarPref;
+  readonly style: UiStyle;
+  readonly hasPassword: boolean;
+}
+
+export interface NewAccount {
+  readonly username: string;
+  readonly nickname: string;
+  readonly avatar: AvatarPref;
+  readonly style: UiStyle;
+  readonly password: string | null;
+}
+
+export type ProfilePatch = Partial<Pick<AccountProfile, 'nickname' | 'avatar' | 'style'>>;
+
+export type AccountResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      /** e.g. taken, invalid, wrong_password, locked_out, corrupt. */
+      readonly code: string;
+      readonly message: string;
+      readonly retryAfterMs?: number;
+    };
+
+export interface AccountsState {
+  readonly accounts: readonly AccountProfile[];
+  readonly current: string | null;
+  readonly lastUsed: string | null;
+  /** Data from before accounts existed; the first account takes it over. */
+  readonly hasEarlierData: boolean;
+}
+
+/** The device's accounts (§10.2): the Rust side on Android and Windows, the page on the web. */
+export interface AccountsApi {
+  state(): Promise<AccountsState>;
+  /** Creates the account and opens it. */
+  create(input: NewAccount): Promise<AccountResult>;
+  open(id: string, password: string | null): Promise<AccountResult>;
+  /** Changes the open account's own profile. */
+  update(patch: ProfilePatch): Promise<AccountResult>;
+  /** Sets (next), changes or removes (null) the open account's password. */
+  setPassword(current: string | null, next: string | null): Promise<AccountResult>;
+  /** Closes the open account and restarts at the account list. */
+  switchAccount(): void;
+  /** False where a password could not protect anything (the browser). */
+  readonly passwords: boolean;
+}
+
 export interface DeviceInfo {
   /** `Build.MANUFACTURER`, lower case, e.g. "samsung". */
   readonly maker: string;
@@ -157,9 +214,13 @@ export interface AzuApi {
   /** A UI preference on this device; not synced. */
   theme(): ThemePref;
   setTheme(t: ThemePref): void;
-  /** A UI preference on this device; not synced and not in backups. */
-  avatar(): AvatarPref;
-  setAvatar(a: AvatarPref): void;
+  /** The open account: name, picture, style. */
+  profile(): AccountProfile;
+  updateProfile(patch: ProfilePatch): Promise<AccountResult>;
+  /** Sets (next), changes or removes (null) the open account's password. */
+  setPassword(current: string | null, next: string | null): Promise<AccountResult>;
+  /** Switching accounts and passwords; absent in tests. */
+  readonly accounts?: AccountsApi | undefined;
   testerFacts(): Promise<TesterFacts>;
   /** Present on Android; the desktop and web reminder paths come in later phases. */
   readonly notifications?: NotificationsApi | undefined;

@@ -30,7 +30,8 @@ import type {
   BackupsApi,
   DeviceApi,
   NotificationsApi,
-  AvatarPref,
+  AccountProfile,
+  AccountsApi,
   ThemeMode,
   ThemePref,
 } from '@azu/ui';
@@ -57,35 +58,25 @@ export interface ApiDeps {
   readonly backups?: BackupsApi;
   readonly device?: DeviceApi;
   readonly prefs?: PrefsPort;
+  /** The open account; tests get a fixed one. */
+  readonly account?: { readonly profile: AccountProfile; readonly accounts?: AccountsApi };
 }
+
+const TEST_PROFILE: AccountProfile = {
+  id: 'local',
+  username: 'me',
+  nickname: 'Me',
+  avatar: { kind: 'none' },
+  style: 'neon',
+  hasPassword: false,
+};
 
 const ONBOARDED = 'azu.onboarded';
 const THEME = 'azu.theme';
-const AVATAR = 'azu.avatar';
-/** About 4x what a 256 px JPEG needs; anything bigger was not written by this app. */
-const MAX_AVATAR_CHARS = 400_000;
 const MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
 
-/** Stored text is untrusted: only a known shape, a plain id or a JPEG/PNG data URL passes. */
-function parseAvatar(raw: string | null): AvatarPref {
-  try {
-    const v = JSON.parse(raw ?? '{}') as Partial<Record<string, unknown>>;
-    const id = v['id'];
-    if (v['kind'] === 'preset' && typeof id === 'string' && /^[a-z0-9-]{1,32}$/.test(id))
-      return { kind: 'preset', id };
-    const url = v['dataUrl'];
-    if (
-      v['kind'] === 'image' &&
-      typeof url === 'string' &&
-      url.length <= MAX_AVATAR_CHARS &&
-      /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(url)
-    )
-      return { kind: 'image', dataUrl: url };
-  } catch {
-    // Falls through to no picture.
-  }
-  return { kind: 'none' };
-}
+/** The saved light/dark choice, for screens shown before an account opens. */
+export const savedTheme = (prefs: PrefsPort): ThemePref => parseTheme(prefs.get(THEME));
 
 /** Stored text is untrusted (another version may have written it): unknown values fall back. */
 function parseTheme(raw: string | null): ThemePref {
@@ -106,6 +97,10 @@ function parseTheme(raw: string | null): ThemePref {
 export function createAzuApi(deps: ApiDeps): AzuApi {
   const { db, clock } = deps;
   const prefs = deps.prefs ?? memoryPrefs();
+  let profile = deps.account?.profile ?? TEST_PROFILE;
+  const accounts = deps.account?.accounts;
+  // First-run state belongs to each account: a new account gets the welcome steps too.
+  const onboarded = deps.account ? `${ONBOARDED}.${profile.id}` : ONBOARDED;
   const service = new TaskService({
     storage: new SqliteStore(db, clock),
     clock,
@@ -152,10 +147,10 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     addReminder: (taskId, input) => service.addReminder(taskId, input),
     deleteReminder: (taskId, reminderId) => service.deleteReminder(taskId, reminderId),
     async onboardingNeeded() {
-      if (prefs.get(ONBOARDED) === '1') return false;
+      if (prefs.get(onboarded) === '1') return false;
       // Someone who already has tasks (an update, a restore) never needs the first run.
       if (await hasAnyTask(db)) {
-        prefs.set(ONBOARDED, '1');
+        prefs.set(onboarded, '1');
         return false;
       }
       return true;
@@ -164,12 +159,22 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     setTheme: (t) => {
       prefs.set(THEME, JSON.stringify(t));
     },
-    avatar: () => parseAvatar(prefs.get(AVATAR)),
-    setAvatar: (a) => {
-      prefs.set(AVATAR, JSON.stringify(a));
+    profile: () => profile,
+    async updateProfile(patch) {
+      const r = accounts ? await accounts.update(patch) : ({ ok: true } as const);
+      if (r.ok) profile = { ...profile, ...patch };
+      return r;
     },
+    async setPassword(current, next) {
+      if (!accounts?.passwords)
+        return { ok: false, code: 'invalid', message: 'Passwords are not available here.' };
+      const r = await accounts.setPassword(current, next);
+      if (r.ok) profile = { ...profile, hasPassword: next !== null };
+      return r;
+    },
+    accounts,
     finishOnboarding: () => {
-      prefs.set(ONBOARDED, '1');
+      prefs.set(onboarded, '1');
     },
     testerFacts: () => loadTesterFacts(db, today(), clock.nowUtcMs()),
     notifications: deps.notifications,

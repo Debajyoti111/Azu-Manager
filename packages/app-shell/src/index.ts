@@ -1,4 +1,11 @@
-export { createAzuApi, memoryPrefs, type ApiDeps, type PrefsPort } from './create-api.js';
+export {
+  createAzuApi,
+  memoryPrefs,
+  savedTheme,
+  type ApiDeps,
+  type PrefsPort,
+} from './create-api.js';
+export { browserAccounts, type BrowserAccounts } from './accounts.js';
 export { cryptoIds, defaultDayStartsAt, localeDateOrder, systemClock } from './platform.js';
 export {
   createReminderSync,

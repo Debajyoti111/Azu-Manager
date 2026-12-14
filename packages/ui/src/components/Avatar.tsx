@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { AvatarPref } from '../api.js';
 import { useApp } from '../context.js';
 
@@ -249,7 +249,80 @@ export function Avatar({
 }
 
 export function useAvatar(): AvatarPref {
-  return useApp().api.avatar();
+  return useApp().api.profile().avatar;
+}
+
+/** Characters, a photo, or none: used in account set-up and on Profile. */
+export function PictureChooser({
+  value,
+  onChange,
+}: {
+  readonly value: AvatarPref;
+  readonly onChange: (next: AvatarPref) => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const choose = (next: AvatarPref) => {
+    setError(null);
+    onChange(next);
+  };
+  return (
+    <>
+      <ul className="azu-avatar-grid" aria-label="Characters">
+        {CHARACTERS.map((c) => (
+          <li key={c.id}>
+            <button
+              type="button"
+              className="azu-avatar-choice"
+              aria-pressed={value.kind === 'preset' && value.id === c.id}
+              onClick={() => {
+                choose({ kind: 'preset', id: c.id });
+              }}
+            >
+              <span className="azu-avatar azu-avatar-md" aria-hidden="true">
+                <CharacterPortrait id={c.id} />
+              </span>
+              {c.name}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="azu-inline">
+        <label className="azu-outline-button azu-file-button">
+          {value.kind === 'image' ? 'Change photo' : 'Upload photo'}
+          <input
+            type="file"
+            accept="image/*"
+            className="azu-sr"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              photoToAvatar(file).then(choose, (err: unknown) => {
+                setError(err instanceof Error ? err.message : 'That picture could not be read.');
+              });
+            }}
+          />
+        </label>
+        {value.kind === 'image' && <Avatar pref={value} size="md" />}
+        {value.kind !== 'none' && (
+          <button
+            type="button"
+            className="azu-text-button"
+            onClick={() => {
+              choose({ kind: 'none' });
+            }}
+          >
+            No picture
+          </button>
+        )}
+      </div>
+      {error && (
+        <p className="azu-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
 }
 
 const SIDE = 256;

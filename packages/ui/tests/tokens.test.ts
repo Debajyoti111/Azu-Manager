@@ -44,20 +44,36 @@ describe('design tokens', () => {
       }
     });
 
-    it(`text pairs meet WCAG AA in ${theme}`, () => {
-      const t = tokens[theme];
-      for (const [fg, bg] of [
-        [t.text, t.surface],
-        [t.text, t.surfaceRaised],
-        [t.textMuted, t.surface],
-        [t.textMuted, t.surfaceRaised],
-        [t.onAccent, t.accent],
-        [t.accent, t.surfaceRaised],
-        [t.onAccent, t.accent2],
-        [t.accent2, t.surfaceRaised],
-        [t.danger, t.surfaceRaised],
-      ] as const)
-        expect(contrast(fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    it(`Minimal's ${theme} colours are in azu.css`, () => {
+      const t = tokens.minimal[theme];
+      const at = css.indexOf(
+        theme === 'light'
+          ? ":root[data-style='minimal'] {"
+          : ":root[data-style='minimal'][data-theme='dark'] {",
+      );
+      expect(at).toBeGreaterThan(0);
+      const rule = css.slice(at, css.indexOf('}', at));
+      for (const [key, name] of Object.entries(VARS))
+        expect(rule).toContain(`${name}: ${t[key as keyof typeof VARS]};`);
     });
+
+    for (const [style, t] of [
+      ['Neon', tokens[theme]],
+      ['Minimal', tokens.minimal[theme]],
+    ] as const)
+      it(`${style} text pairs meet WCAG AA in ${theme}`, () => {
+        for (const [fg, bg] of [
+          [t.text, t.surface],
+          [t.text, t.surfaceRaised],
+          [t.textMuted, t.surface],
+          [t.textMuted, t.surfaceRaised],
+          [t.onAccent, t.accent],
+          [t.accent, t.surfaceRaised],
+          [t.onAccent, t.accent2],
+          [t.accent2, t.surfaceRaised],
+          [t.danger, t.surfaceRaised],
+        ] as const)
+          expect(contrast(fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      });
   }
 });

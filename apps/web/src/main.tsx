@@ -1,14 +1,16 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ensureDeviceState, normalizeSql } from '@azu/storage-sqlite';
-import { AzuApp } from '@azu/ui';
+import { AccountGate, AzuApp, applyTheme, parseAvatar, type AvatarPref } from '@azu/ui';
 import '@azu/ui/azu.css';
 import {
+  browserAccounts,
   createAzuApi,
   createReminderSync,
   cryptoIds,
   defaultDayStartsAt,
   localeDateOrder,
+  savedTheme,
   systemClock,
   type PrefsPort,
 } from '@azu/app-shell';
@@ -37,7 +39,7 @@ async function migrationFiles(): Promise<MigrationFile[]> {
   );
 }
 
-/** A UI flag only (first-run done); user data and secrets never go in localStorage. */
+/** UI preferences and the account list (names, pictures); tasks and secrets never go here. */
 const prefs: PrefsPort = {
   get: (k) => localStorage.getItem(k),
   set: (k, v) => {
@@ -60,12 +62,60 @@ function message(title: string, body: string): void {
   );
 }
 
+const PICK_FLAG = 'azu.pick-account';
+
+const accounts = browserAccounts(prefs, {
+  // Before accounts, a finished first run means the one database file already has data.
+  hasEarlierData: prefs.get('azu.onboarded') === '1',
+  restart: () => {
+    sessionStorage.setItem(PICK_FLAG, '1');
+    window.location.reload();
+  },
+});
+
+function earlierAvatar(): AvatarPref {
+  try {
+    return parseAvatar(JSON.parse(prefs.get('azu.avatar') ?? 'null'));
+  } catch {
+    return { kind: 'none' };
+  }
+}
+
 async function start(): Promise<void> {
+  applyTheme(savedTheme(prefs));
+  const state = await accounts.state();
+  const pick = sessionStorage.getItem(PICK_FLAG) === '1';
+  sessionStorage.removeItem(PICK_FLAG);
+  const last = state.accounts.find((a) => a.id === state.lastUsed);
+  if (!pick && last && (await accounts.open(last.id, null)).ok) {
+    await boot();
+    return;
+  }
+  root.render(
+    <StrictMode>
+      <AccountGate
+        accounts={accounts}
+        initialAvatar={earlierAvatar()}
+        onOpen={() => {
+          boot().catch((e: unknown) => {
+            message('Azu could not start', e instanceof Error ? e.message : String(e));
+          });
+        }}
+      />
+    </StrictMode>,
+  );
+}
+
+/** Opens the chosen account's database in a worker and shows the app. */
+async function boot(): Promise<void> {
+  const account = accounts.current();
+  if (!account) throw new Error('No account is open.');
   const worker = new Worker(new URL('./db/worker.ts', import.meta.url), { type: 'module' });
   const send = workerSend(worker);
   const opened = await send({
     id: 0,
     kind: 'open',
+    file: account.file,
     migrations: await migrationFiles(),
     nowUtc: Date.now(),
   });
@@ -90,6 +140,7 @@ async function start(): Promise<void> {
     dateOrder: localeDateOrder(),
     dayStartsAt: defaultDayStartsAt,
     prefs,
+    account: { profile: account.profile, accounts },
     backups: webBackups(db, prefs, __APP_VERSION__),
     notifications: webNotifications,
     onRemindersMayChange: sync,

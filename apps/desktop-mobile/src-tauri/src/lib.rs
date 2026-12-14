@@ -1,22 +1,18 @@
 //! Azu Manager's Tauri shell: opens the database before the webview can query, exposes the
 //! narrow IPC commands of DESIGN.md §10.2, and registers the Android plugin.
 
+mod accounts;
 mod backup;
 mod files;
 mod win_toast;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub use accounts::DbState;
 use azu_db::{Db, DbError, ExecResult, IpcError, ReadOnlyReason};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tauri::Manager;
-
-/// Either an open database or the reason it could not be opened at all.
-pub enum DbState {
-    Ready(Db),
-    Failed(String),
-}
 
 pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
@@ -25,12 +21,16 @@ pub(crate) fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// The open account's database. With no account open (or a locked one) every query fails.
 fn db(state: &DbState) -> Result<Db, IpcError> {
-    match state {
-        DbState::Ready(db) => Ok(db.clone()),
-        DbState::Failed(m) => Err(IpcError {
+    match state.lock().as_ref() {
+        Some(s) => s.db.clone().map_err(|m| IpcError {
             code: "unavailable",
-            message: m.clone(),
+            message: m,
+        }),
+        None => Err(IpcError {
+            code: "locked",
+            message: "No account is open.".into(),
         }),
     }
 }
@@ -119,18 +119,11 @@ pub fn run() {
             if let Err(e) = win_toast::register_aumid("Azu Manager", None) {
                 eprintln!("toast registration failed: {e:?}");
             }
-            // Migrations run here, in Rust, before the webview gets a handle (§5).
-            let dir = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&dir)?;
-            let state =
-                match Db::open_app(&dir.join("azu.sqlite"), &dir.join("snapshots"), now_ms()) {
-                    Ok(db) => {
-                        db.spawn_reaper();
-                        DbState::Ready(db)
-                    }
-                    Err(e) => DbState::Failed(e.to_string()),
-                };
-            app.manage(state);
+            // No database opens here: the webview picks an account first, and the account's
+            // database opens (and migrates, §5) in accounts.rs before any query can run.
+            std::fs::create_dir_all(app.path().app_data_dir()?)?;
+            app.manage(DbState::default());
+            app.manage(accounts::RegistryLock::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -140,6 +133,12 @@ pub fn run() {
             tx_commit,
             tx_rollback,
             db_status,
+            accounts::accounts_state,
+            accounts::account_create,
+            accounts::account_open,
+            accounts::account_close,
+            accounts::account_update,
+            accounts::account_set_password,
             files::spike_save_document,
             files::spike_open_document,
             files::spike_pick_folder,

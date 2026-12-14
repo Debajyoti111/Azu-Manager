@@ -1,12 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type SyntheticEvent } from 'react';
+import type { ProfilePatch } from '../api.js';
+import { nicknameProblem, passwordProblem } from '../account-rules.js';
 import { useApp, useData } from '../context.js';
-import {
-  Avatar,
-  CHARACTERS,
-  CharacterPortrait,
-  photoToAvatar,
-  useAvatar,
-} from '../components/Avatar.js';
+import { Avatar, PictureChooser, useAvatar } from '../components/Avatar.js';
 import { useNav } from '../navigation.js';
 import { Loading, ProgressBar, Screen } from '../components/Screen.js';
 import { Heatmap } from '../components/Heatmap.js';
@@ -60,7 +56,7 @@ export function ProgressScreen({
           </p>
         </section>
       )}
-      <PictureSection />
+      <AccountSection />
       {history.state === 'ready' && (
         <section className="azu-group" aria-labelledby="azu-activity">
           <h2 id="azu-activity" className="azu-group-title">
@@ -102,74 +98,213 @@ export function ProgressScreen({
   );
 }
 
-function PictureSection() {
+function AccountSection() {
   const { api, refresh } = useApp();
-  const avatar = useAvatar();
+  const profile = api.profile();
+  const [nickname, setNickname] = useState(profile.nickname);
   const [error, setError] = useState<string | null>(null);
-  const choose = (next: Parameters<typeof api.setAvatar>[0]) => {
-    api.setAvatar(next);
+  const update = (patch: ProfilePatch) => {
     setError(null);
-    refresh();
+    void api.updateProfile(patch).then((r) => {
+      if (r.ok) refresh();
+      else setError(r.message);
+    });
   };
+  const nickError = nickname.trim() === profile.nickname ? null : nicknameProblem(nickname);
   return (
-    <section className="azu-group" aria-labelledby="azu-picture">
-      <h2 id="azu-picture" className="azu-group-title">
-        Picture
+    <section className="azu-group" aria-labelledby="azu-account">
+      <h2 id="azu-account" className="azu-group-title">
+        Account
       </h2>
-      <ul className="azu-avatar-grid" aria-label="Characters">
-        {CHARACTERS.map((c) => (
-          <li key={c.id}>
-            <button
-              type="button"
-              className="azu-avatar-choice"
-              aria-pressed={avatar.kind === 'preset' && avatar.id === c.id}
-              onClick={() => {
-                choose({ kind: 'preset', id: c.id });
-              }}
-            >
-              <span className="azu-avatar azu-avatar-md" aria-hidden="true">
-                <CharacterPortrait id={c.id} />
-              </span>
-              {c.name}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <p className="azu-muted">Signed in as @{profile.username} on this device.</p>
       <div className="azu-inline">
-        <label className="azu-outline-button azu-file-button">
-          Upload photo
+        <label className="azu-field azu-grow">
+          <span>Nickname</span>
           <input
-            type="file"
-            accept="image/*"
-            className="azu-sr"
+            className="azu-input"
+            value={nickname}
+            maxLength={40}
             onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (!file) return;
-              photoToAvatar(file).then(choose, (err: unknown) => {
-                setError(err instanceof Error ? err.message : 'That picture could not be read.');
-              });
+              setNickname(e.target.value);
             }}
           />
         </label>
-        {avatar.kind !== 'none' && (
-          <button
-            type="button"
-            className="azu-text-button"
-            onClick={() => {
-              choose({ kind: 'none' });
-            }}
-          >
-            Remove picture
-          </button>
-        )}
+        <button
+          type="button"
+          className="azu-outline-button"
+          disabled={nickname.trim() === profile.nickname || nickError !== null}
+          onClick={() => {
+            update({ nickname: nickname.trim() });
+          }}
+        >
+          Save
+        </button>
       </div>
-      <p className="azu-muted">Your picture stays on this device.</p>
+      {nickError && <p className="azu-error">{nickError}</p>}
+      <h3 className="azu-subtitle">Picture</h3>
+      <PictureChooser
+        value={profile.avatar}
+        onChange={(avatar) => {
+          update({ avatar });
+        }}
+      />
       {error && (
         <p className="azu-error" role="alert">
           {error}
         </p>
       )}
+      {api.accounts?.passwords && <PasswordPanel />}
+      {api.accounts && (
+        <button
+          type="button"
+          className="azu-outline-button azu-switch"
+          onClick={() => {
+            api.accounts?.switchAccount();
+          }}
+        >
+          Switch account
+        </button>
+      )}
     </section>
+  );
+}
+
+/** Set, change or remove this account's password; the current one is asked first. */
+function PasswordPanel() {
+  const { api, refresh } = useApp();
+  const accounts = api.accounts;
+  const has = api.profile().hasPassword;
+  const [mode, setMode] = useState<'idle' | 'set' | 'remove'>('idle');
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!accounts) return null;
+  const reset = () => {
+    setMode('idle');
+    setCurrent('');
+    setNext('');
+    setAgain('');
+  };
+  const problem =
+    mode === 'set'
+      ? (passwordProblem(next) ?? (next === again ? null : 'They do not match.'))
+      : null;
+  const submit = (e: SyntheticEvent) => {
+    e.preventDefault();
+    if (busy || problem) return;
+    setBusy(true);
+    void api.setPassword(has ? current : null, mode === 'set' ? next : null).then((r) => {
+      setBusy(false);
+      if (!r.ok) {
+        setMessage(r.message);
+        return;
+      }
+      setMessage(mode === 'set' ? 'Password saved.' : 'Password removed.');
+      reset();
+      refresh();
+    });
+  };
+  return (
+    <div className="azu-password">
+      <h3 className="azu-subtitle">Password</h3>
+      <p className="azu-muted">
+        {has
+          ? 'This account asks for its password when it opens.'
+          : 'Anyone with this device can open this account.'}{' '}
+        A password keeps other people using Azu on this device out. It does not encrypt the data
+        file.
+      </p>
+      {mode === 'idle' ? (
+        <div className="azu-inline">
+          <button
+            type="button"
+            className="azu-outline-button"
+            onClick={() => {
+              setMessage(null);
+              setMode('set');
+            }}
+          >
+            {has ? 'Change password' : 'Set a password'}
+          </button>
+          {has && (
+            <button
+              type="button"
+              className="azu-text-button azu-danger"
+              onClick={() => {
+                setMessage(null);
+                setMode('remove');
+              }}
+            >
+              Remove password
+            </button>
+          )}
+        </div>
+      ) : (
+        <form className="azu-form" onSubmit={submit}>
+          {has && (
+            <label className="azu-field">
+              <span>Current password</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                className="azu-input"
+                value={current}
+                onChange={(e) => {
+                  setCurrent(e.target.value);
+                }}
+              />
+            </label>
+          )}
+          {mode === 'set' && (
+            <>
+              <label className="azu-field">
+                <span>New password or PIN</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  className="azu-input"
+                  value={next}
+                  onChange={(e) => {
+                    setNext(e.target.value);
+                  }}
+                />
+              </label>
+              <label className="azu-field">
+                <span>Type it again</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  className="azu-input"
+                  value={again}
+                  onChange={(e) => {
+                    setAgain(e.target.value);
+                  }}
+                />
+              </label>
+              {next !== '' && problem && <p className="azu-error">{problem}</p>}
+            </>
+          )}
+          <div className="azu-actions">
+            <button type="button" className="azu-text-button" onClick={reset}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={mode === 'remove' ? 'azu-button azu-button-danger' : 'azu-button'}
+              disabled={busy || problem !== null || (has && current === '')}
+            >
+              {mode === 'remove' ? 'Remove password' : 'Save password'}
+            </button>
+          </div>
+        </form>
+      )}
+      {message && (
+        <p className="azu-muted" role="status">
+          {message}
+        </p>
+      )}
+    </div>
   );
 }
