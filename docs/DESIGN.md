@@ -1150,7 +1150,7 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 
 *Why this section exists:* the spec defined data and rules in depth but never the screens, and in a Tauri app the difference between "feels native" and "feels like a web page" is decided by a short list of Android rules. These are part of Phase 1's definition of done.
 
-**Navigation.** A bottom bar with three tabs, **Today**, **Habits** and **Projects**, and a raised centre **+** button that opens quick-add. The level and XP badge sits at the top right of Today and opens **Progress & Settings** (level, streak, freezes, backups, reminders help, tester report, about).
+**Navigation.** A bottom bar with three tabs, **Today**, **Habits** and **Projects**, and a raised centre **+** button that opens quick-add. The level and XP badge sits at the top right of Today and opens **Profile** (level, streak, freezes, backups, reminders help, tester report, about).
 
 **Screens and their empty states.**
 | Screen | Shows | Empty state |
@@ -1164,13 +1164,15 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 
 **Design tokens, light and dark from day one.** One token file in `packages/ui` (colour roles, type scale, spacing on a 4 dp grid, corner radii, elevation, motion durations) with light and dark values, following the system theme. A theme picker and extra themes stay out of Phase 1, but building every screen on tokens now is what makes dark mode free. Text contrast meets WCAG AA (4.5:1) in both themes; XP, streak and progress never rely on colour alone.
 
+**[v1.6 CHANGED] Neon is the only style.** The app has one look, Neon, in a dark and a light variant that follow the system theme (Settings can force either): cyan and magenta accents, cut corners, and two bundled fonts: Orbitron for headings, Oxanium for everything else (SIL OFL, `packages/ui/src/fonts`). The accent picker is removed, and accent colours are no longer a level unlock. *Why:* owner decision, 14 December 2026.
+
 **Android rules inside the WebView.**
 - Edge-to-edge with safe-area insets (§8.1.1 build rules); content never sits under the status or navigation bar.
 - Touch targets at least 48 × 48 dp; the checkbox on a task row is the whole left edge of the row, not the 20 dp box.
 - The system back gesture closes an open sheet or dialog first, then goes back a screen, then leaves the app from a top-level tab.
 - The keyboard never covers the quick-add field or the editor's focused field (resize the WebView on IME insets).
 - A short haptic tick on check-off; a brief celebration on Daily Sweep and level-up, replaced by a simple fade when the system's reduce-motion setting is on.
-- Uses the system font and respects the user's font-size setting up to 200% without clipping.
+- Uses the bundled fonts (system fallback) and respects the user's font-size setting up to 200% without clipping.
 - Cold start to an interactive Today screen under 2 seconds on a mid-range phone (measured in M8, [`PHASE1_PLAN.md`](PHASE1_PLAN.md)).
 
 ---

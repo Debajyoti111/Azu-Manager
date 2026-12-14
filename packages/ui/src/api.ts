@@ -1,0 +1,169 @@
+import type {
+  CivilDate,
+  Milestone,
+  MilestoneDraft,
+  Note,
+  NoteDraft,
+  DomainError,
+  EntityId,
+  HabitView,
+  NewReminder,
+  NewTask,
+  Project,
+  ProjectDraft,
+  ProjectView,
+  Reminder,
+  QuickAddContext,
+  Result,
+  StatsView,
+  Subtask,
+  Task,
+  TaskEdit,
+  TesterFacts,
+  TodayView,
+} from '@azu/core';
+
+/** What the device allows for reminders (§8.1.1); absent where the platform has none yet. */
+export interface ReminderAccess {
+  readonly notificationsEnabled: boolean;
+  /** Without it alarms may be a few minutes late. */
+  readonly exactAlarms: boolean;
+  readonly fullScreen: boolean;
+}
+
+export interface NotificationsApi {
+  status(): Promise<ReminderAccess>;
+  requestPermission(): Promise<boolean>;
+  openExactAlarmSettings(): Promise<void>;
+  openNotificationSettings(): Promise<void>;
+  openFullScreenSettings(): Promise<void>;
+  /** A platform limit the user must know about (the browser's tab-open-only reminders). */
+  readonly limitation?: string;
+}
+
+export interface BackupStatus {
+  readonly lastBackupUtc: number | null;
+  readonly folderSet: boolean;
+}
+
+export type RestoreOutcome =
+  | { readonly outcome: 'cancelled' }
+  | { readonly outcome: 'restored'; readonly rows: number }
+  | { readonly outcome: 'failed'; readonly message: string };
+
+/** `.azubackup` through the system file picker (§9.2); absent where not built yet. */
+export interface BackupsApi {
+  status(): Promise<BackupStatus>;
+  /** Resolves false when the user cancels the picker. */
+  exportNow(): Promise<boolean>;
+  /** Replace everything; the current data is saved on the device first. */
+  restore(): Promise<RestoreOutcome>;
+  /** Absent where a chosen folder cannot be kept (the browser). */
+  pickFolder?: () => Promise<boolean>;
+}
+
+export type ThemeMode = 'system' | 'light' | 'dark';
+export interface ThemePref {
+  readonly mode: ThemeMode;
+}
+
+export interface DeviceInfo {
+  /** `Build.MANUFACTURER`, lower case, e.g. "samsung". */
+  readonly maker: string;
+  readonly osVersion: string;
+}
+
+/** Phone-only helpers from the native plugin (§8.1.1, §11.1). */
+export interface DeviceApi {
+  info(): Promise<DeviceInfo>;
+  /** The Android share sheet; the user picks where the text goes. */
+  share(text: string): Promise<void>;
+  /** The app's system settings page, where battery use is set. */
+  openAppSettings(): Promise<void>;
+}
+
+export interface TodayData {
+  readonly view: TodayView;
+  readonly stats: StatsView;
+  readonly inboxCount: number;
+}
+
+export interface TaskDetail {
+  readonly task: Task;
+  readonly subtasks: readonly Subtask[];
+  readonly reminders: readonly Reminder[];
+  /** Today's state for a habit, so the editor can offer Skip. */
+  readonly todayState: 'done' | 'skipped' | null;
+}
+
+/**
+ * Everything the screens need, injected by the app (§2: ui never touches Tauri or storage).
+ * Queries read; commands are core TaskService workflows, each one transaction.
+ */
+export interface AzuApi {
+  /** The effective today (§6.2, honours dayStartsAt) and the user's date order. */
+  quickAddContext(): QuickAddContext;
+  today(): Promise<TodayData>;
+  habits(): Promise<HabitView[]>;
+  projects(): Promise<ProjectView[]>;
+  projectTasks(projectId: EntityId): Promise<Task[]>;
+  inbox(): Promise<Task[]>;
+  /** Deleted tasks that can still be restored. */
+  trash(): Promise<Task[]>;
+  search(text: string): Promise<Task[]>;
+  stats(): Promise<StatsView>;
+  /** XP per day, oldest first, ending today. */
+  xpHistory(): Promise<readonly { readonly date: CivilDate; readonly xp: number }[]>;
+  task(id: EntityId): Promise<TaskDetail | null>;
+
+  createTask(input: NewTask): Promise<Result<Task, DomainError>>;
+  updateTask(id: EntityId, edit: TaskEdit): Promise<Result<Task, DomainError>>;
+  setCompleted(id: EntityId, completed: boolean): Promise<Result<Task, DomainError>>;
+  setOccurrence(
+    id: EntityId,
+    date: CivilDate,
+    state: 'done' | 'skipped' | null,
+  ): Promise<Result<null, DomainError>>;
+  deleteTask(id: EntityId): Promise<Result<null, DomainError>>;
+  restoreTask(id: EntityId): Promise<Result<null, DomainError>>;
+  addSubtask(taskId: EntityId, text: string): Promise<Result<Subtask, DomainError>>;
+  setSubtaskDone(
+    taskId: EntityId,
+    subtaskId: EntityId,
+    done: boolean,
+  ): Promise<Result<null, DomainError>>;
+  createProject(draft: ProjectDraft): Promise<Result<Project, DomainError>>;
+  milestones(projectId: EntityId): Promise<Milestone[]>;
+  notes(): Promise<Note[]>;
+  /** Creates a note, or with `id` updates it. */
+  saveNote(draft: NoteDraft, id?: EntityId): Promise<Result<Note, DomainError>>;
+  setNoteDeleted(id: EntityId, deleted: boolean): Promise<Result<null, DomainError>>;
+  createMilestone(
+    projectId: EntityId,
+    draft: MilestoneDraft,
+  ): Promise<Result<Milestone, DomainError>>;
+  addReminder(taskId: EntityId, input: NewReminder): Promise<Result<Reminder, DomainError>>;
+  deleteReminder(taskId: EntityId, reminderId: EntityId): Promise<Result<null, DomainError>>;
+  /** First run on this device with nothing created yet (§11.1 item 8). */
+  onboardingNeeded(): Promise<boolean>;
+  finishOnboarding(): void;
+  /** A UI preference on this device; not synced. */
+  theme(): ThemePref;
+  setTheme(t: ThemePref): void;
+  testerFacts(): Promise<TesterFacts>;
+  /** Present on Android; the desktop and web reminder paths come in later phases. */
+  readonly notifications?: NotificationsApi | undefined;
+  readonly backups?: BackupsApi | undefined;
+  readonly device?: DeviceApi | undefined;
+}
+
+export function errorText(e: DomainError): string {
+  switch (e.kind) {
+    case 'validation':
+      return e.message;
+    case 'not_found':
+      return `That ${e.entity} no longer exists.`;
+    case 'range_conflict':
+      return e.conflicts.map((c) => c.reason).join(' ');
+  }
+}

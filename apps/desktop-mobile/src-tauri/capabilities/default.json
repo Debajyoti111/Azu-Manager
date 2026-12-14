@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The only capability: the app's own window, its database commands and the reminder plugin. No fs, shell or opener plugins (DESIGN.md §10.2).",
+  "windows": ["main"],
+  "permissions": ["core:default", "azu-native:default"]
+}

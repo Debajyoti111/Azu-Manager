@@ -1,0 +1,112 @@
+//! Rust face of the Kotlin plugin. The webview calls the reminder commands directly; file
+//! access goes through Rust so a raw descriptor never reaches the webview (DESIGN.md §10.2).
+
+use serde::Deserialize;
+use tauri::plugin::{Builder, TauriPlugin};
+use tauri::{Manager, Runtime};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("not available on this platform")]
+    Unsupported,
+    #[error("the user cancelled")]
+    Cancelled,
+    #[cfg(mobile)]
+    #[error(transparent)]
+    PluginInvoke(#[from] tauri::plugin::mobile::PluginInvokeError),
+}
+
+/// A file descriptor Kotlin opened through ContentResolver and detached for one read or write.
+#[derive(Debug, Deserialize)]
+pub struct DetachedFd {
+    pub fd: Option<i32>,
+    pub cancelled: Option<bool>,
+}
+
+pub struct AzuNative<R: Runtime> {
+    #[cfg(target_os = "android")]
+    handle: tauri::plugin::PluginHandle<R>,
+    #[cfg(not(target_os = "android"))]
+    _marker: std::marker::PhantomData<fn() -> R>,
+}
+
+#[cfg(target_os = "android")]
+impl<R: Runtime> AzuNative<R> {
+    fn fd(&self, command: &str, args: serde_json::Value) -> Result<i32, Error> {
+        let r: DetachedFd = self.handle.run_mobile_plugin(command, args)?;
+        match (r.fd, r.cancelled) {
+            (Some(fd), _) if fd >= 0 => Ok(fd),
+            _ => Err(Error::Cancelled),
+        }
+    }
+    /// ACTION_CREATE_DOCUMENT, opened for writing ("wt").
+    pub fn create_document(&self, suggested_name: &str, mime: &str) -> Result<i32, Error> {
+        self.fd(
+            "createDocument",
+            serde_json::json!({ "name": suggested_name, "mime": mime }),
+        )
+    }
+    /// ACTION_OPEN_DOCUMENT, opened for reading.
+    pub fn open_document(&self, mime: &str) -> Result<i32, Error> {
+        self.fd("openDocument", serde_json::json!({ "mime": mime }))
+    }
+    /// ACTION_OPEN_DOCUMENT_TREE with a persisted permission; returns whether a folder is set.
+    pub fn pick_folder(&self) -> Result<bool, Error> {
+        #[derive(Deserialize)]
+        struct Picked {
+            picked: bool,
+        }
+        let r: Picked = self.handle.run_mobile_plugin("pickFolder", ())?;
+        Ok(r.picked)
+    }
+    /// Creates (or replaces) a file in the persisted backup folder, opened for writing.
+    pub fn create_in_folder(&self, name: &str, mime: &str) -> Result<i32, Error> {
+        self.fd(
+            "createInFolder",
+            serde_json::json!({ "name": name, "mime": mime }),
+        )
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+impl<R: Runtime> AzuNative<R> {
+    pub fn create_document(&self, _: &str, _: &str) -> Result<i32, Error> {
+        Err(Error::Unsupported)
+    }
+    pub fn open_document(&self, _: &str) -> Result<i32, Error> {
+        Err(Error::Unsupported)
+    }
+    pub fn pick_folder(&self) -> Result<bool, Error> {
+        Err(Error::Unsupported)
+    }
+    pub fn create_in_folder(&self, _: &str, _: &str) -> Result<i32, Error> {
+        Err(Error::Unsupported)
+    }
+}
+
+pub trait AzuNativeExt<R: Runtime> {
+    fn azu_native(&self) -> &AzuNative<R>;
+}
+
+impl<R: Runtime, T: Manager<R>> AzuNativeExt<R> for T {
+    fn azu_native(&self) -> &AzuNative<R> {
+        self.state::<AzuNative<R>>().inner()
+    }
+}
+
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("azu-native")
+        .setup(|app, _api| {
+            #[cfg(target_os = "android")]
+            let state = AzuNative {
+                handle: _api.register_android_plugin("app.azu.nativebridge", "AzuNativePlugin")?,
+            };
+            #[cfg(not(target_os = "android"))]
+            let state = AzuNative::<R> {
+                _marker: std::marker::PhantomData,
+            };
+            app.manage(state);
+            Ok(())
+        })
+        .build()
+}

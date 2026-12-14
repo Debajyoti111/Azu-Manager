@@ -1,0 +1,26 @@
+{
+  "name": "@azu/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@azu/app-shell": "0.1.0",
+    "@azu/core": "0.1.0",
+    "@azu/storage-sqlite": "0.1.0",
+    "@azu/ui": "0.1.0",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.2"
+  }
+}

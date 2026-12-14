@@ -1,0 +1,15 @@
+{
+  "name": "@azu/storage-sqlite",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SQLite schema, migrations and repositories behind the SqliteExecutor interface.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@azu/core": "0.1.0",
+    "@noble/hashes": "^2.5.0",
+    "fflate": "^0.8.4"
+  }
+}

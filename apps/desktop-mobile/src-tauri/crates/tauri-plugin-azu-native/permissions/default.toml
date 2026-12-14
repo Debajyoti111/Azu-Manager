@@ -1,0 +1,14 @@
+[default]
+description = "Reminder window, pending events, the permission/settings screens, device info and text sharing."
+permissions = [
+  "allow-set-window",
+  "allow-take-pending-events",
+  "allow-notification-status",
+  "allow-request-notification-permission",
+  "allow-open-exact-alarm-settings",
+  "allow-open-notification-settings",
+  "allow-open-full-screen-settings",
+  "allow-open-app-settings",
+  "allow-device-info",
+  "allow-share-text",
+]

@@ -1,0 +1,23 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/storage-sqlite"
+    },
+    {
+      "path": "packages/ui"
+    },
+    {
+      "path": "packages/app-shell"
+    },
+    {
+      "path": "apps/desktop-mobile"
+    },
+    {
+      "path": "apps/web"
+    }
+  ]
+}
