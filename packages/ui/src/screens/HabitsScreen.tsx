@@ -22,6 +22,17 @@ export function HabitsScreen() {
     <>
       <header className="azu-header">
         <h1>Habits</h1>
+        {data.data.length > 0 && (
+          <button
+            type="button"
+            className="azu-outline-button"
+            onClick={() => {
+              nav.open({ kind: 'quickAdd', habit: true });
+            }}
+          >
+            New habit
+          </button>
+        )}
       </header>
       <div className="azu-content">
         {data.data.length === 0 ? (
@@ -33,7 +44,7 @@ export function HabitsScreen() {
               type="button"
               className="azu-button"
               onClick={() => {
-                nav.open({ kind: 'quickAdd', text: 'every day' });
+                nav.open({ kind: 'quickAdd', habit: true });
               }}
             >
               Add a habit

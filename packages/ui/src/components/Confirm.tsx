@@ -1,0 +1,120 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+
+interface ConfirmRequest {
+  readonly title: string;
+  readonly message?: string;
+  /** Names the action, e.g. "Delete"; never a bare "OK". */
+  readonly confirmLabel: string;
+}
+
+type Confirm = (request: ConfirmRequest) => Promise<boolean>;
+
+const ConfirmContext = createContext<Confirm | null>(null);
+
+/** One question at a time, above every sheet. Cancel is the default (focused) answer. */
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState<
+    (ConfirmRequest & { readonly resolve: (ok: boolean) => void }) | null
+  >(null);
+  const confirm = useCallback<Confirm>(
+    (request) =>
+      new Promise((resolve) => {
+        setOpen({ ...request, resolve });
+      }),
+    [],
+  );
+  const answer = (ok: boolean) => {
+    open?.resolve(ok);
+    setOpen(null);
+  };
+  return (
+    <ConfirmContext.Provider value={confirm}>
+      {children}
+      {open && <ConfirmDialog request={open} onAnswer={answer} />}
+    </ConfirmContext.Provider>
+  );
+}
+
+function ConfirmDialog({
+  request,
+  onAnswer,
+}: {
+  readonly request: ConfirmRequest;
+  readonly onAnswer: (ok: boolean) => void;
+}) {
+  const id = useId();
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    cancel.current?.focus();
+  }, []);
+  return (
+    <div className="azu-confirm-layer">
+      <button
+        type="button"
+        className="azu-backdrop"
+        aria-label="Cancel"
+        tabIndex={-1}
+        onClick={() => {
+          onAnswer(false);
+        }}
+      />
+      <div
+        className="azu-confirm"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-t`}
+        aria-describedby={request.message ? `${id}-m` : undefined}
+        onKeyDown={(e) => {
+          // Handled here first, so the shell's Escape does not also close the sheet below.
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            onAnswer(false);
+          }
+        }}
+      >
+        <h2 id={`${id}-t`}>{request.title}</h2>
+        {request.message && (
+          <p id={`${id}-m`} className="azu-muted">
+            {request.message}
+          </p>
+        )}
+        <div className="azu-actions">
+          <button
+            ref={cancel}
+            type="button"
+            className="azu-text-button"
+            onClick={() => {
+              onAnswer(false);
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="azu-button azu-button-danger"
+            onClick={() => {
+              onAnswer(true);
+            }}
+          >
+            {request.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function useConfirm(): Confirm {
+  const confirm = useContext(ConfirmContext);
+  if (!confirm) throw new Error('useConfirm outside ConfirmProvider');
+  return confirm;
+}

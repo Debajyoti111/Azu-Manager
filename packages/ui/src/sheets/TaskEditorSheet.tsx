@@ -1,152 +1,19 @@
 import { useState, type SyntheticEvent } from 'react';
-import {
-  dateRange,
-  maskDays,
-  parseCivilDate,
-  parseWallTime,
-  weekdayMaskFromDays,
-  type CivilDate,
-  type EntityId,
-  type Result,
-  type TaskSchedule,
-  type Weekday,
-  type WallTime,
-} from '@azu/core';
+import type { EntityId, Result } from '@azu/core';
 import { errorText, type TaskDetail } from '../api.js';
 import { useApp, useData } from '../context.js';
+import { useConfirm } from '../components/Confirm.js';
 import { Loading } from '../components/Screen.js';
 import { Sheet } from '../components/Sheet.js';
 import { useToast } from '../components/UndoToast.js';
 import { RemindersSection } from './RemindersSection.js';
+import { ProjectFields, scheduleFrom, WhenFields, whenFrom, type WhenForm } from './task-form.js';
 
-const DAYS: readonly { day: Weekday; short: string; long: string }[] = [
-  { day: 1, short: 'M', long: 'Monday' },
-  { day: 2, short: 'T', long: 'Tuesday' },
-  { day: 3, short: 'W', long: 'Wednesday' },
-  { day: 4, short: 'T', long: 'Thursday' },
-  { day: 5, short: 'F', long: 'Friday' },
-  { day: 6, short: 'S', long: 'Saturday' },
-  { day: 0, short: 'S', long: 'Sunday' },
-];
-
-type DateMode = 'none' | 'date' | 'range';
-
-/** Form state as typed; turned into a TaskSchedule only on Save, where core validates it. */
 interface Form {
   title: string;
   description: string;
   projectId: string;
   milestoneId: string;
-  mode: DateMode;
-  date: string;
-  start: string;
-  end: string;
-  time: string;
-  dueTime: string;
-  weekdays: Set<Weekday>;
-}
-
-function formFrom(d: TaskDetail, today: CivilDate): Form {
-  const s = d.task.schedule;
-  const base: Form = {
-    title: d.task.title,
-    description: d.task.description,
-    projectId: d.task.projectId ?? '',
-    milestoneId: d.task.milestoneId ?? '',
-    mode: 'none',
-    date: today,
-    start: today,
-    end: today,
-    time: '',
-    dueTime: '',
-    weekdays: new Set(),
-  };
-  switch (s.horizon) {
-    case 'unscheduled':
-      return base;
-    case 'dated':
-      return { ...base, mode: 'date', date: s.date, time: s.startTime ?? '' };
-    case 'long_term':
-      return {
-        ...base,
-        mode: 'range',
-        start: s.dateRange.start,
-        end: s.dateRange.end,
-        time: s.startTime ?? '',
-        dueTime: s.dueTime ?? '',
-      };
-    case 'intraday':
-      return { ...base, weekdays: new Set(maskDays(s.weekdays)), time: s.startTime };
-    case 'flexible':
-      return { ...base, weekdays: new Set(maskDays(s.weekdays)) };
-  }
-}
-
-const optTime = (v: string): Result<WallTime | null, string> => {
-  if (v === '') return { ok: true, value: null };
-  const t = parseWallTime(v);
-  return t.ok ? t : { ok: false, error: 'That time is not valid.' };
-};
-
-function scheduleFrom(
-  f: Form,
-  habit: boolean,
-  previous: TaskSchedule,
-): Result<TaskSchedule, string> {
-  const time = optTime(f.time);
-  if (!time.ok) return time;
-  if (habit) {
-    const mask = weekdayMaskFromDays(f.weekdays);
-    if (!mask.ok) return { ok: false, error: 'Pick at least one day.' };
-    const activeDateRange = previous.kind === 'recurring' ? previous.activeDateRange : null;
-    return {
-      ok: true,
-      value:
-        time.value === null
-          ? { kind: 'recurring', horizon: 'flexible', weekdays: mask.value, activeDateRange }
-          : {
-              kind: 'recurring',
-              horizon: 'intraday',
-              weekdays: mask.value,
-              startTime: time.value,
-              endTime: null,
-              activeDateRange,
-            },
-    };
-  }
-  if (f.mode === 'none') return { ok: true, value: { kind: 'once', horizon: 'unscheduled' } };
-  if (f.mode === 'date') {
-    const date = parseCivilDate(f.date);
-    if (!date.ok) return { ok: false, error: 'Pick a date.' };
-    return {
-      ok: true,
-      value: {
-        kind: 'once',
-        horizon: 'dated',
-        date: date.value,
-        startTime: time.value,
-        endTime: null,
-      },
-    };
-  }
-  const start = parseCivilDate(f.start);
-  const end = parseCivilDate(f.end);
-  if (!start.ok || !end.ok) return { ok: false, error: 'Pick a start and an end date.' };
-  const range = dateRange(start.value, end.value);
-  if (!range.ok) return { ok: false, error: 'The end must not be before the start.' };
-  const due = optTime(f.dueTime);
-  if (!due.ok) return due;
-  return {
-    ok: true,
-    value: {
-      kind: 'once',
-      horizon: 'long_term',
-      dateRange: range.value,
-      startTime: time.value,
-      endTime: null,
-      dueTime: due.value,
-    },
-  };
 }
 
 export function TaskEditorSheet({
@@ -181,15 +48,17 @@ function EditorForm({
   const { api, refresh } = useApp();
   const toast = useToast();
   const today = api.quickAddContext().today;
+  const confirm = useConfirm();
   const habit = detail.task.schedule.kind === 'recurring';
-  const [form, setForm] = useState<Form>(() => formFrom(detail, today));
+  const [form, setForm] = useState<Form>(() => ({
+    title: detail.task.title,
+    description: detail.task.description,
+    projectId: detail.task.projectId ?? '',
+    milestoneId: detail.task.milestoneId ?? '',
+  }));
+  const [when, setWhen] = useState<WhenForm>(() => whenFrom(detail.task.schedule, today));
   const [error, setError] = useState<string | null>(null);
   const [newSubtask, setNewSubtask] = useState('');
-  const projects = useData((a) => a.projects(), 'projects');
-  const milestones = useData(
-    (a) => (form.projectId === '' ? Promise.resolve([]) : a.milestones(form.projectId as EntityId)),
-    `milestones:${form.projectId}`,
-  );
   const set = (patch: Partial<Form>) => {
     setForm((f) => ({ ...f, ...patch }));
     setError(null);
@@ -198,7 +67,7 @@ function EditorForm({
 
   const save = (e: SyntheticEvent) => {
     e.preventDefault();
-    const schedule = scheduleFrom(form, habit, detail.task.schedule);
+    const schedule = scheduleFrom(when, detail.task.schedule);
     if (!schedule.ok) {
       setError(schedule.error);
       return;
@@ -221,7 +90,13 @@ function EditorForm({
       });
   };
 
-  const remove = () => {
+  const remove = async () => {
+    const sure = await confirm({
+      title: `Delete “${detail.task.title}”?`,
+      message: 'It moves to Trash, where you can restore it for 30 days.',
+      confirmLabel: 'Delete',
+    });
+    if (!sure) return;
     void api.deleteTask(id).then((r) => {
       if (!r.ok) {
         setError(errorText(r.error));
@@ -259,160 +134,16 @@ function EditorForm({
         />
       </label>
 
-      {habit ? (
-        <fieldset className="azu-field">
-          <legend>Repeats on</legend>
-          <div className="azu-days">
-            {DAYS.map((d) => {
-              const on = form.weekdays.has(d.day);
-              return (
-                <button
-                  key={d.day}
-                  type="button"
-                  className="azu-day"
-                  aria-pressed={on}
-                  aria-label={d.long}
-                  onClick={() => {
-                    const next = new Set(form.weekdays);
-                    if (on) next.delete(d.day);
-                    else next.add(d.day);
-                    set({ weekdays: next });
-                  }}
-                >
-                  {d.short}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-      ) : (
-        <fieldset className="azu-field">
-          <legend>When</legend>
-          <div className="azu-segmented">
-            {(
-              [
-                ['none', 'No date'],
-                ['date', 'On a day'],
-                ['range', 'Over days'],
-              ] as const
-            ).map(([mode, label]) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={form.mode === mode}
-                onClick={() => {
-                  set({ mode });
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {form.mode === 'date' && (
-            <label className="azu-field">
-              <span>Date</span>
-              <input
-                type="date"
-                className="azu-input"
-                value={form.date}
-                onChange={(e) => {
-                  set({ date: e.target.value });
-                }}
-              />
-            </label>
-          )}
-          {form.mode === 'range' && (
-            <>
-              <label className="azu-field">
-                <span>From</span>
-                <input
-                  type="date"
-                  className="azu-input"
-                  value={form.start}
-                  onChange={(e) => {
-                    set({ start: e.target.value });
-                  }}
-                />
-              </label>
-              <label className="azu-field">
-                <span>To</span>
-                <input
-                  type="date"
-                  className="azu-input"
-                  value={form.end}
-                  onChange={(e) => {
-                    set({ end: e.target.value });
-                  }}
-                />
-              </label>
-              <label className="azu-field">
-                <span>Due time on the last day (optional)</span>
-                <input
-                  type="time"
-                  className="azu-input"
-                  value={form.dueTime}
-                  onChange={(e) => {
-                    set({ dueTime: e.target.value });
-                  }}
-                />
-              </label>
-            </>
-          )}
-        </fieldset>
-      )}
+      <WhenFields
+        form={when}
+        allowKind={false}
+        onChange={(patch) => {
+          setWhen((w) => ({ ...w, ...patch }));
+          setError(null);
+        }}
+      />
 
-      {(habit || form.mode !== 'none') && (
-        <label className="azu-field">
-          <span>{habit ? 'Time (optional)' : 'Start time (optional)'}</span>
-          <input
-            type="time"
-            className="azu-input"
-            value={form.time}
-            onChange={(e) => {
-              set({ time: e.target.value });
-            }}
-          />
-        </label>
-      )}
-
-      <label className="azu-field">
-        <span>Project</span>
-        <select
-          className="azu-input"
-          value={form.projectId}
-          onChange={(e) => {
-            set({ projectId: e.target.value, milestoneId: '' });
-          }}
-        >
-          <option value="">None</option>
-          {projects.state === 'ready' &&
-            projects.data.map((p) => (
-              <option key={p.project.id} value={p.project.id}>
-                {p.project.title}
-              </option>
-            ))}
-        </select>
-      </label>
-
-      {milestones.state === 'ready' && milestones.data.length > 0 && (
-        <label className="azu-field">
-          <span>Milestone</span>
-          <select
-            className="azu-input"
-            value={form.milestoneId}
-            onChange={(e) => {
-              set({ milestoneId: e.target.value });
-            }}
-          >
-            <option value="">None</option>
-            {milestones.data.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.shortName}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      <ProjectFields projectId={form.projectId} milestoneId={form.milestoneId} onChange={set} />
 
       <label className="azu-field">
         <span>Notes</span>
@@ -490,7 +221,13 @@ function EditorForm({
         </p>
       )}
       <div className="azu-actions">
-        <button type="button" className="azu-text-button azu-danger" onClick={remove}>
+        <button
+          type="button"
+          className="azu-text-button azu-danger"
+          onClick={() => {
+            void remove();
+          }}
+        >
           Delete
         </button>
         <button type="submit" className="azu-button">

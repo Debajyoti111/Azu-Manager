@@ -14,7 +14,7 @@ export function NotesScreen() {
         <h1>Notes</h1>
         <button
           type="button"
-          className="azu-text-button"
+          className="azu-outline-button"
           onClick={() => {
             nav.open({ kind: 'note' });
           }}

@@ -13,5 +13,6 @@ export {
   type TodayData,
   type ThemeMode,
   type ThemePref,
+  type AvatarPref,
 } from './api.js';
 export { AzuApp } from './App.js';

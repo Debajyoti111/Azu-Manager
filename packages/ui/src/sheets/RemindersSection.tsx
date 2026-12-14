@@ -8,6 +8,7 @@ import {
 } from '@azu/core';
 import { errorText, type ReminderAccess, type TaskDetail } from '../api.js';
 import { useApp } from '../context.js';
+import { useConfirm } from '../components/Confirm.js';
 
 type When = 'at_start' | 'before' | 'at_due' | 'at_time';
 
@@ -62,6 +63,7 @@ export function RemindersSection({
   readonly onChanged: () => void;
 }) {
   const { api } = useApp();
+  const confirm = useConfirm();
   const schedule = detail.task.schedule;
   const choices = choicesFor(schedule);
   const [delivery, setDelivery] = useState<ReminderDelivery>('notification');
@@ -133,10 +135,17 @@ export function RemindersSection({
               className="azu-text-button"
               aria-label={`Remove ${describeReminder(r)}`}
               onClick={() => {
-                void api.deleteReminder(detail.task.id, r.id).then((res) => {
+                void (async () => {
+                  const sure = await confirm({
+                    title: 'Remove this reminder?',
+                    message: describeReminder(r),
+                    confirmLabel: 'Remove',
+                  });
+                  if (!sure) return;
+                  const res = await api.deleteReminder(detail.task.id, r.id);
                   if (res.ok) onChanged();
                   else setError(errorText(res.error));
-                });
+                })();
               }}
             >
               Remove

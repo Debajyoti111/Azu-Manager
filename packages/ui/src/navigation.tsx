@@ -9,14 +9,19 @@ import {
 } from 'react';
 import type { EntityId } from '@azu/core';
 
-export type Tab = 'today' | 'habits' | 'projects' | 'notes';
+export type Tab = 'today' | 'habits' | 'projects' | 'notes' | 'profile';
 
 /** Things that open above a tab. The system back gesture closes the top one first (§11.2). */
 export type Overlay =
   | { readonly kind: 'inbox' }
   | { readonly kind: 'progress' }
   | { readonly kind: 'project'; readonly projectId: EntityId }
-  | { readonly kind: 'quickAdd'; readonly projectId?: EntityId; readonly text?: string }
+  | {
+      readonly kind: 'quickAdd';
+      readonly projectId?: EntityId;
+      readonly text?: string;
+      readonly habit?: boolean;
+    }
   | { readonly kind: 'editor'; readonly taskId: EntityId }
   | { readonly kind: 'newProject' }
   | { readonly kind: 'trash' }

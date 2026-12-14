@@ -17,7 +17,7 @@ import { androidDevice, androidNotifications, native } from './adapters/native.j
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 
-/** A UI flag only (first-run done); user data and secrets never go in localStorage. */
+/** UI preferences only (first run, theme, picture); tasks and secrets never go in localStorage. */
 const webviewPrefs: PrefsPort = {
   get: (k) => localStorage.getItem(k),
   set: (k, v) => {
@@ -80,7 +80,7 @@ async function start(): Promise<void> {
   setInterval(sync, 60 * 60 * 1000);
   root.render(
     <StrictMode>
-      <AzuApp api={api} appVersion={__APP_VERSION__} />
+      <AzuApp api={api} appVersion={__APP_VERSION__} intro />
     </StrictMode>,
   );
 }

@@ -9,6 +9,7 @@ import { Empty, Loading, ProgressBar } from '../components/Screen.js';
 import { TaskRow } from '../components/TaskRow.js';
 import { useToast } from '../components/UndoToast.js';
 import { Celebration, useCelebration } from '../components/Celebration.js';
+import { Avatar, useAvatar } from '../components/Avatar.js';
 import { daysSince, lastBackupText } from './BackupSection.js';
 
 function Group({
@@ -48,6 +49,7 @@ function Group({
 export function TodayScreen() {
   const { api, refresh, now } = useApp();
   const nav = useNav();
+  const avatar = useAvatar();
   const toast = useToast();
   const data = useData((a) => a.today(), 'today');
   const backup = useData((a) => a.backups?.status() ?? Promise.resolve(null), 'backup-status');
@@ -150,6 +152,7 @@ export function TodayScreen() {
           }}
           aria-label={`Level ${String(stats.level)}, ${String(stats.totalXp)} XP. Open profile`}
         >
+          {avatar.kind !== 'none' && <Avatar pref={avatar} size="sm" />}
           Lv {stats.level}
         </button>
       </header>

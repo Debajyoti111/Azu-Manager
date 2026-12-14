@@ -364,10 +364,14 @@ button {
   color: var(--azu-accent);
   font-weight: 700;
 }
-.azu-fab {
+.azu-fab-dock {
   position: fixed;
+  z-index: 11;
   right: calc(1rem + var(--azu-right));
   bottom: calc(var(--azu-touch) + var(--azu-bottom) + 1rem);
+}
+.azu-fab {
+  position: relative;
   width: 3.5rem;
   height: 3.5rem;
   display: grid;
@@ -812,7 +816,6 @@ body {
   display: none;
 }
 .azu-fab {
-  z-index: 11;
   border-radius: 0;
   clip-path: var(--azu-cut-lg);
   background: var(--azu-accent-2);
@@ -1074,9 +1077,11 @@ body {
     margin-left: auto;
     margin-right: auto;
   }
-  .azu-fab {
+  .azu-fab-dock {
     right: 2.5rem;
     bottom: 2.5rem;
+  }
+  .azu-fab {
     width: 3.75rem;
     height: 3.75rem;
   }
@@ -1180,4 +1185,480 @@ body {
 .azu-note-body {
   min-height: 12rem;
   resize: vertical;
+}
+
+/* v1.7: glow, motion and the new pieces. Glow strength follows the theme; every animation
+   moves only transform or opacity, and reduced motion turns them off (end of this block). */
+:root {
+  --azu-glow: color-mix(in srgb, var(--azu-accent) 30%, transparent);
+  --azu-glow-2: color-mix(in srgb, var(--azu-accent-2) 28%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --azu-glow: color-mix(in srgb, var(--azu-accent) 60%, transparent);
+    --azu-glow-2: color-mix(in srgb, var(--azu-accent-2) 55%, transparent);
+  }
+}
+:root[data-theme='dark'] {
+  --azu-glow: color-mix(in srgb, var(--azu-accent) 60%, transparent);
+  --azu-glow-2: color-mix(in srgb, var(--azu-accent-2) 55%, transparent);
+}
+
+/* Two faint neon washes behind everything; a fixed layer, so scrolling repaints nothing. */
+.azu-app::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 30rem at 0% 0%, var(--azu-glow-2), transparent 70%),
+    radial-gradient(50rem 30rem at 100% 100%, var(--azu-glow), transparent 70%);
+  opacity: 0.18;
+}
+.azu-header h1 {
+  text-shadow: 0 0 0.75rem var(--azu-glow);
+}
+.azu-hero-line,
+.azu-reward-text {
+  text-shadow: 0 0 0.875rem var(--azu-glow);
+}
+
+/* Clipped shapes cannot cast an outer shadow, so they glow from the inside. */
+.azu-row:hover,
+.azu-card:hover,
+.azu-link-row:hover {
+  box-shadow:
+    inset 0 0 0 1px var(--azu-accent),
+    inset 0 0 1.25rem var(--azu-glow);
+}
+.azu-button:not(:disabled):hover {
+  box-shadow: inset 0 0 1rem rgb(255 255 255 / 35%);
+}
+.azu-hero {
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 0 2rem color-mix(in srgb, var(--azu-accent-2) 18%, transparent);
+}
+.azu-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    color-mix(in srgb, var(--azu-accent) 22%, transparent) 50%,
+    transparent 65%
+  );
+  transform: translateX(-110%);
+  animation: azu-sheen 1.4s 300ms ease-out forwards;
+}
+@keyframes azu-sheen {
+  to {
+    transform: translateX(110%);
+  }
+}
+.azu-progress-fill {
+  filter: drop-shadow(0 0 0.25rem var(--azu-glow));
+}
+.is-done .azu-check-mark {
+  animation: azu-pop 320ms ease-out;
+}
+.azu-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  text-shadow: 0 0 0.5rem var(--azu-glow);
+}
+
+/* The + button breathes: a soft halo behind it fades in and out. */
+.azu-fab-halo {
+  position: absolute;
+  inset: -0.75rem;
+  pointer-events: none;
+  background: radial-gradient(closest-side, var(--azu-glow-2), transparent);
+  opacity: 0.5;
+  animation: azu-breathe 2.8s ease-in-out infinite;
+}
+@keyframes azu-breathe {
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+.azu-fab {
+  box-shadow: inset 0 0 0.875rem rgb(255 255 255 / 30%);
+}
+
+/* Tabs: the current one glows; in the sidebar a lit bar marks it. */
+.azu-tab[aria-current='page'] svg {
+  filter: drop-shadow(0 0 0.375rem var(--azu-glow));
+}
+.azu-tab[aria-current='page'] {
+  text-shadow: 0 0 0.5rem var(--azu-glow);
+}
+.azu-tab-side {
+  display: none;
+}
+
+/* New screens and list items slide in; lists stagger the first few rows. */
+.azu-main > .azu-content,
+.azu-screen-layer > .azu-content {
+  animation: azu-enter 260ms ease-out;
+}
+.azu-list > li {
+  animation: azu-enter 300ms ease-out both;
+}
+.azu-list > li:nth-child(2) {
+  animation-delay: 30ms;
+}
+.azu-list > li:nth-child(3) {
+  animation-delay: 60ms;
+}
+.azu-list > li:nth-child(4) {
+  animation-delay: 90ms;
+}
+.azu-list > li:nth-child(5) {
+  animation-delay: 120ms;
+}
+.azu-list > li:nth-child(n + 6) {
+  animation-delay: 150ms;
+}
+@keyframes azu-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+.azu-sheet {
+  box-shadow:
+    0 -0.5rem 2rem var(--azu-glow),
+    var(--azu-shadow-lg);
+}
+
+/* Header actions such as New note: outlined, so they read as buttons. */
+.azu-outline-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--azu-accent);
+  border-radius: var(--azu-radius);
+  background: color-mix(in srgb, var(--azu-accent) 8%, transparent);
+  color: var(--azu-accent);
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow:
+    0 0 0.625rem var(--azu-glow),
+    inset 0 0 0.5rem color-mix(in srgb, var(--azu-accent) 15%, transparent);
+  transition:
+    background var(--azu-fast),
+    box-shadow var(--azu-fast);
+}
+.azu-outline-button:hover {
+  background: color-mix(in srgb, var(--azu-accent) 18%, transparent);
+  box-shadow:
+    0 0 1rem var(--azu-glow),
+    inset 0 0 0.75rem color-mix(in srgb, var(--azu-accent) 25%, transparent);
+}
+.azu-file-button {
+  cursor: pointer;
+}
+.azu-file-button:focus-within {
+  outline: 3px solid var(--azu-accent);
+  outline-offset: 2px;
+}
+.azu-empty .azu-outline-button {
+  min-height: var(--azu-touch);
+}
+
+/* Two fields on one line when there is room (time and duration, reminder and lead). */
+.azu-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+}
+.azu-detected {
+  margin: 0;
+  color: var(--azu-accent);
+  font-weight: 600;
+  text-shadow: 0 0 0.5rem var(--azu-glow);
+}
+
+/* Confirm dialog, above sheets and toasts. */
+.azu-confirm-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+.azu-confirm {
+  position: relative;
+  width: 100%;
+  max-width: 24rem;
+  padding: 1.25rem;
+  border: 1px solid var(--azu-danger);
+  background: var(--azu-raised);
+  box-shadow: 0 0 2rem color-mix(in srgb, var(--azu-danger) 35%, transparent);
+  animation: azu-pop 200ms ease-out;
+}
+.azu-confirm h2 {
+  margin: 0 0 0.5rem;
+  font-family: var(--azu-font-display);
+  font-size: 1.125rem;
+}
+.azu-confirm .azu-actions {
+  margin-top: 1rem;
+}
+.azu-button-danger {
+  background: var(--azu-danger);
+}
+
+/* Pictures. */
+.azu-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  clip-path: var(--azu-cut-sm);
+  background: color-mix(in srgb, var(--azu-accent) 18%, var(--azu-raised));
+  color: var(--azu-accent);
+}
+.azu-avatar svg,
+.azu-avatar img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.azu-avatar-sm {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.azu-avatar-md {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+.azu-avatar-lg {
+  width: 6rem;
+  height: 6rem;
+  clip-path: var(--azu-cut);
+}
+.azu-avatar-lg > svg:not([viewBox='0 0 100 100']) {
+  padding: 1.25rem;
+}
+.azu-profile-hero {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 1rem;
+  align-items: center;
+}
+.azu-profile-hero > .azu-avatar {
+  grid-row: span 3;
+  filter: drop-shadow(0 0 0.5rem var(--azu-glow));
+}
+.azu-avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.azu-avatar-choice {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.25rem;
+  border: 1px solid var(--azu-border);
+  background: var(--azu-raised);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition:
+    border-color var(--azu-fast),
+    box-shadow var(--azu-fast);
+}
+.azu-avatar-choice:hover {
+  border-color: var(--azu-accent);
+}
+.azu-avatar-choice[aria-pressed='true'] {
+  border-color: var(--azu-accent);
+  color: var(--azu-accent);
+  box-shadow:
+    0 0 0.75rem var(--azu-glow),
+    inset 0 0 0.75rem var(--azu-glow);
+}
+
+/* Opening animation (installed apps): frame draws, the mark lights, the word flickers on. */
+.azu-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--azu-surface);
+  animation: azu-intro-out 450ms 1450ms ease-in forwards;
+}
+.azu-intro-stage {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+}
+.azu-intro-mark {
+  width: 7.5rem;
+  height: 7.5rem;
+  filter: drop-shadow(0 0 0.75rem var(--azu-glow));
+  animation: azu-intro-mark 1.45s ease-out both;
+}
+.azu-intro-frame {
+  fill: none;
+  stroke: var(--azu-accent);
+  stroke-width: 3;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: azu-draw 700ms ease-out forwards;
+}
+.azu-intro-frame-2 {
+  stroke: var(--azu-accent-2);
+  stroke-width: 1.5;
+  animation-delay: 180ms;
+}
+.azu-intro-letter {
+  fill: var(--azu-text);
+  font-family: var(--azu-font-display);
+  font-size: 52px;
+  font-weight: 800;
+  opacity: 0;
+  animation: azu-flicker 600ms 450ms steps(1, end) forwards;
+}
+.azu-intro-word {
+  margin: 0.75rem 0 0;
+  font-family: var(--azu-font-display);
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: 0.5em;
+  padding-left: 0.5em;
+  color: var(--azu-accent);
+  text-shadow: 0 0 1rem var(--azu-glow);
+}
+.azu-intro-word span {
+  display: inline-block;
+  opacity: 0;
+  animation: azu-flicker 500ms steps(1, end) forwards;
+}
+.azu-intro-tag {
+  margin: 0;
+  color: var(--azu-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.6em;
+  padding-left: 0.6em;
+  text-transform: uppercase;
+  opacity: 0;
+  animation: azu-enter 400ms 900ms ease-out forwards;
+}
+.azu-intro-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 30%;
+  background: linear-gradient(transparent, var(--azu-glow), transparent);
+  opacity: 0.35;
+  transform: translateY(-100%);
+  animation: azu-scan 1.2s 200ms ease-in-out forwards;
+}
+@keyframes azu-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes azu-flicker {
+  0% {
+    opacity: 1;
+  }
+  15% {
+    opacity: 0.2;
+  }
+  30% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.4;
+  }
+  60%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes azu-intro-mark {
+  from {
+    transform: scale(0.85);
+  }
+  70% {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.04);
+  }
+}
+@keyframes azu-scan {
+  to {
+    transform: translateY(400%);
+  }
+}
+@keyframes azu-intro-out {
+  to {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+@media (min-width: 840px) {
+  .azu-tab-side {
+    display: flex;
+    margin-top: auto;
+  }
+  .azu-tab {
+    position: relative;
+  }
+  .azu-tab[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 20%;
+    bottom: 20%;
+    width: 3px;
+    background: var(--azu-accent);
+    box-shadow: 0 0 0.625rem var(--azu-accent);
+  }
+  .azu-brand-mark {
+    box-shadow: inset 0 0 0.5rem rgb(255 255 255 / 35%);
+  }
+  .azu-brand {
+    text-shadow: 0 0 0.75rem var(--azu-glow-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .azu-hero::after,
+  .azu-fab-halo,
+  .azu-main > .azu-content,
+  .azu-screen-layer > .azu-content,
+  .azu-list > li,
+  .is-done .azu-check-mark,
+  .azu-confirm {
+    animation: none;
+  }
+  .azu-hero::after {
+    display: none;
+  }
 }

@@ -13,9 +13,11 @@ async function boot() {
 }
 
 async function quickAdd(text: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Quick add' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Add' });
-  fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: text } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
+  const dialog = await screen.findByRole('dialog', { name: 'New task' });
+  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Title' }), {
+    target: { value: text },
+  });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
   await act(async () => {
     await new Promise((r) => setTimeout(r, 0));
@@ -36,16 +38,64 @@ describe('Phase 1 screens on the real api', () => {
     expect(screen.getByText(/\+\d+ XP today/).textContent).not.toBe('+0 XP today');
   });
 
-  it('previews quick-add before creating anything', async () => {
+  it('fills the fields from the title before creating anything', async () => {
     const env = await boot();
-    fireEvent.click(screen.getByRole('button', { name: 'Quick add' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Add' });
-    fireEvent.change(within(dialog).getByRole('textbox'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New task' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Title' }), {
       target: { value: 'Gym mon wed fri 7am' },
     });
-    expect(within(dialog).getByText('Gym')).toBeTruthy();
     expect(within(dialog).getByText(/Habit · Mon Wed Fri 07:00/)).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'New habit' })).toBe(dialog);
+    expect(
+      within(dialog).getByRole('button', { name: 'Monday' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      within(dialog).getByRole('button', { name: 'Tuesday' }).getAttribute('aria-pressed'),
+    ).toBe('false');
     expect(env.raw.prepare('SELECT count(*) AS n FROM tasks').get()).toEqual({ n: 0 });
+  });
+
+  it('sets time, duration and a reminder while creating', async () => {
+    const env = await boot();
+    fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New task' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Title' }), {
+      target: { value: 'Dentist' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'On a day' }));
+    fireEvent.change(within(dialog).getByLabelText('Start time (optional)'), {
+      target: { value: '15:00' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Duration'), { target: { value: '60' } });
+    fireEvent.change(within(dialog).getByLabelText('Reminder'), { target: { value: 'alarm' } });
+    fireEvent.change(within(dialog).getByLabelText('Remind me'), { target: { value: '10' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await screen.findByRole('button', { name: 'Mark Dentist done' });
+    expect(env.raw.prepare('SELECT start_time AS s, end_time AS e FROM tasks').get()).toEqual({
+      s: '15:00',
+      e: '16:00',
+    });
+    expect(env.raw.prepare('SELECT delivery, offset_minutes AS m FROM reminders').get()).toEqual({
+      delivery: 'alarm',
+      m: 10,
+    });
+  });
+
+  it('the + button makes what the current tab lists', async () => {
+    await boot();
+    fireEvent.click(screen.getByRole('button', { name: 'Habits' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add habit' }));
+    await screen.findByRole('dialog', { name: 'New habit' });
+    act(() => {
+      window.history.back();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Notes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add note' }));
+    await screen.findByRole('dialog', { name: 'New note' });
   });
 
   it('deletes from the editor and undoes the delete from the toast', async () => {
@@ -54,6 +104,14 @@ describe('Phase 1 screens on the real api', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Call bank/ }));
     const editor = await screen.findByRole('dialog', { name: 'Edit' });
     fireEvent.click(await within(editor).findByRole('button', { name: 'Delete' }));
+    // Cancel keeps it; only the confirm deletes.
+    let ask = await screen.findByRole('alertdialog', { name: 'Delete “Call bank”?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(env.raw.prepare('SELECT deleted_at_utc AS d FROM tasks').get()).toEqual({ d: null });
+    fireEvent.click(within(editor).getByRole('button', { name: 'Delete' }));
+    ask = await screen.findByRole('alertdialog', { name: 'Delete “Call bank”?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete' }));
     const undo = await screen.findByRole('button', { name: 'Undo' });
     await screen.findByText('Nothing due today');
 
@@ -66,8 +124,8 @@ describe('Phase 1 screens on the real api', () => {
 
   it('back closes the open sheet first', async () => {
     await boot();
-    fireEvent.click(screen.getByRole('button', { name: 'Quick add' }));
-    await screen.findByRole('dialog', { name: 'Add' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
+    await screen.findByRole('dialog', { name: 'New task' });
     act(() => {
       window.history.back();
     });
@@ -110,6 +168,8 @@ describe('Phase 1 screens on the real api', () => {
       m: 30,
     });
     fireEvent.click(within(editor).getByRole('button', { name: 'Remove Alarm · 30 min before' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Remove this reminder?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Remove' }));
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });

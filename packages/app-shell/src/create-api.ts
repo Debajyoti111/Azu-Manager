@@ -30,6 +30,7 @@ import type {
   BackupsApi,
   DeviceApi,
   NotificationsApi,
+  AvatarPref,
   ThemeMode,
   ThemePref,
 } from '@azu/ui';
@@ -60,7 +61,31 @@ export interface ApiDeps {
 
 const ONBOARDED = 'azu.onboarded';
 const THEME = 'azu.theme';
+const AVATAR = 'azu.avatar';
+/** About 4x what a 256 px JPEG needs; anything bigger was not written by this app. */
+const MAX_AVATAR_CHARS = 400_000;
 const MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
+
+/** Stored text is untrusted: only a known shape, a plain id or a JPEG/PNG data URL passes. */
+function parseAvatar(raw: string | null): AvatarPref {
+  try {
+    const v = JSON.parse(raw ?? '{}') as Partial<Record<string, unknown>>;
+    const id = v['id'];
+    if (v['kind'] === 'preset' && typeof id === 'string' && /^[a-z0-9-]{1,32}$/.test(id))
+      return { kind: 'preset', id };
+    const url = v['dataUrl'];
+    if (
+      v['kind'] === 'image' &&
+      typeof url === 'string' &&
+      url.length <= MAX_AVATAR_CHARS &&
+      /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(url)
+    )
+      return { kind: 'image', dataUrl: url };
+  } catch {
+    // Falls through to no picture.
+  }
+  return { kind: 'none' };
+}
 
 /** Stored text is untrusted (another version may have written it): unknown values fall back. */
 function parseTheme(raw: string | null): ThemePref {
@@ -138,6 +163,10 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     theme: () => parseTheme(prefs.get(THEME)),
     setTheme: (t) => {
       prefs.set(THEME, JSON.stringify(t));
+    },
+    avatar: () => parseAvatar(prefs.get(AVATAR)),
+    setAvatar: (a) => {
+      prefs.set(AVATAR, JSON.stringify(a));
     },
     finishOnboarding: () => {
       prefs.set(ONBOARDED, '1');

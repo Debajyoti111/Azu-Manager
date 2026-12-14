@@ -1,8 +1,16 @@
 import { useState, type SyntheticEvent } from 'react';
-import { describeSchedule, parseQuickAdd, type EntityId } from '@azu/core';
+import { describeSchedule, parseQuickAdd, type EntityId, type ReminderDelivery } from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { Sheet } from '../components/Sheet.js';
+import {
+  emptyWhen,
+  ProjectFields,
+  scheduleFrom,
+  WhenFields,
+  whenFrom,
+  type WhenForm,
+} from './task-form.js';
 
 const EXAMPLES = [
   'Call mum tomorrow 6pm',
@@ -10,26 +18,51 @@ const EXAMPLES = [
   'Read every day',
   'Pay rent 1 Jan',
 ];
+const LEADS = ['0', '5', '10', '15', '30', '60'];
 
-/** Text in, live preview of exactly what will be created (§11.1 item 6). */
+/**
+ * New task or habit with every field up front. Dates, times, "#project" and "!alarm" typed in
+ * the title still fill the fields (§11.1 item 6) until the user sets one by hand.
+ */
 export function QuickAddSheet({
   projectId,
   initialText = '',
+  habit = false,
   onClose,
   onCreated,
 }: {
   readonly projectId?: EntityId | undefined;
   readonly initialText?: string | undefined;
+  readonly habit?: boolean | undefined;
   readonly onClose: () => void;
   readonly onCreated: () => void;
 }) {
   const { api } = useApp();
+  const context = api.quickAddContext();
   const [text, setText] = useState(initialText);
+  const [manualWhen, setManualWhen] = useState<WhenForm>(() => emptyWhen(context.today, habit));
+  // While true, the schedule fields follow what the title says.
+  const [followTitle, setFollowTitle] = useState(true);
+  const [place, setPlace] = useState({
+    projectId: projectId ?? '',
+    milestoneId: '',
+    touched: false,
+  });
+  const [reminder, setReminder] = useState<{
+    delivery: ReminderDelivery | 'none';
+    lead: string;
+    touched: boolean;
+  }>({ delivery: 'none', lead: '0', touched: false });
+  const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const parsed = text.trim() === '' ? null : parseQuickAdd(text, api.quickAddContext());
   const projects = useData((a) => a.projects(), 'projects');
-  const tag = parsed?.ok ? parsed.value.projectTag : undefined;
+
+  const parsed = text.trim() === '' ? null : parseQuickAdd(text, context);
+  const found = parsed?.ok ? parsed.value : null;
+  const detected = found && found.schedule.horizon !== 'unscheduled' ? found.schedule : null;
+  const when = followTitle && detected ? whenFrom(detected, context.today) : manualWhen;
+  const tag = found?.projectTag;
   // "#home" matches a project whose name starts with "home", ignoring case and spaces.
   const tagged =
     tag && projects.state === 'ready'
@@ -37,42 +70,79 @@ export function QuickAddSheet({
           p.project.title.toLowerCase().replace(/\s+/g, '').startsWith(tag),
         ) ?? null)
       : null;
+  const target = !place.touched && tagged ? tagged.project.id : place.projectId;
+  const delivery = !reminder.touched && found?.reminder ? found.reminder : reminder.delivery;
+  const title = found ? found.title : text.trim();
+  const titleError = followTitle && parsed !== null && !parsed.ok ? parsed.error.message : null;
+  const canRemind = when.time !== '';
+
+  const changeWhen = (patch: Partial<WhenForm>) => {
+    setManualWhen({ ...when, ...patch });
+    setFollowTitle(false);
+    setError(null);
+  };
 
   const submit = (e: SyntheticEvent) => {
     e.preventDefault();
-    if (!parsed?.ok || busy) return;
+    if (busy || title === '' || titleError) return;
+    const schedule = scheduleFrom(when, null);
+    if (!schedule.ok) {
+      setError(schedule.error);
+      return;
+    }
     setBusy(true);
-    const { title, schedule, reminder } = parsed.value;
-    const target = tagged?.project.id ?? projectId;
+    const fail = (message: string) => {
+      setBusy(false);
+      setError(message);
+    };
     void (async () => {
-      const r = await api.createTask({ title, schedule, ...(target ? { projectId: target } : {}) });
-      if (r.ok && reminder) {
+      const r = await api.createTask({
+        title,
+        schedule: schedule.value,
+        ...(description.trim() === '' ? {} : { description }),
+        ...(target === '' ? {} : { projectId: target as EntityId }),
+      });
+      if (!r.ok) {
+        fail(errorText(r.error));
+        return;
+      }
+      if (target !== '' && place.milestoneId !== '' && target === place.projectId) {
+        const m = await api.updateTask(r.value.id, {
+          milestoneId: place.milestoneId as EntityId,
+        });
+        if (!m.ok) {
+          fail(`Added, but the milestone failed: ${errorText(m.error)}`);
+          return;
+        }
+      }
+      if (delivery !== 'none' && canRemind) {
         const added = await api.addReminder(r.value.id, {
-          delivery: reminder,
-          trigger: { mode: 'at_start' },
+          delivery,
+          trigger:
+            reminder.lead === '0'
+              ? { mode: 'at_start' }
+              : { mode: 'minutes_before', offsetMinutes: Number(reminder.lead) },
         });
         if (!added.ok) {
-          setBusy(false);
-          setError(`Task added, but the reminder failed: ${errorText(added.error)}`);
+          fail(`Added, but the reminder failed: ${errorText(added.error)}`);
           return;
         }
       }
       setBusy(false);
-      if (r.ok) onCreated();
-      else setError(errorText(r.error));
+      onCreated();
     })();
   };
 
   return (
-    <Sheet title="Add" onClose={onClose}>
+    <Sheet title={when.habit ? 'New habit' : 'New task'} onClose={onClose}>
       <form onSubmit={submit} className="azu-form">
         <label className="azu-field">
-          <span className="azu-sr">What do you want to do?</span>
+          <span>Title</span>
           <input
             data-autofocus
             className="azu-input"
             value={text}
-            placeholder="e.g. Gym mon wed fri 7am"
+            placeholder={when.habit ? 'e.g. Stretch every day 7am' : 'e.g. Call mum tomorrow 6pm'}
             enterKeyHint="done"
             onChange={(e) => {
               setText(e.target.value);
@@ -81,54 +151,120 @@ export function QuickAddSheet({
           />
         </label>
         <div className="azu-preview" aria-live="polite">
-          {parsed === null ? (
-            <ul className="azu-examples" aria-label="Examples">
-              {EXAMPLES.map((x) => (
-                <li key={x}>
-                  <button
-                    type="button"
-                    className="azu-chip"
-                    onClick={() => {
-                      setText(x);
-                    }}
-                  >
-                    {x}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : parsed.ok ? (
-            <p>
-              <strong>{parsed.value.title}</strong>
-              <br />
-              <span className="azu-muted">{describeSchedule(parsed.value.schedule)}</span>
-              {tag && (
-                <>
-                  <br />
-                  <span className={tagged ? 'azu-muted' : 'azu-error'}>
-                    {tagged ? `In ${tagged.project.title}` : `No project matches #${tag}`}
-                  </span>
-                </>
-              )}
-              {parsed.value.reminder && (
-                <>
-                  <br />
-                  <span className="azu-muted">
-                    {parsed.value.reminder === 'alarm' ? 'Alarm' : 'Reminder'} at the start time
-                  </span>
-                </>
-              )}
-            </p>
+          {text.trim() === '' ? (
+            <>
+              <p className="azu-muted">Type a day or time in the title and the fields fill in.</p>
+              <ul className="azu-examples" aria-label="Examples">
+                {EXAMPLES.map((x) => (
+                  <li key={x}>
+                    <button
+                      type="button"
+                      className="azu-chip"
+                      onClick={() => {
+                        setText(x);
+                        setFollowTitle(true);
+                      }}
+                    >
+                      {x}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : titleError ? (
+            <p className="azu-error">{titleError}</p>
           ) : (
-            <p className="azu-error">{parsed.error.message}</p>
+            followTitle &&
+            detected && (
+              <p className="azu-detected">
+                <span aria-hidden="true">⚡</span> Picked up: {describeSchedule(detected)}
+              </p>
+            )
           )}
-          {error && (
-            <p className="azu-error" role="alert">
-              {error}
+          {tag && (
+            <p className={tagged ? 'azu-muted' : 'azu-error'}>
+              {tagged ? `In ${tagged.project.title}` : `No project matches #${tag}`}
             </p>
           )}
         </div>
-        <button type="submit" className="azu-button" disabled={!parsed?.ok || busy}>
+
+        <WhenFields form={when} allowKind onChange={changeWhen} />
+
+        {canRemind ? (
+          <div className="azu-pair">
+            <label className="azu-field">
+              <span>Reminder</span>
+              <select
+                className="azu-input"
+                value={delivery}
+                onChange={(e) => {
+                  setReminder({
+                    ...reminder,
+                    delivery: e.target.value as ReminderDelivery | 'none',
+                    touched: true,
+                  });
+                }}
+              >
+                <option value="none">None</option>
+                <option value="notification">Notification</option>
+                <option value="alarm">Alarm</option>
+              </select>
+            </label>
+            {delivery !== 'none' && (
+              <label className="azu-field">
+                <span>Remind me</span>
+                <select
+                  className="azu-input"
+                  value={reminder.lead}
+                  onChange={(e) => {
+                    setReminder({ ...reminder, lead: e.target.value, touched: true });
+                  }}
+                >
+                  {LEADS.map((l) => (
+                    <option key={l} value={l}>
+                      {l === '0' ? 'At the start' : `${l} min before`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        ) : (
+          (when.habit || when.mode !== 'none') && (
+            <p className="azu-muted">Set a time to add a reminder or alarm.</p>
+          )
+        )}
+
+        <ProjectFields
+          projectId={target}
+          milestoneId={place.milestoneId}
+          onChange={(next) => {
+            setPlace({ ...next, touched: true });
+          }}
+        />
+
+        <label className="azu-field">
+          <span>Notes (optional)</span>
+          <textarea
+            className="azu-input"
+            rows={2}
+            value={description}
+            onChange={(e) => {
+              setDescription(e.target.value);
+            }}
+          />
+        </label>
+
+        {error && (
+          <p className="azu-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button
+          type="submit"
+          className="azu-button"
+          disabled={title === '' || titleError !== null || busy}
+        >
           Add
         </button>
       </form>

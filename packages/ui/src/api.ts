@@ -67,6 +67,13 @@ export interface ThemePref {
   readonly mode: ThemeMode;
 }
 
+/** The profile picture: one of Azu's characters or a small photo the user picked. */
+export type AvatarPref =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'preset'; readonly id: string }
+  /** A downscaled `data:image/jpeg` URL. */
+  | { readonly kind: 'image'; readonly dataUrl: string };
+
 export interface DeviceInfo {
   /** `Build.MANUFACTURER`, lower case, e.g. "samsung". */
   readonly maker: string;
@@ -150,6 +157,9 @@ export interface AzuApi {
   /** A UI preference on this device; not synced. */
   theme(): ThemePref;
   setTheme(t: ThemePref): void;
+  /** A UI preference on this device; not synced and not in backups. */
+  avatar(): AvatarPref;
+  setAvatar(a: AvatarPref): void;
   testerFacts(): Promise<TesterFacts>;
   /** Present on Android; the desktop and web reminder paths come in later phases. */
   readonly notifications?: NotificationsApi | undefined;

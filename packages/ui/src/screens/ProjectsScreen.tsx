@@ -16,7 +16,7 @@ export function ProjectsScreen() {
   const add = (
     <button
       type="button"
-      className="azu-text-button"
+      className="azu-outline-button"
       onClick={() => {
         nav.open({ kind: 'newProject' });
       }}
@@ -81,7 +81,7 @@ export function ProjectScreen({ projectId }: { readonly projectId: EntityId }) {
         <>
           <button
             type="button"
-            className="azu-text-button"
+            className="azu-outline-button"
             onClick={() => {
               nav.open({ kind: 'newMilestone', projectId });
             }}
@@ -90,7 +90,7 @@ export function ProjectScreen({ projectId }: { readonly projectId: EntityId }) {
           </button>
           <button
             type="button"
-            className="azu-text-button"
+            className="azu-outline-button"
             onClick={() => {
               nav.open({ kind: 'quickAdd', projectId });
             }}

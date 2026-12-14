@@ -2,6 +2,9 @@ import type { AzuApi } from './api.js';
 import { AppProvider, useApp } from './context.js';
 import { NavigationProvider, useNav, type Overlay, type Tab } from './navigation.js';
 import { ToastProvider } from './components/UndoToast.js';
+import { ConfirmProvider } from './components/Confirm.js';
+import { Avatar, useAvatar } from './components/Avatar.js';
+import { Intro } from './components/Intro.js';
 import { HabitsScreen } from './screens/HabitsScreen.js';
 import { InboxScreen } from './screens/InboxScreen.js';
 import { ProgressScreen } from './screens/ProgressScreen.js';
@@ -26,6 +29,7 @@ const ICONS: Record<Tab, string> = {
   habits: 'M12 21a9 9 0 1 1 9-9M12 7v5l3 2M17 17l2 2 3-4',
   projects: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   notes: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5',
+  profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
 };
 
 const TABS: readonly { tab: Tab; label: string }[] = [
@@ -33,7 +37,17 @@ const TABS: readonly { tab: Tab; label: string }[] = [
   { tab: 'habits', label: 'Habits' },
   { tab: 'projects', label: 'Projects' },
   { tab: 'notes', label: 'Notes' },
+  // Shown in the wide layout's sidebar only; phones reach Profile from Today's level badge.
+  { tab: 'profile', label: 'Profile' },
 ];
+
+/** The + button makes the thing the current tab lists. */
+const ADD: Record<Exclude<Tab, 'profile'>, { label: string; overlay: Overlay }> = {
+  today: { label: 'Add task', overlay: { kind: 'quickAdd' } },
+  habits: { label: 'Add habit', overlay: { kind: 'quickAdd', habit: true } },
+  projects: { label: 'Add project', overlay: { kind: 'newProject' } },
+  notes: { label: 'Add note', overlay: { kind: 'note' } },
+};
 
 function OverlayView({
   overlay,
@@ -60,6 +74,7 @@ function OverlayView({
         <QuickAddSheet
           projectId={overlay.projectId}
           initialText={overlay.text}
+          habit={overlay.habit}
           onClose={nav.close}
           onCreated={created}
         />
@@ -81,7 +96,7 @@ function OverlayView({
   }
 }
 
-function Shell({ appVersion }: { readonly appVersion: string }) {
+function Shell({ appVersion, intro }: { readonly appVersion: string; readonly intro: boolean }) {
   const nav = useNav();
   const { api, refresh } = useApp();
   useSavedTheme();
@@ -99,6 +114,7 @@ function Shell({ appVersion }: { readonly appVersion: string }) {
     };
   }, [api]);
   const covered = nav.stack.length > 0;
+  const add = nav.tab === 'profile' ? null : ADD[nav.tab];
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Escape closes the top sheet or screen, as the back gesture does on Android.
@@ -142,6 +158,7 @@ function Shell({ appVersion }: { readonly appVersion: string }) {
         {nav.tab === 'habits' && <HabitsScreen />}
         {nav.tab === 'projects' && <ProjectsScreen />}
         {nav.tab === 'notes' && <NotesScreen />}
+        {nav.tab === 'profile' && <ProgressScreen version={appVersion} asTab />}
       </main>
       <nav className="azu-tabs" aria-label="Main" aria-hidden={covered} inert={covered}>
         <div className="azu-brand" aria-hidden="true">
@@ -152,50 +169,60 @@ function Shell({ appVersion }: { readonly appVersion: string }) {
           <TabButton key={tab} tab={tab} label={label} />
         ))}
       </nav>
-      <button
-        type="button"
-        className="azu-fab"
-        aria-label="Quick add"
-        aria-hidden={covered}
-        inert={covered}
-        onClick={() => {
-          nav.open({ kind: 'quickAdd' });
-        }}
-      >
-        +
-      </button>
+      {add && (
+        <div className="azu-fab-dock" aria-hidden={covered} inert={covered}>
+          <span className="azu-fab-halo" aria-hidden="true" />
+          <button
+            type="button"
+            className="azu-fab"
+            aria-label={add.label}
+            title={add.label}
+            onClick={() => {
+              nav.open(add.overlay);
+            }}
+          >
+            +
+          </button>
+        </div>
+      )}
       {nav.stack.map((o, i) => (
         <div key={i} className="azu-overlay" inert={i < nav.stack.length - 1}>
           <OverlayView overlay={o} appVersion={appVersion} />
         </div>
       ))}
+      {intro && <Intro />}
     </div>
   );
 }
 
 function TabButton({ tab, label }: { readonly tab: Tab; readonly label: string }) {
   const nav = useNav();
+  const avatar = useAvatar();
   const current = nav.tab === tab;
   return (
     <button
       type="button"
-      className="azu-tab"
+      className={tab === 'profile' ? 'azu-tab azu-tab-side' : 'azu-tab'}
       aria-current={current ? 'page' : undefined}
       onClick={() => {
         nav.setTab(tab);
       }}
     >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d={ICONS[tab]} />
-      </svg>
+      {tab === 'profile' && avatar.kind !== 'none' ? (
+        <Avatar pref={avatar} size="sm" />
+      ) : (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d={ICONS[tab]} />
+        </svg>
+      )}
       {label}
     </button>
   );
@@ -206,16 +233,21 @@ export function AzuApp({
   api,
   appVersion,
   now = Date.now,
+  intro = false,
 }: {
   readonly api: AzuApi;
   readonly appVersion: string;
   readonly now?: () => number;
+  /** The opening animation; the installed apps show it, the web app and tests do not. */
+  readonly intro?: boolean;
 }) {
   return (
     <AppProvider api={api} now={now}>
       <NavigationProvider>
         <ToastProvider>
-          <Shell appVersion={appVersion} />
+          <ConfirmProvider>
+            <Shell appVersion={appVersion} intro={intro} />
+          </ConfirmProvider>
         </ToastProvider>
       </NavigationProvider>
     </AppProvider>

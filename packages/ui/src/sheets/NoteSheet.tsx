@@ -2,12 +2,14 @@ import { useState, type SyntheticEvent } from 'react';
 import type { EntityId, Note } from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
+import { useConfirm } from '../components/Confirm.js';
 import { Sheet } from '../components/Sheet.js';
 import { useToast } from '../components/UndoToast.js';
 
 function NoteForm({ note, onClose }: { readonly note: Note | null; readonly onClose: () => void }) {
   const { api, refresh } = useApp();
   const toast = useToast();
+  const confirm = useConfirm();
   const [title, setTitle] = useState(note?.title ?? '');
   const [body, setBody] = useState(note?.body ?? '');
   const [pinned, setPinned] = useState(note?.pinned ?? false);
@@ -27,7 +29,13 @@ function NoteForm({ note, onClose }: { readonly note: Note | null; readonly onCl
       });
   };
 
-  const remove = (id: EntityId) => {
+  const remove = async (id: EntityId) => {
+    const sure = await confirm({
+      title: `Delete “${note?.title ?? 'this note'}”?`,
+      message: 'You can undo it right after.',
+      confirmLabel: 'Delete',
+    });
+    if (!sure) return;
     void api.setNoteDeleted(id, true).then((r) => {
       if (!r.ok) {
         setError(errorText(r.error));
@@ -93,7 +101,7 @@ function NoteForm({ note, onClose }: { readonly note: Note | null; readonly onCl
               type="button"
               className="azu-text-button azu-danger"
               onClick={() => {
-                remove(note.id);
+                void remove(note.id);
               }}
             >
               Delete
