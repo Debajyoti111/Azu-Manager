@@ -1161,7 +1161,7 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 
 **Design tokens, light and dark from day one.** One token file in `packages/ui` (colour roles, type scale, spacing on a 4 dp grid, corner radii, elevation, motion durations) with light and dark values, following the system theme. A theme picker and extra themes stay out of Phase 1, but building every screen on tokens now is what makes dark mode free. Text contrast meets WCAG AA (4.5:1) in both themes; XP, streak and progress never rely on colour alone.
 
-**[v1.5.2 CHANGED] Neon is the only style.** The app has one look, Neon, in a dark and a light variant that follow the system theme (Settings can force either): cyan and magenta accents, cut corners, and two bundled fonts: Orbitron for headings, Oxanium for everything else (SIL OFL, `packages/ui/src/fonts`). The accent picker is removed, and accent colours are no longer a level unlock. *Why:* owner decision, 14 December 2026.
+**[v1.6 CHANGED] Neon is the only style.** The app has one look, Neon, in a dark and a light variant that follow the system theme (Settings can force either): cyan and magenta accents, cut corners, and two bundled fonts: Orbitron for headings, Oxanium for everything else (SIL OFL, `packages/ui/src/fonts`). The accent picker is removed, and accent colours are no longer a level unlock. *Why:* owner decision, 14 December 2026.
 
 **Android rules inside the WebView.**
 - Edge-to-edge with safe-area insets (§8.1.1 build rules); content never sits under the status or navigation bar.
