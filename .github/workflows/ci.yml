@@ -71,8 +71,6 @@ jobs:
           manifest-path: apps/desktop-mobile/src-tauri/Cargo.toml
 
   android:
-    # Runs once the generated Android project is committed (after `tauri android init`).
-    if: hashFiles('apps/desktop-mobile/src-tauri/gen/android/build.gradle.kts') != ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
