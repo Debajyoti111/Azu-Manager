@@ -60,7 +60,6 @@ function parse(text: string): Msg {
       isCount(c['projects']) &&
       isCount(c['tasks']) &&
       isCount(c['notes']) &&
-      isCount(c['attachments']) &&
       (newest === null || isCount(newest))
     )
       return { t: 'counts', counts: c as unknown as SyncCounts };

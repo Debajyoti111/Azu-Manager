@@ -58,7 +58,6 @@ export interface SideCounts {
   readonly projects: number;
   readonly tasks: number;
   readonly notes: number;
-  readonly attachments: number;
   /** UTC ms of the newest change, `null` when the side is empty. */
   readonly newestChangeUtc: number | null;
 }
@@ -74,7 +73,7 @@ export type ConsentPlan =
   | { readonly kind: 'apply_silently' }
   | { readonly kind: 'nothing_to_do' };
 
-const isEmpty = (c: SideCounts): boolean => c.projects + c.tasks + c.notes + c.attachments === 0;
+const isEmpty = (c: SideCounts): boolean => c.projects + c.tasks + c.notes === 0;
 
 export function consentPlan(local: SideCounts, other: SideCounts): ConsentPlan {
   const l = isEmpty(local);

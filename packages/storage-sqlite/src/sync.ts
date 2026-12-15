@@ -5,9 +5,12 @@ import type { SqlRunner, SqlValue, SqliteExecutor } from './driver.js';
  * full-row entry to `sync_changelog` (the outbox). A transport (Google Drive later) moves
  * entries between devices; this module reads the outbox and merges what others sent.
  *
- * Merge rule: last writer wins per row, ordered by HLC text (order-preserving, §4.1). A
- * deletion is a row with `deleted_at_utc` set, so it merges the same way. Applying the same
- * change twice, or in any order, gives the same result.
+ * Merge rule: last writer wins per field, ordered by HLC text (order-preserving, §4.1). Each
+ * column's clock lives in `field_clocks` (missing = the row's hlc), so two devices that edit
+ * different fields of one task both keep their edit. A deletion is the `deleted_at_utc`
+ * field, so it merges the same way. Applying the same change twice, or in any order, gives
+ * the same result. A change without field clocks (an old outbox entry) counts every field
+ * as written at its row hlc, which is plain last-writer-wins per row.
  */
 
 /** One outbox entry as it travels between devices. */
@@ -18,6 +21,8 @@ export interface SyncChange {
   readonly originDeviceId: string;
   /** The whole row, column name to value. */
   readonly row: Readonly<Record<string, SqlValue>>;
+  /** Column to the HLC that last changed it; a missing column counts as `hlc`. */
+  readonly fields?: Readonly<Record<string, string>>;
 }
 
 /** Entity type to table; only these tables sync. Parents come before children. */
@@ -73,6 +78,57 @@ export async function markSent(
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
+/** The key `field_clocks` and changes use for a row: its sync primary key, joined. */
+export function rowKey(table: string, row: Readonly<Record<string, SqlValue>>): string {
+  return (PK[table] ?? ['id']).map((k) => String(row[k])).join('|');
+}
+
+const same = (a: SqlValue | undefined, b: SqlValue | undefined): boolean => {
+  if (a instanceof Uint8Array && b instanceof Uint8Array)
+    return a.length === b.length && a.every((v, i) => v === b[i]);
+  return (a ?? null) === (b ?? null);
+};
+
+/**
+ * Records that a local write changed these columns at `hlc`. Called by the repositories in
+ * the write's transaction with the row as it was (undefined for a new row) and as it is now.
+ */
+export async function stampChangedFields(
+  tx: SqlRunner,
+  table: string,
+  before: Readonly<Record<string, SqlValue>> | undefined,
+  after: Readonly<Record<string, SqlValue>>,
+  hlc: string,
+): Promise<void> {
+  const entityType = ENTITY_OF[table];
+  if (!entityType) return;
+  const key = rowKey(table, after);
+  for (const [col, value] of Object.entries(after)) {
+    if (col === 'hlc' || (before && same(before[col], value))) continue;
+    await tx.exec(
+      `INSERT INTO field_clocks (entity_type, entity_id, field, hlc) VALUES (?, ?, ?, ?)
+       ON CONFLICT(entity_type, entity_id, field) DO UPDATE SET hlc = excluded.hlc`,
+      [entityType, key, col, hlc],
+    );
+  }
+}
+
+const ENTITY_OF: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(TABLES).map(([e, t]) => [t, e]),
+);
+
+async function fieldClocks(
+  db: SqlRunner,
+  entityType: string,
+  key: string,
+): Promise<Record<string, string>> {
+  const rows = await db.query(
+    'SELECT field, hlc FROM field_clocks WHERE entity_type = ? AND entity_id = ?',
+    [entityType, key],
+  );
+  return Object.fromEntries(rows.map((r) => [String(r['field']), String(r['hlc'])]));
+}
+
 /**
  * Applies changes from other devices in one transaction. Returns how many rows changed.
  * Input is untrusted (it came over the network): unknown entity types and columns are
@@ -104,21 +160,60 @@ export async function applyRemoteChanges(
       for (const n of names)
         if (!IDENT.test(n) || !cols.has(n)) throw new Error(`sync: ${table} has no column ${n}`);
       if (c.row['hlc'] !== c.hlc) throw new Error('sync: row and change disagree on the HLC');
+      const fields = c.fields ?? {};
+      for (const [n, h] of Object.entries(fields))
+        if (!cols.has(n) || typeof h !== 'string' || h.length > 80 || h > c.hlc)
+          throw new Error(`sync: bad field clock for ${table}.${n}`);
       const pk = PK[table] ?? ['id'];
       const where = pk.map((k) => `"${k}" = ?`).join(' AND ');
       const keyValues = pk.map((k) => c.row[k] ?? null);
-      const [current] = await tx.query(`SELECT hlc FROM "${table}" WHERE ${where}`, keyValues);
-      if (current && String(current['hlc']) >= c.hlc) continue; // ours is newer or the same
-      const quoted = names.map((n) => `"${n}"`);
-      const updates = names
-        .filter((n) => !pk.includes(n))
-        .map((n) => `"${n}" = excluded."${n}"`)
-        .join(', ');
-      await tx.exec(
-        `INSERT INTO "${table}" (${quoted.join(', ')}) VALUES (${names.map(() => '?').join(', ')})
-         ON CONFLICT(${pk.map((k) => `"${k}"`).join(', ')}) DO UPDATE SET ${updates}`,
-        names.map((n) => c.row[n] ?? null),
-      );
+      const key = rowKey(table, c.row);
+      const remoteClock = (n: string): string => fields[n] ?? c.hlc;
+      const [current] = await tx.query(`SELECT * FROM "${table}" WHERE ${where}`, keyValues);
+      let taken: string[];
+      if (!current) {
+        await upsertRow(tx, table, pk, c.row);
+        taken = names;
+      } else {
+        const local = await fieldClocks(tx, c.entityType, key);
+        const currentHlc = String(current['hlc']);
+        taken = names.filter(
+          (n) =>
+            !pk.includes(n) &&
+            n !== 'hlc' &&
+            remoteClock(n) > (local[n] ?? currentHlc) &&
+            !same(current[n], c.row[n]),
+        );
+        if (!taken.length) {
+          if (c.hlc > currentHlc)
+            await tx.exec(`UPDATE "${table}" SET hlc = ? WHERE ${where}`, [c.hlc, ...keyValues]);
+          continue;
+        }
+        const merged: Record<string, SqlValue> = { ...current };
+        for (const n of taken) merged[n] = c.row[n] ?? null;
+        merged['hlc'] = c.hlc > currentHlc ? c.hlc : currentHlc;
+        // Columns tied by a CHECK (a reminder's trigger and its time) can disagree once mixed.
+        // Then the whole row follows its newer side instead.
+        await tx.exec('SAVEPOINT field_merge');
+        try {
+          await upsertRow(tx, table, pk, merged);
+          await tx.exec('RELEASE field_merge');
+        } catch {
+          await tx.exec('ROLLBACK TO field_merge');
+          await tx.exec('RELEASE field_merge');
+          if (c.hlc <= currentHlc) continue;
+          await upsertRow(tx, table, pk, c.row);
+          taken = names;
+        }
+      }
+      for (const n of taken)
+        if (n !== 'hlc')
+          await tx.exec(
+            `INSERT INTO field_clocks (entity_type, entity_id, field, hlc) VALUES (?, ?, ?, ?)
+             ON CONFLICT(entity_type, entity_id, field) DO UPDATE SET hlc = excluded.hlc
+             WHERE excluded.hlc > field_clocks.hlc`,
+            [c.entityType, key, n, remoteClock(n)],
+          );
       applied += 1;
       if (c.hlc > newest) newest = c.hlc;
     }
@@ -139,6 +234,24 @@ export async function applyRemoteChanges(
   });
 }
 
+async function upsertRow(
+  tx: SqlRunner,
+  table: string,
+  pk: readonly string[],
+  row: Readonly<Record<string, SqlValue>>,
+): Promise<void> {
+  const names = Object.keys(row);
+  const updates = names
+    .filter((n) => !pk.includes(n))
+    .map((n) => `"${n}" = excluded."${n}"`)
+    .join(', ');
+  await tx.exec(
+    `INSERT INTO "${table}" (${names.map((n) => `"${n}"`).join(', ')}) VALUES (${names.map(() => '?').join(', ')})
+     ON CONFLICT(${pk.map((k) => `"${k}"`).join(', ')}) DO UPDATE SET ${updates}`,
+    names.map((n) => row[n] ?? null),
+  );
+}
+
 /**
  * Every synced row as a change, parents first. Wi-Fi "Merge" sends this whole set: applying it
  * is idempotent, so two devices need no cursor of what the other has seen (DESIGN.md §9.3.1).
@@ -150,14 +263,25 @@ export async function allChanges(db: SqlRunner): Promise<SyncChange[]> {
   for (const entityType of ORDER) {
     const table = TABLES[entityType] as string;
     const pk = PK[table] ?? ['id'];
+    const clocks = new Map<string, Record<string, string>>();
+    for (const r of await db.query(
+      'SELECT entity_id, field, hlc FROM field_clocks WHERE entity_type = ?',
+      [entityType],
+    )) {
+      const id = String(r['entity_id']);
+      const m = clocks.get(id) ?? {};
+      m[String(r['field'])] = String(r['hlc']);
+      clocks.set(id, m);
+    }
     for (const row of await db.query(`SELECT * FROM "${table}"`)) {
-      out.push({
-        entityType,
-        entityId: pk.map((k) => String(row[k])).join('|'),
-        hlc: String(row['hlc']),
-        originDeviceId: origin,
-        row,
-      });
+      const entityId = pk.map((k) => String(row[k])).join('|');
+      const hlc = String(row['hlc']);
+      // A clock newer than its row would be refused by the other side; it cannot happen
+      // through this module, so drop it rather than fail the whole sync.
+      const fields = Object.fromEntries(
+        Object.entries(clocks.get(entityId) ?? {}).filter(([n, h]) => h <= hlc && n in row),
+      );
+      out.push({ entityType, entityId, hlc, originDeviceId: origin, row, fields });
     }
   }
   return out;
@@ -168,7 +292,6 @@ export async function syncCounts(db: SqlRunner): Promise<{
   projects: number;
   tasks: number;
   notes: number;
-  attachments: number;
   newestChangeUtc: number | null;
 }> {
   const [r] = await db.query(
@@ -182,8 +305,6 @@ export async function syncCounts(db: SqlRunner): Promise<{
     projects: Number(r?.['projects'] ?? 0),
     tasks: Number(r?.['tasks'] ?? 0),
     notes: Number(r?.['notes'] ?? 0),
-    // Attachments (vault files) do not exist yet.
-    attachments: 0,
     newestChangeUtc: r?.['newest'] == null ? null : Number(r['newest']),
   };
 }

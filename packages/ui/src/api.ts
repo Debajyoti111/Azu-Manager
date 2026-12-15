@@ -171,7 +171,6 @@ export interface SyncCounts {
   readonly projects: number;
   readonly tasks: number;
   readonly notes: number;
-  readonly attachments: number;
   readonly newestChangeUtc: number | null;
 }
 

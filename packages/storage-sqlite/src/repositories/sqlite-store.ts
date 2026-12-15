@@ -19,6 +19,7 @@ import {
   type XpAward,
 } from '@azu/core';
 import type { SqlRunner, SqliteExecutor } from '../driver.js';
+import { stampChangedFields } from '../sync.js';
 import {
   occurrenceToRow,
   projectToRow,
@@ -108,6 +109,10 @@ class SqliteUnitOfWork implements UnitOfWork {
   /** Upsert one row and its changelog entry in the same transaction (§5 outbox). */
   private async write(table: SyncedTable, pk: string, row: RowObject): Promise<void> {
     const cols = Object.keys(row);
+    const [before] = await this.tx.query(`SELECT * FROM ${table} WHERE ${pk} = ?`, [
+      row[pk] ?? null,
+    ]);
+    await stampChangedFields(this.tx, table, before, row, row['hlc'] as string);
     const placeholders = cols.map(() => '?').join(', ');
     const updates = cols
       .filter((c) => c !== pk)

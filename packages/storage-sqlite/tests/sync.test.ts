@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { parseCivilDate, parseWallTime, TaskService, unwrap } from '@azu/core';
-import { applyRemoteChanges, syncOnce, type SyncChange, type SyncTransport } from '../src/index.js';
+import {
+  allChanges,
+  applyRemoteChanges,
+  syncOnce,
+  type SyncChange,
+  type SyncTransport,
+} from '../src/index.js';
 import { freshStore } from './support.js';
 
 async function device(seed: number) {
@@ -51,6 +57,56 @@ const once = (title: string) => ({
 });
 
 describe('sync merge', () => {
+  it('Wi-Fi merge keeps edits to different fields of one task from both devices', async () => {
+    const a = await device(1);
+    const b = await device(2);
+    const task = unwrap(await a.service.createTask(once('Plan trip')));
+    await applyRemoteChanges(b.db, await allChanges(a.db));
+    a.clock.advance(1_000);
+    unwrap(await a.service.updateTask(task.id, { title: 'Plan the trip' }));
+    b.clock.advance(5_000);
+    unwrap(await b.service.updateTask(task.id, { description: 'Book trains first' }));
+    const fromA = await allChanges(a.db);
+    const fromB = await allChanges(b.db);
+    await applyRemoteChanges(a.db, fromB);
+    await applyRemoteChanges(b.db, fromA);
+    const read = (d: typeof a) =>
+      d.raw.prepare('SELECT title, description, hlc FROM tasks WHERE id = ?').get(task.id);
+    expect(read(a)).toMatchObject({ title: 'Plan the trip', description: 'Book trains first' });
+    expect(read(b)).toEqual(read(a));
+    // Replaying both sets changes nothing.
+    await applyRemoteChanges(a.db, fromB);
+    await applyRemoteChanges(b.db, fromA);
+    expect(read(b)).toEqual(read(a));
+  });
+
+  it('the same field edited on both sides keeps the later edit', async () => {
+    const a = await device(1);
+    const b = await device(2);
+    const task = unwrap(await a.service.createTask(once('Plan trip')));
+    await applyRemoteChanges(b.db, await allChanges(a.db));
+    b.clock.advance(1_000);
+    unwrap(await b.service.updateTask(task.id, { title: 'B title' }));
+    a.clock.advance(5_000);
+    unwrap(await a.service.updateTask(task.id, { title: 'A title' }));
+    const fromA = await allChanges(a.db);
+    await applyRemoteChanges(a.db, await allChanges(b.db));
+    await applyRemoteChanges(b.db, fromA);
+    expect(a.titles()).toEqual(['A title']);
+    expect(b.titles()).toEqual(['A title']);
+  });
+
+  it('refuses a field clock newer than its row', async () => {
+    const a = await device(1);
+    const b = await device(2);
+    unwrap(await a.service.createTask(once('Plan trip')));
+    const [c] = (await allChanges(a.db)).filter((x) => x.entityType === 'task');
+    if (!c) throw new Error('no task');
+    await expect(
+      applyRemoteChanges(b.db, [{ ...c, fields: { title: `${c.hlc}z` } }]),
+    ).rejects.toThrow(/bad field clock/);
+  });
+
   it('two devices converge, the later edit wins, and replays change nothing', async () => {
     const a = await device(1);
     const b = await device(2);

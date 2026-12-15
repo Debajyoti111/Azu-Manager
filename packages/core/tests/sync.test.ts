@@ -167,7 +167,7 @@ describe('syncBlocker', () => {
 });
 
 describe('consentPlan', () => {
-  const none = { projects: 0, tasks: 0, notes: 0, attachments: 0, newestChangeUtc: null };
+  const none = { projects: 0, tasks: 0, notes: 0, newestChangeUtc: null };
   const some = { ...none, tasks: 3, newestChangeUtc: 1 };
 
   it('asks only when both sides have data', () => {

@@ -215,6 +215,7 @@ export function restoreBackup(
   db.execScript('BEGIN IMMEDIATE');
   try {
     db.execScript('PRAGMA defer_foreign_keys = ON');
+    db.run('DELETE FROM field_clocks');
     for (const table of ['reminder_firings', ...[...BACKUP_TABLES].reverse()])
       db.run(`DELETE FROM "${table}"`);
     const counts: Record<string, number> = {};
