@@ -23,3 +23,5 @@ export * from './engines/schedule-engine.js';
 export * from './engines/gamification-engine.js';
 export * from './quick-add/parser.js';
 export * from './services/task-service.js';
+export * from './sync/merge-engine.js';
+export * from './sync/pairing.js';
