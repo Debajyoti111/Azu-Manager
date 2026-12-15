@@ -1,6 +1,6 @@
 {
-  "name": "Azu Manager",
-  "short_name": "Azu",
+  "name": "Questline",
+  "short_name": "Questline",
   "description": "Tasks, habits and projects that stay on your device.",
   "start_url": "./",
   "scope": "./",

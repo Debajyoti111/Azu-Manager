@@ -5,7 +5,7 @@ import type { MirrorEntry, ReminderPlugin } from '@azu/app-shell';
 const MAX_TIMER_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Web reminders (§8.1): honest about the limit. Timers run only while an Azu tab is open,
+ * Web reminders (§8.1): honest about the limit. Timers run only while a Questline tab is open,
  * so the browser shows a reminder only then; the app says so in Settings. Timers are armed
  * for the next 24 hours and the app re-syncs the window every hour.
  */
@@ -55,7 +55,7 @@ export function createWebReminderPlugin(nowMs: () => number = () => Date.now()):
 
 export const webNotifications: NotificationsApi = {
   limitation:
-    'In the browser, reminders appear only while an Azu tab is open. For reminders that always arrive, use the Android or Windows app.',
+    'In the browser, reminders appear only while a Questline tab is open. For reminders that always arrive, use the Android or Windows app.',
   status: () => {
     const granted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
     return Promise.resolve({

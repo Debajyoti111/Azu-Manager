@@ -183,7 +183,7 @@ export function RemindersSection({
       </div>
       {delivery === 'alarm' && access && !access.exactAlarms && (
         <p className="azu-muted">
-          Alarms may be a few minutes late. Turn on <em>Alarms &amp; reminders</em> for Azu.{' '}
+          Alarms may be a few minutes late. Turn on <em>Alarms &amp; reminders</em> for Questline.{' '}
           <button
             type="button"
             className="azu-text-button"

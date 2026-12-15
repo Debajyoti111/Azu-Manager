@@ -84,7 +84,7 @@ export function BackupSection() {
             disabled={busy}
             onClick={act('Choosing a folder', async () =>
               (await backups.pickFolder?.())
-                ? 'Azu will save a backup there every day you make changes.'
+                ? 'Questline will save a backup there every day you make changes.'
                 : null,
             )}
           >

@@ -81,8 +81,9 @@ export function ProgressScreen({
           Sync across devices
         </h2>
         <p className="azu-muted">
-          Google Drive sync is built into Azu&apos;s storage but not switched on in this version: it
-          needs a Google sign-in set up for the app. Until then, move data with a backup file.
+          Google Drive sync is built into Questline&apos;s storage but not switched on in this
+          version: it needs a Google sign-in set up for the app. Until then, move data with a backup
+          file.
         </p>
         <button type="button" className="azu-button" disabled>
           Connect Google Drive (coming soon)
@@ -92,7 +93,7 @@ export function ProgressScreen({
       <TesterReport version={version} />
       <section className="azu-group">
         <h2 className="azu-group-title">About</h2>
-        <p className="azu-muted">Azu Manager {version}. Your data stays on this device.</p>
+        <p className="azu-muted">Questline {version}. Your data stays on this device.</p>
       </section>
     </>,
   );
@@ -213,8 +214,8 @@ function PasswordPanel() {
         {has
           ? 'This account asks for its password when it opens.'
           : 'Anyone with this device can open this account.'}{' '}
-        A password keeps other people using Azu on this device out. It does not encrypt the data
-        file.
+        A password keeps other people using Questline on this device out. It does not encrypt the
+        data file.
       </p>
       {mode === 'idle' ? (
         <div className="azu-inline">

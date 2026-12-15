@@ -116,7 +116,7 @@ pub fn run() {
         .setup(|app| {
             // Scheduled toasts need a registered app user model ID (unpackaged app, §8.1).
             #[cfg(windows)]
-            if let Err(e) = win_toast::register_aumid("Azu Manager", None) {
+            if let Err(e) = win_toast::register_aumid("Questline", None) {
                 eprintln!("toast registration failed: {e:?}");
             }
             // No database opens here: the webview picks an account first, and the account's
@@ -153,5 +153,5 @@ pub fn run() {
             win_toast::win_open_notification_settings,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Azu Manager");
+        .expect("error while running Questline");
 }

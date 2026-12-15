@@ -244,7 +244,7 @@ mod tests {
     #[test]
     #[ignore = "shows real Windows toasts"]
     fn live_toast() {
-        register_aumid("Azu Manager", None).unwrap();
+        register_aumid("Questline", None).unwrap();
         let now = crate::now_ms();
         let mut alarm = entry("Smoke test alarm", "alarm");
         alarm.fire_at_utc = now + 30_000;

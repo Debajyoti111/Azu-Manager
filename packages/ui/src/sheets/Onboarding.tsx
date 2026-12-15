@@ -55,7 +55,7 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
         </p>
         {step === 'habits' && (
           <>
-            <h1 id="azu-onb-title">Welcome to Azu</h1>
+            <h1 id="azu-onb-title">Welcome to Questline</h1>
             <p>Start with a habit or two. You can change or remove them any time.</p>
             <SampleHabits onDone={next} />
           </>
@@ -63,7 +63,10 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
         {step === 'reminders' && api.notifications && (
           <>
             <h1 id="azu-onb-title">Reminders</h1>
-            <p>Azu can remind you and ring alarms for tasks with a time. It needs your OK first.</p>
+            <p>
+              Questline can remind you and ring alarms for tasks with a time. It needs your OK
+              first.
+            </p>
             {api.notifications.limitation && (
               <p className="azu-muted">{api.notifications.limitation}</p>
             )}
@@ -84,8 +87,8 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
               <div className="azu-hero">
                 <p>
                   Phones from {device?.maker} often stop apps in the background, which delays
-                  reminders. Set Azu&apos;s battery use to <strong>Unrestricted</strong>. Steps for
-                  your phone: {tip}
+                  reminders. Set Questline&apos;s battery use to <strong>Unrestricted</strong>.
+                  Steps for your phone: {tip}
                 </p>
                 {api.device && (
                   <button
@@ -93,7 +96,7 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
                     className="azu-text-button"
                     onClick={() => void api.device?.openAppSettings()}
                   >
-                    Open Azu&apos;s settings
+                    Open Questline&apos;s settings
                   </button>
                 )}
               </div>
@@ -105,7 +108,7 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
             <h1 id="azu-onb-title">Keep a copy</h1>
             <p>
               Your data lives only on this device. Pick a folder, for example one your cloud drive
-              syncs, and Azu saves a backup there every day you use it.
+              syncs, and Questline saves a backup there every day you use it.
             </p>
             <button
               type="button"

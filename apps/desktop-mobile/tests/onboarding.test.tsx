@@ -30,7 +30,7 @@ describe('first run and tester report', () => {
     const env = await testApi(undefined, { onboarded: false });
     render(<AzuApp api={{ ...env.api, notifications, device: fakeDevice([]) }} appVersion="t" />);
 
-    await screen.findByRole('heading', { name: 'Welcome to Azu' });
+    await screen.findByRole('heading', { name: 'Welcome to Questline' });
     fireEvent.click(screen.getByRole('button', { name: 'Add these habits' }));
     await screen.findByRole('heading', { name: 'Reminders' });
     expect(await screen.findByText(/dontkillmyapp\.com\/xiaomi/)).toBeTruthy();

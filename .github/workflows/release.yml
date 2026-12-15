@@ -36,11 +36,11 @@ jobs:
         run: |
           exe="$(find apps/desktop-mobile/src-tauri/target/release/bundle/nsis -name '*-setup.exe' | head -1)"
           test -n "$exe"
-          mkdir -p out && cp "$exe" out/Azu-Manager-Setup.exe
+          mkdir -p out && cp "$exe" out/Questline-Setup.exe
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
-          path: out/Azu-Manager-Setup.exe
+          path: out/Questline-Setup.exe
           retention-days: 7
 
   android:
@@ -86,11 +86,11 @@ jobs:
           test -n "$apk" || { echo "::error::no signed release APK found"; exit 1; }
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
           bash scripts/check-16kb.sh "$apk"
-          mkdir -p out && cp "$apk" out/Azu-Manager.apk
+          mkdir -p out && cp "$apk" out/Questline.apk
       - uses: actions/upload-artifact@v4
         with:
           name: release-android
-          path: out/Azu-Manager.apk
+          path: out/Questline.apk
           retention-days: 7
 
   publish:
@@ -111,5 +111,5 @@ jobs:
         run: |
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Azu Manager $TAG" \
-            --generate-notes $pre out/Azu-Manager-Setup.exe out/Azu-Manager.apk
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Questline $TAG" \
+            --generate-notes $pre out/Questline-Setup.exe out/Questline.apk

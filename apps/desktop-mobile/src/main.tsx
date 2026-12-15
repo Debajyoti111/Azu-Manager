@@ -136,7 +136,7 @@ function failed(e: unknown): void {
   // The database refused to open (read-only after a failed migration, §5): say so plainly.
   root.render(
     <main className="azu-content" role="alert">
-      <h1>Azu could not open your data</h1>
+      <h1>Questline could not open your data</h1>
       <p>{e instanceof Error ? e.message : String(e)}</p>
       <p>Your data has not been changed. Please update the app or report it as a GitHub issue.</p>
     </main>,

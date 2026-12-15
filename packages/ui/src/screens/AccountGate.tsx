@@ -59,7 +59,7 @@ export function AccountGate({
     <div className="azu-app azu-gate">
       <main className="azu-gate-panel">
         <div className="azu-gate-brand" aria-hidden="true">
-          <span className="azu-brand-mark">A</span> Azu
+          <span className="azu-brand-mark">Q</span> Questline
         </div>
         {view.kind === 'loading' && (
           <p className="azu-muted" role="status">
@@ -68,7 +68,7 @@ export function AccountGate({
         )}
         {view.kind === 'error' && (
           <div role="alert">
-            <h1>Azu could not read its accounts</h1>
+            <h1>Questline could not read its accounts</h1>
             <p>{view.message}</p>
             <p className="azu-muted">Nothing was changed. Restore from a backup if it persists.</p>
           </div>
@@ -134,7 +134,7 @@ function AccountList({
 }) {
   return (
     <>
-      <h1>Who is using Azu?</h1>
+      <h1>Who is using Questline?</h1>
       <ul className="azu-account-list">
         {state.accounts.map((a) => (
           <li key={a.id}>
@@ -321,7 +321,7 @@ function CreateAccount({
   return (
     <form className="azu-form" onSubmit={next}>
       <p className="azu-muted">
-        {first ? 'Set up Azu' : 'New account'} · Step {index + 1} of {steps.length}
+        {first ? 'Set up Questline' : 'New account'} · Step {index + 1} of {steps.length}
       </p>
       {step === 'style' && (
         <>
@@ -381,7 +381,7 @@ function CreateAccount({
               className="azu-input"
               value={nickname}
               maxLength={40}
-              placeholder="What Azu calls you"
+              placeholder="What Questline calls you"
               onChange={(e) => {
                 setNickname(e.target.value);
               }}
@@ -401,8 +401,8 @@ function CreateAccount({
         <>
           <h1>Lock this account?</h1>
           <p className="azu-muted">
-            With a password, Azu asks for it before this account opens, and slows down wrong
-            guesses. Forget it and this account cannot be opened in Azu, so keep it safe.
+            With a password, Questline asks for it before this account opens, and slows down wrong
+            guesses. Forget it and this account cannot be opened in Questline, so keep it safe.
           </p>
           <div className="azu-segmented" role="group" aria-label="Password">
             <button

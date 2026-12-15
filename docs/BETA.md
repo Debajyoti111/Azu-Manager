@@ -1,19 +1,19 @@
-# Azu Manager closed beta
+# Questline closed beta
 
 Version `0.1.0-beta.1`. Thank you for testing. Your data stays on your device.
 
 ## Install on Windows (10 or 11)
 
-1. Download `Azu-Manager-Setup.exe` from the latest GitHub Release.
+1. Download `Questline-Setup.exe` from the latest GitHub Release.
 2. Run it. The installer is not code-signed yet, so Windows SmartScreen shows "Windows protected your PC".
 3. Select **More info**, then **Run anyway**.
-4. Follow the installer. Azu Manager appears in the Start menu.
+4. Follow the installer. Questline appears in the Start menu.
 
 To update, run the new installer. Your data is kept.
 
 ## Install on Android (10 or newer)
 
-1. On the phone, download `Azu-Manager.apk` from the latest GitHub Release.
+1. On the phone, download `Questline.apk` from the latest GitHub Release.
 2. Open the file. Android asks to allow installs from this source (your browser or file manager).
 3. Turn on **Allow from this source**, go back, and select **Install**.
 4. If Play Protect warns about an unknown app, select **More details**, then **Install anyway**.
@@ -27,7 +27,7 @@ Each update is signed with the same key, so it installs over the old version and
 - The Windows installer is unsigned, so SmartScreen warns on each new version.
 - Google Drive sync is not ready ("coming soon" in Settings). Use backups to move data.
 - No AI assistant, attachments, encrypted backups or app lock yet.
-- Some phones (Xiaomi, Samsung and others) stop background apps. If reminders are late, allow Azu Manager to run in the background in the phone's battery settings.
+- Some phones (Xiaomi, Samsung and others) stop background apps. If reminders are late, allow Questline to run in the background in the phone's battery settings.
 - If you forget an account password, that account's data cannot be recovered. Make backups.
 - Beta data formats can change. Keep a backup before you install a new beta.
 
@@ -79,4 +79,4 @@ Add these in the repository under Settings → Secrets and variables → Actions
 1. Set the version in `package.json`, `apps/*/package.json`, `tauri.conf.json` and `src-tauri/Cargo.toml`. Raise `bundle.android.versionCode` in `tauri.conf.json` by 1.
 2. Push a tag such as `v0.1.0-beta.1`. `.github/workflows/release.yml` builds both files and makes a GitHub Release. A tag with `-` is marked pre-release.
 
-The release keeps stable asset names: `Azu-Manager-Setup.exe` and `Azu-Manager.apk`.
+The release keeps stable asset names: `Questline-Setup.exe` and `Questline.apk`.

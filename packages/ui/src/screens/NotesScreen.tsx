@@ -28,7 +28,9 @@ export function NotesScreen() {
         {data.state === 'ready' &&
           (data.data.length === 0 ? (
             <Empty title="Keep ideas next to your tasks">
-              <p className="azu-muted">Notes stay on this device, like everything else in Azu.</p>
+              <p className="azu-muted">
+                Notes stay on this device, like everything else in Questline.
+              </p>
             </Empty>
           ) : (
             <ul className="azu-list azu-note-grid">

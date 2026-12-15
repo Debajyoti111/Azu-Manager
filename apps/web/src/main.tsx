@@ -99,7 +99,7 @@ async function start(): Promise<void> {
         initialAvatar={earlierAvatar()}
         onOpen={() => {
           boot().catch((e: unknown) => {
-            message('Azu could not start', e instanceof Error ? e.message : String(e));
+            message('Questline could not start', e instanceof Error ? e.message : String(e));
           });
         }}
       />
@@ -162,16 +162,16 @@ async function boot(): Promise<void> {
  */
 function run(): void {
   if (!('locks' in navigator)) {
-    message('Browser not supported', 'Azu needs a current Chrome, Edge, Firefox or Safari.');
+    message('Browser not supported', 'Questline needs a current Chrome, Edge, Firefox or Safari.');
     return;
   }
   void navigator.locks.request('azu-db', { ifAvailable: true }, (lock) => {
     if (!lock) {
-      message('Azu is open in another tab', 'Close the other tab, then reload this one.');
+      message('Questline is open in another tab', 'Close the other tab, then reload this one.');
       return undefined;
     }
     start().catch((e: unknown) => {
-      message('Azu could not start', e instanceof Error ? e.message : String(e));
+      message('Questline could not start', e instanceof Error ? e.message : String(e));
     });
     return new Promise<never>(() => undefined);
   });

@@ -163,8 +163,8 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
       </main>
       <nav className="azu-tabs" aria-label="Main" aria-hidden={covered} inert={covered}>
         <div className="azu-brand" aria-hidden="true">
-          <span className="azu-brand-mark">A</span>
-          Azu
+          <span className="azu-brand-mark">Q</span>
+          Questline
         </div>
         {TABS.map(({ tab, label }) =>
           tab === 'profile' ? (

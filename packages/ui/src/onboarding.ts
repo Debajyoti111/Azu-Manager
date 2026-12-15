@@ -81,7 +81,7 @@ export function testerReportText(
   device: DeviceInfo | null,
 ): string {
   const lines = [
-    'Azu Manager tester report',
+    'Questline tester report',
     `App version: ${appVersion}`,
     device ? `Phone: ${device.maker}, Android ${device.osVersion}` : 'Phone: unknown',
     `Days with something completed (last 30): ${String(facts.activeDays)}`,

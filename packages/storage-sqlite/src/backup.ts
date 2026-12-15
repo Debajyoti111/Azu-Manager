@@ -208,7 +208,7 @@ export function restoreBackup(
   if (manifest.schemaVersion !== current)
     throw invalid(
       manifest.schemaVersion > current
-        ? 'this backup is from a newer Azu; update the app first'
+        ? 'this backup is from a newer Questline; update the app first'
         : `this backup uses schema ${manifest.schemaVersion}; restore it in the Android or Windows app`,
     );
   db.execScript('PRAGMA foreign_keys = ON');

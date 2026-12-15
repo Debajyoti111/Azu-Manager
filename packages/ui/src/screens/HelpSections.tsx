@@ -57,8 +57,8 @@ export function RemindersHelp() {
       </ul>
       {tip && (
         <p className="azu-muted">
-          {device?.maker} phones may stop Azu in the background. Set battery use to Unrestricted;
-          steps at {tip}.
+          {device?.maker} phones may stop Questline in the background. Set battery use to
+          Unrestricted; steps at {tip}.
         </p>
       )}
       {api.device && (
@@ -67,7 +67,7 @@ export function RemindersHelp() {
           className="azu-text-button"
           onClick={() => void api.device?.openAppSettings()}
         >
-          Open Azu&apos;s system settings
+          Open Questline&apos;s system settings
         </button>
       )}
     </section>

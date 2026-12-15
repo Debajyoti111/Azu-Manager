@@ -83,7 +83,7 @@ export function webBackups(db: WorkerDb, prefs: PrefsPort, appVersion: string): 
       const file = await pickFile();
       if (!file) return { outcome: 'cancelled' };
       if (file.size > MAX_FILE_BYTES)
-        return { outcome: 'failed', message: 'That file is too large to be an Azu backup.' };
+        return { outcome: 'failed', message: 'That file is too large to be a Questline backup.' };
       const bytes = new Uint8Array(await file.arrayBuffer());
       const now = Date.now();
       await keepPreRestoreCopy(await db.exportBackup(appVersion, now), now);
