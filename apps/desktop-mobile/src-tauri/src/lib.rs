@@ -5,6 +5,7 @@ mod accounts;
 mod backup;
 mod files;
 mod sync;
+mod vault;
 mod win_toast;
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -126,6 +127,7 @@ pub fn run() {
             app.manage(DbState::default());
             app.manage(accounts::RegistryLock::default());
             app.manage(sync::SyncState::default());
+            app.manage(backup::PendingRestore::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -157,6 +159,7 @@ pub fn run() {
             files::spike_write_to_folder,
             backup::backup_export,
             backup::backup_import,
+            backup::backup_unlock,
             backup::backup_pick_folder,
             backup::backup_to_folder,
             backup::backup_status,

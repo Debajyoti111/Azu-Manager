@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use argon2::Argon2;
+
+use crate::vault::{self, Key, KeySlots, VaultError};
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 use azu_db::Db;
 use serde::{Deserialize, Serialize};
@@ -78,6 +80,10 @@ struct Account {
     /// Argon2id hash of the recovery key, which can reset a forgotten password (DESIGN.md §9.3.1).
     #[serde(default)]
     recovery_hash: Option<String>,
+    /// The backup key wrapped by the password and the recovery key (`vault`). None until a
+    /// password-locked profile is first opened with its password.
+    #[serde(default)]
+    backup_keys: Option<KeySlots>,
     #[serde(default)]
     failed_attempts: u32,
     #[serde(default)]
@@ -131,6 +137,8 @@ pub struct Session {
     pub id: String,
     pub dir: PathBuf,
     pub db: Result<Db, String>,
+    /// The unwrapped backup key, in memory only while the profile is open.
+    pub backup: Option<(Key, KeySlots)>,
 }
 
 #[derive(Default)]
@@ -320,7 +328,11 @@ fn save(dir: &Path, reg: &Registry) -> Result<(), AccountError> {
     std::fs::rename(&tmp, dir.join(REGISTRY)).map_err(io)
 }
 
-fn open_session(root: &Path, a: &Account) -> Result<Session, AccountError> {
+fn open_session(
+    root: &Path,
+    a: &Account,
+    backup: Option<(Key, KeySlots)>,
+) -> Result<Session, AccountError> {
     let rel = checked_dir(a)?;
     let dir = if rel.is_empty() {
         root.to_path_buf()
@@ -339,7 +351,43 @@ fn open_session(root: &Path, a: &Account) -> Result<Session, AccountError> {
         id: a.id.clone(),
         dir,
         db,
+        backup,
     })
+}
+
+fn vault_err(e: VaultError) -> AccountError {
+    match e {
+        VaultError::Internal(m) => AccountError::new("internal", m),
+        _ => AccountError::new("internal", "The backup key could not be read."),
+    }
+}
+
+/// The profile's backup key after a correct password. A profile without slots (made before
+/// encrypted backups) or with a damaged wrap gets a new key; the caller saves the registry.
+fn unlock_backup(
+    a: &mut Account,
+    password: Option<&str>,
+) -> Result<Option<(Key, KeySlots)>, AccountError> {
+    let (Some(_), Some(p)) = (&a.password_hash, password) else {
+        return Ok(None);
+    };
+    if let Some(s) = &a.backup_keys
+        && let Ok(k) = vault::unwrap(&s.password, &s.key_id, p)
+    {
+        return Ok(Some((k, s.clone())));
+    }
+    let (key, slots) = vault::new_slots(p).map_err(vault_err)?;
+    a.backup_keys = Some(slots.clone());
+    Ok(Some((key, slots)))
+}
+
+/// Puts a changed backup key into the open session, when that session is this account's.
+fn set_session_backup<R: Runtime>(app: &AppHandle<R>, id: &str, b: Option<(Key, KeySlots)>) {
+    if let Some(s) = app.state::<DbState>().lock().as_mut()
+        && s.id == id
+    {
+        s.backup = b;
+    }
 }
 
 /// Wrong-guess bookkeeping, saved before the answer goes back so a restart does not reset it.
@@ -419,7 +467,7 @@ fn new_recovery_key() -> Result<String, AccountError> {
 }
 
 /// Accepts what a person types: any case, spaces or dashes, and the usual look-alikes.
-fn normalised_recovery_key(raw: &str) -> Result<String, AccountError> {
+pub(crate) fn normalised_recovery_key(raw: &str) -> Result<String, AccountError> {
     let mut out = String::with_capacity(25);
     for ch in raw.chars() {
         let c = match ch.to_ascii_uppercase() {
@@ -494,17 +542,13 @@ pub async fn account_create<R: Runtime>(
         let username = checked_username(&input.username)?;
         let nickname = checked_nickname(&input.nickname)?;
         let avatar = checked_avatar(&input.avatar)?;
-        let password_hash = match input.password.as_deref() {
-            Some(p) => Some(hash_password(checked_password(p)?)?),
-            None => None,
-        };
         insert_account(
             &app,
             username,
             nickname,
             avatar,
             input.style,
-            password_hash,
+            input.password.as_deref(),
             None,
         )
     })
@@ -527,14 +571,13 @@ pub(crate) fn create_imported<R: Runtime>(
         ));
     }
     let username = checked_username(username)?;
-    let password_hash = Some(hash_password(checked_password(password)?)?);
     insert_account(
         app,
         username.clone(),
         username,
         serde_json::json!({ "kind": "none" }),
         Style::Neon,
-        password_hash,
+        Some(password),
         Some(profile_id.to_string()),
     )
 }
@@ -545,9 +588,13 @@ fn insert_account<R: Runtime>(
     nickname: String,
     avatar: Value,
     style: Style,
-    password_hash: Option<String>,
+    password: Option<&str>,
     imported_profile_id: Option<String>,
 ) -> Result<AccountSummary, AccountError> {
+    let password_hash = match password {
+        Some(p) => Some(hash_password(checked_password(p)?)?),
+        None => None,
+    };
     {
         let root = data_dir(app)?;
         let lock = app.state::<RegistryLock>();
@@ -579,7 +626,7 @@ fn insert_account<R: Runtime>(
         } else {
             format!("accounts/{id}")
         };
-        let account = Account {
+        let mut account = Account {
             id: id.clone(),
             profile_id: match imported_profile_id {
                 Some(p) => p,
@@ -592,11 +639,13 @@ fn insert_account<R: Runtime>(
             dir,
             password_hash,
             recovery_hash: None,
+            backup_keys: None,
             failed_attempts: 0,
             locked_until_ms: 0,
             created_at_ms: now_ms(),
         };
-        let session = open_session(&root, &account)?;
+        let backup = unlock_backup(&mut account, password)?;
+        let session = open_session(&root, &account, backup)?;
         let summary = AccountSummary::from(&account);
         reg.accounts.push(account);
         reg.last_used = Some(id);
@@ -624,7 +673,8 @@ pub async fn account_open<R: Runtime>(
             .position(|a| a.id == id)
             .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
         check_password(&root, &mut reg, idx, password.as_deref())?;
-        let session = open_session(&root, &reg.accounts[idx])?;
+        let backup = unlock_backup(&mut reg.accounts[idx], password.as_deref())?;
+        let session = open_session(&root, &reg.accounts[idx], backup)?;
         reg.last_used = Some(id);
         save(&root, &reg)?;
         *app.state::<DbState>().lock() = Some(session);
@@ -701,8 +751,26 @@ pub async fn account_set_password<R: Runtime>(
             .position(|a| a.id == id)
             .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
         check_password(&root, &mut reg, idx, current.as_deref())?;
-        reg.accounts[idx].password_hash = next_hash;
-        save(&root, &reg)
+        let a = &mut reg.accounts[idx];
+        let unlocked = unlock_backup(a, current.as_deref())?;
+        // The same backup key under the new password, so older backups still open with it
+        // or the recovery key. No password: backups go back to plain files.
+        let backup = match next.as_deref() {
+            Some(n) => {
+                let (key, mut slots) = match unlocked {
+                    Some(x) => x,
+                    None => vault::new_slots(n).map_err(vault_err)?,
+                };
+                slots.password = vault::wrap(&key, &slots.key_id, n).map_err(vault_err)?;
+                Some((key, slots))
+            }
+            None => None,
+        };
+        a.backup_keys = backup.as_ref().map(|(_, s)| s.clone());
+        a.password_hash = next_hash;
+        save(&root, &reg)?;
+        set_session_backup(&app, &id, backup);
+        Ok(())
     })
     .await
     .map_err(|e| AccountError::new("internal", e.to_string()))?
@@ -734,8 +802,15 @@ pub async fn account_create_recovery_key<R: Runtime>(
         }
         check_password(&root, &mut reg, idx, Some(&password))?;
         let key = new_recovery_key()?;
-        reg.accounts[idx].recovery_hash = Some(hash_password(&normalised_recovery_key(&key)?)?);
+        let typed = normalised_recovery_key(&key)?;
+        let a = &mut reg.accounts[idx];
+        let (backup_key, mut slots) = unlock_backup(a, Some(&password))?
+            .ok_or_else(|| AccountError::new("internal", "The backup key is missing."))?;
+        slots.recovery = Some(vault::wrap(&backup_key, &slots.key_id, &typed).map_err(vault_err)?);
+        a.backup_keys = Some(slots.clone());
+        a.recovery_hash = Some(hash_password(&typed)?);
         save(&root, &reg)?;
+        set_session_backup(&app, &id, Some((backup_key, slots)));
         Ok(key)
     })
     .await
@@ -757,7 +832,7 @@ pub async fn account_reset_password<R: Runtime>(
         let lock = app.state::<RegistryLock>();
         let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
         let mut reg = load(&root)?;
-        reset_password(&root, &mut reg, &id, &recovery_key, next_hash)
+        reset_password(&root, &mut reg, &id, &recovery_key, &next, next_hash)
     })
     .await
     .map_err(|e| AccountError::new("internal", e.to_string()))?
@@ -768,6 +843,7 @@ fn reset_password(
     reg: &mut Registry,
     id: &str,
     recovery_key: &str,
+    next: &str,
     next_hash: String,
 ) -> Result<(), AccountError> {
     let idx = reg
@@ -791,7 +867,25 @@ fn reset_password(
         &stored,
         "That recovery key is not right.",
     )?;
-    reg.accounts[idx].password_hash = Some(next_hash);
+    let a = &mut reg.accounts[idx];
+    // Rewrap the backup key under the new password. Without a recovery wrap the key is lost
+    // with the old password; the next sign-in makes a new one and older backups need the
+    // old password.
+    a.backup_keys = match (a.backup_keys.take(), given.as_deref()) {
+        (Some(mut s), Some(typed)) => match s
+            .recovery
+            .as_ref()
+            .map(|r| vault::unwrap(r, &s.key_id, typed))
+        {
+            Some(Ok(k)) => {
+                s.password = vault::wrap(&k, &s.key_id, next).map_err(vault_err)?;
+                Some(s)
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    a.password_hash = Some(next_hash);
     save(root, reg)
 }
 
@@ -891,6 +985,7 @@ mod tests {
             dir: String::new(),
             password_hash: password.map(|p| hash_password(p).unwrap()),
             recovery_hash: None,
+            backup_keys: None,
             failed_attempts: 0,
             locked_until_ms: 0,
             created_at_ms: 0,
@@ -1008,10 +1103,26 @@ mod tests {
             accounts: vec![a],
         };
         let next = hash_password("new password").unwrap();
-        let e = reset_password(tmp.path(), &mut reg, &id, "garbage", next.clone()).unwrap_err();
+        let e = reset_password(
+            tmp.path(),
+            &mut reg,
+            &id,
+            "garbage",
+            "new password",
+            next.clone(),
+        )
+        .unwrap_err();
         assert_eq!(e.code, "wrong_password");
         assert_eq!(reg.accounts[0].failed_attempts, 1);
-        reset_password(tmp.path(), &mut reg, &id, &key.to_lowercase(), next).unwrap();
+        reset_password(
+            tmp.path(),
+            &mut reg,
+            &id,
+            &key.to_lowercase(),
+            "new password",
+            next,
+        )
+        .unwrap();
         assert!(check_password(tmp.path(), &mut reg, 0, Some("new password")).is_ok());
         assert_eq!(reg.accounts[0].failed_attempts, 0);
     }
@@ -1026,7 +1137,42 @@ mod tests {
             last_used: None,
             accounts: vec![a],
         };
-        let e = reset_password(tmp.path(), &mut reg, &id, "x", String::new()).unwrap_err();
+        let e = reset_password(tmp.path(), &mut reg, &id, "x", "", String::new()).unwrap_err();
         assert_eq!(e.code, "no_recovery_key");
+    }
+
+    #[test]
+    fn the_backup_key_survives_password_change_by_recovery_key() {
+        let tmp = tempfile::tempdir().unwrap();
+        let key = new_recovery_key().unwrap();
+        let typed = normalised_recovery_key(&key).unwrap();
+        let mut a = account(Some("old password"));
+        let (backup_key, mut slots) = unlock_backup(&mut a, Some("old password"))
+            .unwrap()
+            .unwrap();
+        slots.recovery = Some(vault::wrap(&backup_key, &slots.key_id, &typed).unwrap());
+        a.backup_keys = Some(slots.clone());
+        a.recovery_hash = Some(hash_password(&typed).unwrap());
+        let id = a.id.clone();
+        let mut reg = Registry {
+            version: REGISTRY_VERSION,
+            last_used: None,
+            accounts: vec![a],
+        };
+        let next = hash_password("new password").unwrap();
+        reset_password(tmp.path(), &mut reg, &id, &key, "new password", next).unwrap();
+        let (k, s) = unlock_backup(&mut reg.accounts[0], Some("new password"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(s.key_id, slots.key_id);
+        assert_eq!(*k, *backup_key);
+        assert!(vault::unwrap(&s.password, &s.key_id, "old password").is_err());
+    }
+
+    #[test]
+    fn no_password_means_no_backup_key() {
+        let mut a = account(None);
+        assert!(unlock_backup(&mut a, Some("anything")).unwrap().is_none());
+        assert!(a.backup_keys.is_none());
     }
 }

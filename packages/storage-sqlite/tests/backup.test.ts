@@ -93,3 +93,11 @@ describe('web backups', () => {
     expect(b.count('tasks')).toBe(1);
   });
 });
+
+describe('locked backups', () => {
+  it('names a password-locked backup instead of calling it broken', () => {
+    const bytes = new Uint8Array([...strToU8('AZUBK1\n'), 0, 0, 0, 2, 123, 125]);
+    expect(() => readBackup(bytes)).toThrow(/locked with a password/);
+    expect(() => readBackup(bytes)).toThrow(InvalidBackupError);
+  });
+});

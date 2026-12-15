@@ -138,6 +138,11 @@ export function readBackup(bytes: Uint8Array): {
   manifest: Manifest;
   data: Map<string, Uint8Array>;
 } {
+  // "AZUBK1\n": a password-locked backup from the Android or Windows app (DESIGN.md §9.2).
+  if ([65, 90, 85, 66, 75, 49, 10].every((b, i) => bytes[i] === b))
+    throw invalid(
+      'this backup is locked with a password; restore it in the Android or Windows app',
+    );
   let entries: Unzipped;
   let count = 0;
   let declared = 0;

@@ -10,6 +10,7 @@ interface RustStatus {
 
 type RustRestore =
   | { readonly outcome: 'cancelled' }
+  | { readonly outcome: 'locked' }
   | { readonly outcome: 'restored'; readonly report: { readonly rows: Record<string, number> } };
 
 /** "azu-2026-12-09.azubackup" in the user's own calendar. */
@@ -24,6 +25,17 @@ const rustStatus = () => invoke<RustStatus>('backup_status');
 const errorMessage = (e: unknown): string =>
   typeof e === 'object' && e !== null && 'message' in e ? String(e.message) : String(e);
 
+async function restoreWith(call: () => Promise<RustRestore>): Promise<RestoreOutcome> {
+  try {
+    const r = await call();
+    if (r.outcome !== 'restored') return { outcome: r.outcome };
+    const rows = Object.values(r.report.rows).reduce((a, b) => a + b, 0);
+    return { outcome: 'restored', rows };
+  } catch (e) {
+    return { outcome: 'failed', message: errorMessage(e) };
+  }
+}
+
 /** The Rust backup commands behind the screens' port (§9.2). */
 export const tauriBackups: BackupsApi = {
   status: async (): Promise<BackupStatus> => {
@@ -32,16 +44,8 @@ export const tauriBackups: BackupsApi = {
   },
   exportNow: async () =>
     (await invoke<{ saved: boolean }>('backup_export', { name: backupFileName(Date.now()) })).saved,
-  restore: async (): Promise<RestoreOutcome> => {
-    try {
-      const r = await invoke<RustRestore>('backup_import');
-      if (r.outcome === 'cancelled') return { outcome: 'cancelled' };
-      const rows = Object.values(r.report.rows).reduce((a, b) => a + b, 0);
-      return { outcome: 'restored', rows };
-    } catch (e) {
-      return { outcome: 'failed', message: errorMessage(e) };
-    }
-  },
+  restore: () => restoreWith(() => invoke<RustRestore>('backup_import')),
+  unlock: (secret) => restoreWith(() => invoke<RustRestore>('backup_unlock', { secret })),
   pickFolder: () => invoke<boolean>('backup_pick_folder'),
 };
 

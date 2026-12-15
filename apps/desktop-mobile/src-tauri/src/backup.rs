@@ -9,7 +9,9 @@ use azu_db::{Db, DbError, ImportReport, Limits};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
 
+use crate::accounts::normalised_recovery_key;
 use crate::files::FileError;
+use crate::vault::{self, Key, KeySlots, VaultError};
 use crate::{DbState, now_ms};
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -76,6 +78,75 @@ pub(crate) fn replace_current<R: Runtime>(
         &data_dir(app)?.join("pre-restore"),
         &limits,
     )?)
+}
+
+fn session_backup<R: Runtime>(app: &AppHandle<R>) -> Option<(Key, KeySlots)> {
+    app.state::<DbState>()
+        .lock()
+        .as_ref()
+        .and_then(|s| s.backup.clone())
+}
+
+fn session_id<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    app.state::<DbState>().lock().as_ref().map(|s| s.id.clone())
+}
+
+fn vault_error(e: VaultError) -> FileError {
+    match e {
+        VaultError::Wrong => FileError::new(
+            "wrong_password",
+            "That password or recovery key does not open this backup.",
+        ),
+        VaultError::Damaged => FileError::new("invalid_backup", "the backup file is damaged"),
+        VaultError::Internal(m) => FileError::new("internal", m),
+    }
+}
+
+/// A backup file leaving the device: encrypted when the profile has a password, so a copy in
+/// a cloud folder or on a USB stick cannot be read without it or the recovery key.
+fn sealed_export<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<u8>, FileError> {
+    let plain = ready_db(app)?.export_backup(APP_VERSION, now_ms())?;
+    match session_backup(app) {
+        Some((key, slots)) => vault::encrypt(&plain, &key, &slots).map_err(vault_error),
+        None => Ok(plain),
+    }
+}
+
+/// A locked backup waiting for its password or recovery key. Kept in memory for 5 minutes and
+/// only for the profile that picked it, so the webview never holds the bytes.
+#[derive(Default)]
+pub struct PendingRestore(std::sync::Mutex<Option<(Vec<u8>, i64, String)>>);
+
+const PENDING_MS: i64 = 5 * 60 * 1000;
+
+fn restore_plain<R: Runtime>(app: &AppHandle<R>, bytes: &[u8]) -> Result<Restore, FileError> {
+    let report = ready_db(app)?.import_backup(
+        bytes,
+        APP_VERSION,
+        now_ms(),
+        &data_dir(app)?.join("pre-restore"),
+        &Limits::default(),
+    )?;
+    Ok(Restore::Restored { report })
+}
+
+/// Restores plain backups at once, and this profile's own encrypted ones with the key it
+/// already holds. Any other encrypted backup waits for `backup_unlock`.
+fn restore_bytes<R: Runtime>(app: &AppHandle<R>, bytes: Vec<u8>) -> Result<Restore, FileError> {
+    if !vault::is_encrypted(&bytes) {
+        return restore_plain(app, &bytes);
+    }
+    let locked = vault::read(&bytes).map_err(vault_error)?;
+    if let Some((key, slots)) = session_backup(app)
+        && slots.key_id == locked.key_id()
+    {
+        let plain = locked.decrypt(&key).map_err(vault_error)?;
+        return restore_plain(app, &plain);
+    }
+    let id = session_id(app).ok_or_else(|| FileError::new("locked", "No account is open."))?;
+    let pending = app.state::<PendingRestore>();
+    *pending.0.lock().unwrap_or_else(|p| p.into_inner()) = Some((bytes, now_ms() + PENDING_MS, id));
+    Ok(Restore::Locked)
 }
 
 /// When the last backup left the device; drives the "last backup N days ago" banner.
@@ -286,7 +357,7 @@ pub async fn backup_export<R: Runtime>(
 ) -> Result<Saved, FileError> {
     off_thread(move || {
         let name = checked_name(&name)?;
-        let bytes = ready_db(&app)?.export_backup(APP_VERSION, now_ms())?;
+        let bytes = sealed_export(&app)?;
         if !place::save_picked(&app, name, &bytes)? {
             return Ok(Saved { saved: false });
         }
@@ -300,7 +371,11 @@ pub async fn backup_export<R: Runtime>(
 #[serde(rename_all = "camelCase", tag = "outcome")]
 pub enum Restore {
     Cancelled,
-    Restored { report: ImportReport },
+    Restored {
+        report: ImportReport,
+    },
+    /// Encrypted by another device or an older password: `backup_unlock` with the secret.
+    Locked,
 }
 
 /// "Restore from backup" (Replace everything). The current data is saved first (§9.2).
@@ -314,14 +389,50 @@ pub async fn backup_import<R: Runtime>(app: AppHandle<R>) -> Result<Restore, Fil
         if bytes.len() as u64 > limits.max_total_bytes {
             return Err(FileError::new("invalid_backup", "the file is too large"));
         }
-        let report = ready_db(&app)?.import_backup(
-            &bytes,
-            APP_VERSION,
-            now_ms(),
-            &data_dir(&app)?.join("pre-restore"),
-            &limits,
-        )?;
-        Ok(Restore::Restored { report })
+        restore_bytes(&app, bytes)
+    })
+    .await
+}
+
+/// Opens the locked backup `backup_import` kept, with the password or recovery key it was
+/// made with. A wrong secret keeps it waiting; Argon2id makes each guess slow.
+#[tauri::command]
+pub async fn backup_unlock<R: Runtime>(
+    app: AppHandle<R>,
+    secret: String,
+) -> Result<Restore, FileError> {
+    off_thread(move || {
+        if secret.is_empty() || secret.len() > 256 {
+            return Err(vault_error(VaultError::Wrong));
+        }
+        let id = session_id(&app).ok_or_else(|| FileError::new("locked", "No account is open."))?;
+        let taken = app
+            .state::<PendingRestore>()
+            .0
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take();
+        let Some((bytes, until, owner)) =
+            taken.filter(|(_, until, owner)| *until > now_ms() && *owner == id)
+        else {
+            return Err(FileError::new("expired", "Pick the backup again."));
+        };
+        let locked = vault::read(&bytes).map_err(vault_error)?;
+        let recovery = normalised_recovery_key(&secret).ok();
+        match locked.key_from_secret(&secret, recovery.as_deref()) {
+            Ok(key) => {
+                let plain = locked.decrypt(&key).map_err(vault_error)?;
+                restore_plain(&app, &plain)
+            }
+            Err(e) => {
+                drop(locked);
+                *app.state::<PendingRestore>()
+                    .0
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner()) = Some((bytes, until, owner));
+                Err(vault_error(e))
+            }
+        }
     })
     .await
 }
@@ -340,7 +451,7 @@ pub async fn backup_to_folder<R: Runtime>(
 ) -> Result<(), FileError> {
     off_thread(move || {
         let name = checked_name(&name)?;
-        let bytes = ready_db(&app)?.export_backup(APP_VERSION, now_ms())?;
+        let bytes = sealed_export(&app)?;
         place::save_in_folder(&app, &data_dir(&app)?, name, &bytes)?;
         record_backup(&app)
     })

@@ -209,4 +209,42 @@ describe('Phase 1 screens on the real api', () => {
     await screen.findByText('Restored 3 items.');
     expect(calls).toEqual(['export', 'restore']);
   });
+
+  it('asks for the password or recovery key of a locked backup', async () => {
+    const env = await testApi();
+    const tried: string[] = [];
+    const backups: BackupsApi = {
+      status: () => Promise.resolve({ lastBackupUtc: null, folderSet: false }),
+      exportNow: () => Promise.resolve(true),
+      restore: () => Promise.resolve({ outcome: 'locked' }),
+      unlock: (secret) => {
+        tried.push(secret);
+        return Promise.resolve(
+          secret === 'right'
+            ? { outcome: 'restored', rows: 2 }
+            : {
+                outcome: 'failed',
+                message: 'That password or recovery key does not open this backup.',
+              },
+        );
+      },
+    };
+    render(<AzuApp api={{ ...env.api, backups }} appVersion="test" />);
+    await screen.findByRole('heading', { name: 'Wed 9 Dec' });
+    fireEvent.click(screen.getByRole('button', { name: /Profiles and settings/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore from backup…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose backup and replace' }));
+    const field = await screen.findByLabelText('Password or recovery key');
+    fireEvent.change(field, { target: { value: 'wrong' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock and restore' }));
+    await screen.findByText('That password or recovery key does not open this backup.');
+    fireEvent.change(screen.getByLabelText('Password or recovery key'), {
+      target: { value: 'right' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock and restore' }));
+    await screen.findByText('Restored 2 items.');
+    expect(tried).toEqual(['wrong', 'right']);
+    expect(screen.queryByLabelText('Password or recovery key')).toBeNull();
+  });
 });

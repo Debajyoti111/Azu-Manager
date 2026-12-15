@@ -77,7 +77,11 @@ impl<R: Runtime> AzuNative<R> {
             .run_mobile_plugin(command, serde_json::json!({ "hex": hex }))?;
         (0..r.hex.len())
             .step_by(2)
-            .map(|i| r.hex.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok()))
+            .map(|i| {
+                r.hex
+                    .get(i..i + 2)
+                    .and_then(|h| u8::from_str_radix(h, 16).ok())
+            })
             .collect::<Option<Vec<u8>>>()
             .filter(|_| r.hex.len() % 2 == 0)
             .ok_or(Error::Cancelled)

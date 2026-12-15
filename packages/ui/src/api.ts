@@ -49,6 +49,8 @@ export interface BackupStatus {
 export type RestoreOutcome =
   | { readonly outcome: 'cancelled' }
   | { readonly outcome: 'restored'; readonly rows: number }
+  /** Encrypted with another password or device: call `unlock` with its password or recovery key. */
+  | { readonly outcome: 'locked' }
   | { readonly outcome: 'failed'; readonly message: string };
 
 /** `.azubackup` through the system file picker (§9.2); absent where not built yet. */
@@ -58,6 +60,8 @@ export interface BackupsApi {
   exportNow(): Promise<boolean>;
   /** Replace everything; the current data is saved on the device first. */
   restore(): Promise<RestoreOutcome>;
+  /** Opens the backup `restore` reported as locked. Absent where backups are never locked. */
+  unlock?: (secret: string) => Promise<RestoreOutcome>;
   /** Absent where a chosen folder cannot be kept (the browser). */
   pickFolder?: () => Promise<boolean>;
 }

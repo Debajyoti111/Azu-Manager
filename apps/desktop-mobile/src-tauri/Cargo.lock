@@ -168,7 +168,9 @@ dependencies = [
  "argon2",
  "azu-db",
  "azu-sync",
+ "chacha20poly1305",
  "getrandom 0.4.4",
+ "hex",
  "qrcode",
  "serde",
  "serde_json",
@@ -178,6 +180,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tempfile",
  "windows",
+ "zeroize",
 ]
 
 [[package]]
