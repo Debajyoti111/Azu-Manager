@@ -379,6 +379,18 @@
           "markdownDescription": "Denies the request_notification_permission command without any pre-configured scope."
         },
         {
+          "description": "Enables the scan_qr command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-scan-qr",
+          "markdownDescription": "Enables the scan_qr command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the scan_qr command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-scan-qr",
+          "markdownDescription": "Denies the scan_qr command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_window command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-window",
@@ -415,10 +427,10 @@
           "markdownDescription": "Denies the take_pending_events command without any pre-configured scope."
         },
         {
-          "description": "Reminder window, pending events, the permission/settings screens, device info and text sharing.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`",
+          "description": "Reminder window, pending events, the permission/settings screens, device info, text sharing and the sync QR scanner.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info and text sharing.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`"
+          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info, text sharing and the sync QR scanner.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`"
         }
       ]
     }

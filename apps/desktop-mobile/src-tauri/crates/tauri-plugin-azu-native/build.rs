@@ -11,6 +11,8 @@ const COMMANDS: &[&str] = &[
     "open_app_settings",
     "device_info",
     "share_text",
+    // Returns scanned text only; Rust parses it again before connecting.
+    "scan_qr",
 ];
 
 fn main() {

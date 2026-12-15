@@ -28,6 +28,7 @@ import app.tauri.plugin.Plugin
 import java.io.FileNotFoundException
 
 private const val NOTIFICATIONS = "notifications"
+private const val CAMERA = "camera"
 private const val PREFS = "azu_native"
 private const val PREF_FOLDER = "backup_folder_tree_uri"
 
@@ -35,6 +36,11 @@ private const val PREF_FOLDER = "backup_folder_tree_uri"
 private const val MAX_WINDOW = 100
 private const val MAX_TITLE = 200
 private const val MAX_SNOOZE_MINUTES = 24 * 60
+
+@InvokeArg
+class SecretArgs {
+  var hex: String? = null
+}
 
 @InvokeArg
 class ShareArgs {
@@ -73,7 +79,10 @@ class OpenDocumentArgs {
  * a detached file descriptor, so no content URI or fd ever reaches the web view.
  */
 @TauriPlugin(
-  permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = NOTIFICATIONS)],
+  permissions = [
+    Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = NOTIFICATIONS),
+    Permission(strings = [Manifest.permission.CAMERA], alias = CAMERA),
+  ],
 )
 class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
   private val ctx: Context get() = activity.applicationContext
@@ -348,6 +357,48 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
       invoke.resolve(JSObject().put("fd", pfd.detachFd()))
     } catch (e: Exception) {
       invoke.reject("could not open the document", "io", e)
+    }
+  }
+
+  // ---- Wi-Fi sync (DESIGN.md §9.3.1) ----
+
+  /** Scans one Azu sync QR. Asks for the camera first; a refusal resolves as cancelled. */
+  @Command
+  fun scanQr(invoke: Invoke) {
+    if (getPermissionState(CAMERA) == PermissionState.GRANTED) startScan(invoke)
+    else requestPermissionForAlias(CAMERA, invoke, "cameraPermissionResult")
+  }
+
+  @PermissionCallback
+  private fun cameraPermissionResult(invoke: Invoke) {
+    if (getPermissionState(CAMERA) == PermissionState.GRANTED) startScan(invoke)
+    else invoke.resolve(JSObject().put("cancelled", true).put("cameraDenied", true))
+  }
+
+  private fun startScan(invoke: Invoke) =
+    startActivityForResult(invoke, Intent(activity, QrScanActivity::class.java), "scanQrResult")
+
+  @ActivityCallback
+  private fun scanQrResult(invoke: Invoke, result: ActivityResult) {
+    val text = result.data?.getStringExtra(QrScanActivity.EXTRA_TEXT)
+    if (result.resultCode != Activity.RESULT_OK || text == null) invoke.resolve(JSObject().put("cancelled", true))
+    else invoke.resolve(JSObject().put("text", text))
+  }
+
+  /** Called from Rust only: not in the webview's allow-list. */
+  @Command
+  fun sealSecret(invoke: Invoke) = secret(invoke) { SyncSecrets.seal(it) }
+
+  /** Called from Rust only: not in the webview's allow-list. */
+  @Command
+  fun openSecret(invoke: Invoke) = secret(invoke) { SyncSecrets.open(it) }
+
+  private fun secret(invoke: Invoke, op: (ByteArray) -> ByteArray) {
+    try {
+      val hex = invoke.parseArgs(SecretArgs::class.java).hex ?: return invoke.reject("missing hex", "invalid")
+      invoke.resolve(JSObject().put("hex", SyncSecrets.toHex(op(SyncSecrets.fromHex(hex)))))
+    } catch (e: Exception) {
+      invoke.reject("keystore operation failed", "keystore", e)
     }
   }
 }

@@ -1,6 +1,6 @@
 ## Default Permission
 
-Reminder window, pending events, the permission/settings screens, device info and text sharing.
+Reminder window, pending events, the permission/settings screens, device info, text sharing and the sync QR scanner.
 
 #### This default permission set includes the following:
 
@@ -14,6 +14,7 @@ Reminder window, pending events, the permission/settings screens, device info an
 - `allow-open-app-settings`
 - `allow-device-info`
 - `allow-share-text`
+- `allow-scan-qr`
 
 ## Permission Table
 
@@ -202,6 +203,32 @@ Enables the request_notification_permission command without any pre-configured s
 <td>
 
 Denies the request_notification_permission command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-scan-qr`
+
+</td>
+<td>
+
+Enables the scan_qr command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-scan-qr`
+
+</td>
+<td>
+
+Denies the scan_qr command without any pre-configured scope.
 
 </td>
 </tr>

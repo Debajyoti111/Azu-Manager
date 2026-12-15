@@ -59,6 +59,29 @@ impl<R: Runtime> AzuNative<R> {
         let r: Picked = self.handle.run_mobile_plugin("pickFolder", ())?;
         Ok(r.picked)
     }
+    /// Seals a small secret with a key that never leaves the Android Keystore.
+    pub fn seal_secret(&self, plain: &[u8]) -> Result<Vec<u8>, Error> {
+        self.secret("sealSecret", plain)
+    }
+    pub fn open_secret(&self, sealed: &[u8]) -> Result<Vec<u8>, Error> {
+        self.secret("openSecret", sealed)
+    }
+    fn secret(&self, command: &str, bytes: &[u8]) -> Result<Vec<u8>, Error> {
+        #[derive(Deserialize)]
+        struct Hex {
+            hex: String,
+        }
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let r: Hex = self
+            .handle
+            .run_mobile_plugin(command, serde_json::json!({ "hex": hex }))?;
+        (0..r.hex.len())
+            .step_by(2)
+            .map(|i| r.hex.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok()))
+            .collect::<Option<Vec<u8>>>()
+            .filter(|_| r.hex.len() % 2 == 0)
+            .ok_or(Error::Cancelled)
+    }
     /// Creates (or replaces) a file in the persisted backup folder, opened for writing.
     pub fn create_in_folder(&self, name: &str, mime: &str) -> Result<i32, Error> {
         self.fd(
@@ -80,6 +103,12 @@ impl<R: Runtime> AzuNative<R> {
         Err(Error::Unsupported)
     }
     pub fn create_in_folder(&self, _: &str, _: &str) -> Result<i32, Error> {
+        Err(Error::Unsupported)
+    }
+    pub fn seal_secret(&self, _: &[u8]) -> Result<Vec<u8>, Error> {
+        Err(Error::Unsupported)
+    }
+    pub fn open_secret(&self, _: &[u8]) -> Result<Vec<u8>, Error> {
         Err(Error::Unsupported)
     }
 }

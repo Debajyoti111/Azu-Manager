@@ -198,20 +198,39 @@ mod secret {
     }
 }
 
-/// Android Keystore wrapping lives in the Kotlin plugin (next slice); until then Android
-/// and other targets refuse rather than keep the key in plain text.
-#[cfg(not(windows))]
-mod secret {
-    pub fn protect(_: &[u8]) -> Result<Vec<u8>, String> {
-        Err("unsupported".into())
+/// Seal and open with the platform's secret store: DPAPI on Windows, the Android Keystore
+/// (through the Kotlin plugin) on Android. Anything else refuses rather than keep the key in
+/// plain text.
+struct Sealer<'a, R: Runtime>(#[allow(dead_code)] &'a AppHandle<R>);
+
+trait Seal {
+    fn seal(&self, b: &[u8]) -> Result<Vec<u8>, String>;
+    fn open(&self, b: &[u8]) -> Result<Vec<u8>, String>;
+}
+
+impl<R: Runtime> Seal for Sealer<'_, R> {
+    #[cfg(windows)]
+    fn seal(&self, b: &[u8]) -> Result<Vec<u8>, String> {
+        secret::protect(b)
     }
-    pub fn unprotect(_: &[u8]) -> Result<Vec<u8>, String> {
-        Err("unsupported".into())
+    #[cfg(windows)]
+    fn open(&self, b: &[u8]) -> Result<Vec<u8>, String> {
+        secret::unprotect(b)
+    }
+    #[cfg(not(windows))]
+    fn seal(&self, b: &[u8]) -> Result<Vec<u8>, String> {
+        use tauri_plugin_azu_native::AzuNativeExt;
+        self.0.azu_native().seal_secret(b).map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    fn open(&self, b: &[u8]) -> Result<Vec<u8>, String> {
+        use tauri_plugin_azu_native::AzuNativeExt;
+        self.0.azu_native().open_secret(b).map_err(|e| e.to_string())
     }
 }
 
 /// One key per device, shared by its profiles: it names the device, not the person.
-fn device_key(dir: &Path) -> Result<DeviceKey, SyncCmdError> {
+fn device_key(dir: &Path, sealer: &impl Seal) -> Result<DeviceKey, SyncCmdError> {
     let unsupported = || {
         SyncCmdError::new(
             "unsupported",
@@ -221,13 +240,13 @@ fn device_key(dir: &Path) -> Result<DeviceKey, SyncCmdError> {
     let path = dir.join(KEY_FILE);
     match std::fs::read(&path) {
         Ok(sealed) => {
-            let plain = secret::unprotect(&sealed).map_err(|_| unsupported())?;
+            let plain = sealer.open(&sealed).map_err(|_| unsupported())?;
             DeviceKey::from_bytes(&plain)
                 .ok_or_else(|| SyncCmdError::new("corrupt", "The sync key is damaged."))
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let key = DeviceKey::generate();
-            let sealed = secret::protect(&key.to_bytes()).map_err(|_| unsupported())?;
+            let sealed = sealer.seal(&key.to_bytes()).map_err(|_| unsupported())?;
             std::fs::create_dir_all(dir).map_err(|e| SyncCmdError::new("io", e.to_string()))?;
             let tmp = dir.join(format!("{KEY_FILE}.tmp"));
             std::fs::write(&tmp, sealed).map_err(|e| SyncCmdError::new("io", e.to_string()))?;
@@ -255,7 +274,7 @@ fn prepare<R: Runtime>(
         .path()
         .app_data_dir()
         .map_err(|e| SyncCmdError::new("io", e.to_string()))?;
-    let key = device_key(&dir)?;
+    let key = device_key(&dir, &Sealer(app))?;
     Ok((key, Hello::new(profile_id, username, device_name())))
 }
 
@@ -396,10 +415,20 @@ mod tests {
     #[test]
     fn device_key_is_sealed_and_reloaded() {
         let tmp = tempfile::tempdir().unwrap();
-        let a = device_key(tmp.path()).unwrap();
+        struct Dpapi;
+        impl Seal for Dpapi {
+            fn seal(&self, b: &[u8]) -> Result<Vec<u8>, String> {
+                secret::protect(b)
+            }
+            fn open(&self, b: &[u8]) -> Result<Vec<u8>, String> {
+                secret::unprotect(b)
+            }
+        }
+        let sealer = Dpapi;
+        let a = device_key(tmp.path(), &sealer).unwrap();
         let sealed = std::fs::read(tmp.path().join(KEY_FILE)).unwrap();
         assert!(!sealed.windows(32).any(|w| w == &a.to_bytes()[..32]));
-        assert_eq!(device_key(tmp.path()).unwrap().public(), a.public());
+        assert_eq!(device_key(tmp.path(), &sealer).unwrap().public(), a.public());
     }
 
     #[test]
