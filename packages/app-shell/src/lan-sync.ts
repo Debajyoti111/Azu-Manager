@@ -31,12 +31,15 @@ export interface LanWire {
 /** The other person may still be reading the consent screen. */
 const DECISION_WAIT_MS = 10 * 60 * 1000;
 const STEP_WAIT_MS = 60 * 1000;
-const BATCH = 500;
+const BATCH = 200;
+/** Applying a batch on a slow phone can take a while; the sender waits this long for it. */
+const APPLY_WAIT_MS = 5 * 60 * 1000;
 
 type Msg =
   | { t: 'counts'; counts: SyncCounts }
   | { t: 'choice'; choice: SyncChoice | 'cancel' | 'nothing' }
   | { t: 'rows'; rows: SyncChange[]; last: boolean }
+  | { t: 'ack' }
   | { t: 'done'; applied: number };
 
 class ProtocolError extends Error {}
@@ -87,6 +90,7 @@ function parse(text: string): Msg {
     }
     return o as unknown as Msg;
   }
+  if (o && o['t'] === 'ack') return { t: 'ack' };
   if (o && o['t'] === 'done' && isCount(o['applied'])) return o as unknown as Msg;
   throw new ProtocolError('The other device sent an unexpected message.');
 }
@@ -105,8 +109,12 @@ const send = (wire: LanWire, m: Msg) => wire.send(JSON.stringify(m));
 
 async function sendRows(wire: LanWire, db: SqliteExecutor): Promise<void> {
   const rows = await allChanges(db);
-  for (let i = 0; i < rows.length || i === 0; i += BATCH)
+  for (let i = 0; i < rows.length || i === 0; i += BATCH) {
     await send(wire, { t: 'rows', rows: rows.slice(i, i + BATCH), last: i + BATCH >= rows.length });
+    // One batch in flight: the next waits until the other side has applied this one, so a
+    // slow phone never leaves this side stuck in a full socket buffer.
+    await expect(wire, 'ack', APPLY_WAIT_MS);
+  }
 }
 
 async function receiveRows(wire: LanWire, db: SqliteExecutor): Promise<number> {
@@ -115,6 +123,7 @@ async function receiveRows(wire: LanWire, db: SqliteExecutor): Promise<number> {
     const m = await expect(wire, 'rows');
     // Parents are sent first, so each batch applies on its own.
     if (m.rows.length) applied += await applyRemoteChanges(db, m.rows);
+    await send(wire, { t: 'ack' });
     if (m.last) return applied;
   }
 }

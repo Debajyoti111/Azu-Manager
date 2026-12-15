@@ -103,7 +103,7 @@ struct Registry {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountSummary {
-    id: String,
+    pub(crate) id: String,
     profile_id: String,
     username: String,
     nickname: String,
@@ -580,6 +580,40 @@ pub(crate) fn create_imported<R: Runtime>(
         Some(password),
         Some(profile_id.to_string()),
     )
+}
+
+/// Undoes `create_imported` when the copy then fails, so the import can be tried again
+/// instead of leaving an empty profile that blocks the next try. Only that account's own
+/// folder is removed; a first account uses the data root, which is left as it was.
+pub(crate) fn remove_imported<R: Runtime>(
+    app: &AppHandle<R>,
+    id: &str,
+) -> Result<(), AccountError> {
+    let root = data_dir(app)?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+    let mut reg = load(&root)?;
+    let Some(idx) = reg.accounts.iter().position(|a| a.id == id) else {
+        return Ok(());
+    };
+    {
+        let db = app.state::<DbState>();
+        let mut open = db.lock();
+        if open.as_ref().is_some_and(|s| s.id == id) {
+            *open = None;
+        }
+    }
+    let rel = checked_dir(&reg.accounts[idx])?.to_string();
+    reg.accounts.remove(idx);
+    if reg.last_used.as_deref() == Some(id) {
+        reg.last_used = None;
+    }
+    save(&root, &reg)?;
+    if !rel.is_empty() {
+        // Best effort: a file still held open only wastes space, it is no longer listed.
+        let _ = std::fs::remove_dir_all(root.join(rel));
+    }
+    Ok(())
 }
 
 fn insert_account<R: Runtime>(

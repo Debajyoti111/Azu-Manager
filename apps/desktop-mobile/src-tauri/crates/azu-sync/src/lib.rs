@@ -307,17 +307,20 @@ fn send_frame(
     if msg.len() > MAX_FRAME {
         return Err(SyncError::Protocol("message too large".into()));
     }
-    let mut out = Vec::with_capacity(msg.len() + 4 + (msg.len() / CHUNK + 1) * 18);
-    out.extend_from_slice(&(msg.len() as u32).to_be_bytes());
+    // Written one Noise chunk at a time: a single multi-megabyte send can fail on Windows
+    // with WSAENOBUFS ("lacked sufficient buffer space or ... a queue was full").
+    w.write_all(&(msg.len() as u32).to_be_bytes()).map_err(io)?;
     let mut buf = vec![0u8; 65_535];
+    let mut out = Vec::with_capacity(65_537);
     for chunk in msg.chunks(CHUNK) {
         let n = noise
             .write_message(chunk, &mut buf)
             .map_err(|_| SyncError::Handshake)?;
+        out.clear();
         out.extend_from_slice(&(n as u16).to_be_bytes());
         out.extend_from_slice(&buf[..n]);
+        w.write_all(&out).map_err(io)?;
     }
-    w.write_all(&out).map_err(io)?;
     w.flush().map_err(io)
 }
 

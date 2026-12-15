@@ -592,7 +592,13 @@ pub async fn sync_receive_copy<R: Runtime>(
         } else {
             None
         };
-        crate::backup::replace_current(&app, &bytes).map_err(file_err)?;
+        if let Err(e) = crate::backup::replace_current(&app, &bytes) {
+            // Fail closed: no half-imported, empty profile stays behind.
+            if let Some(c) = &created {
+                let _ = accounts::remove_imported(&app, &c.id);
+            }
+            return Err(file_err(e));
+        }
         Ok(accounts::AccountSummaryOrNone(created))
     })
     .await

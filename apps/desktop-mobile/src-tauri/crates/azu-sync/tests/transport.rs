@@ -39,6 +39,22 @@ fn handshake_exchanges_hellos_and_large_frames() {
 }
 
 #[test]
+fn a_copy_sized_frame_reaches_a_slow_reader() {
+    let (l, inv, _) = listen();
+    let client_key = DeviceKey::generate();
+    let server = thread::spawn(move || {
+        let mut ch = l.accept(&hello("server")).unwrap();
+        // The sender fills the socket buffers before anyone reads.
+        thread::sleep(std::time::Duration::from_millis(500));
+        ch.recv().unwrap()
+    });
+    let mut ch = connect(&inv, &client_key, &hello("client")).unwrap();
+    let big: Vec<u8> = (0..8u32 << 20).map(|i| (i % 251) as u8).collect();
+    ch.send(&big).unwrap();
+    assert_eq!(server.join().unwrap(), big);
+}
+
+#[test]
 fn wrong_code_fails_the_handshake() {
     let (l, mut inv, _) = listen();
     let stop = l.stop_flag();

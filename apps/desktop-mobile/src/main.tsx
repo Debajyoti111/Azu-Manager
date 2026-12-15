@@ -17,6 +17,7 @@ import { tauriExecutor } from './adapters/tauri-executor.js';
 import { androidDevice, androidNotifications, native } from './adapters/native.js';
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
+import { invoke } from '@tauri-apps/api/core';
 import { PICK_FLAG, tauriAccounts } from './adapters/accounts.js';
 import { tauriLanSync } from './adapters/lan-sync.js';
 
@@ -49,8 +50,10 @@ async function start(): Promise<void> {
   const flag = sessionStorage.getItem(PICK_FLAG);
   sessionStorage.removeItem(PICK_FLAG);
   const pick = flag !== null;
-  if (state.current === null) {
-    const target = state.accounts.find((a) => a.id === (flag ?? state.lastUsed));
+  // A fresh start always asks which profile to open; set-up runs only when there is none.
+  if (!pick && state.current !== null) await invoke('account_close');
+  if (!pick || state.current === null) {
+    const target = pick ? state.accounts.find((a) => a.id === flag) : undefined;
     const reopened =
       target && !target.hasPassword && (await tauriAccounts.open(target.id, null)).ok;
     if (!reopened) {

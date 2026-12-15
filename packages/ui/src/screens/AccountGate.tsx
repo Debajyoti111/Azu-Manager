@@ -110,10 +110,18 @@ export function AccountGate({
             state={view.state}
             onDone={onOpen}
             onCancel={() => {
-              setView({
-                kind: view.state.accounts.length === 0 ? 'create' : 'list',
-                state: view.state,
-              });
+              // Read the list again: an import that got partway may have changed it.
+              accounts.state().then(
+                (state) => {
+                  setView({ kind: state.accounts.length === 0 ? 'create' : 'list', state });
+                },
+                () => {
+                  setView({
+                    kind: view.state.accounts.length === 0 ? 'create' : 'list',
+                    state: view.state,
+                  });
+                },
+              );
             }}
           />
         )}
