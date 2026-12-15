@@ -1008,6 +1008,9 @@ The Kotlin plugin (§2, `android-plugin/`) sets **one OS alarm per distinct fire
   - It is a **one-off snapshot, not sync**: nothing reads it back, and it does not update when data changes. Ongoing transfer between devices is `.azubackup` import (Merge) or Drive sync (§9.3).
 
 ### 9.3 Phase 7 — Two-Way Cloud Sync (Google Drive) **[v1.4 CHANGED]** (was Phase 6 in v1.3, Phase 5 before that)
+
+> **[v1.6 CHANGED]** For the closed beta, Drive sync is **deferred**. The beta transport is **QR + Wi-Fi** (§9.3.1, owner decision of 15 December 2026, [`docs/research/sync-options.md`](research/sync-options.md)). The op files, HLC, `MergeEngine`, conflict rules and "Connecting sync" screen below stay the protocol; only the transport changes. Drive returns later as a second transport.
+
 - **Transport:** Google Drive **`appDataFolder` (scope `drive.appdata`)**. **[v1.1 CHANGED]** For a user-visible folder, use scope `drive.file` (access only to files the app created or the user picked). **Never request the full `drive` scope**: it is a restricted scope that requires a paid third-party security assessment for public apps.
 - **[v1.1 CHANGED] Sync protocol on a dumb file store.** Google Drive has no transactions or compare-and-swap across files, so v1.1 avoids shared mutable files:
   - Each device writes only **its own** append-only files: `ops/<deviceId>/<seqStart>-<seqEnd>.jsonl.enc`, containing its `sync_changelog` rows (entity, changed fields, HLC, device id).
@@ -1040,6 +1043,25 @@ The Kotlin plugin (§2, `android-plugin/`) sets **one OS alarm per distinct fire
   - **[v1.1 CHANGED] Invariants after merge.** Merging can produce states that no single device created (phone shrinks a milestone, PC adds a task near its old end date). The `MergeEngine` applies remote ops *without* rejecting them, then runs `findOutOfBoundsChildren` on every touched parent and puts violations into a **Conflict Inbox** the user resolves (clamp / move / widen parent). Rejecting a remote op instead would make devices diverge permanently.
   - **Tombstone retention:** a tombstone may be purged only after every device cursor has passed it (§6.5.4). A device that has not synced for 90 days is treated as retired and must do a full re-sync from the snapshot. **[v1.2 NEW]** Edits made on that device which were never uploaded are **not** discarded by the re-sync: the device first writes an automatic local backup, then goes through the "Connecting sync" screen above with the default set to **Merge**, so the unsynced edits are merged as current changes (with fresh HLCs) rather than replayed as stale ops. Deletes that happened elsewhere and were purged while the device was away can come back this way; such rows are flagged in the Conflict Inbox as "restored from an old device" instead of reappearing silently.
   - Bounded exponential backoff with jitter (`maxRetries = 5`, `timeoutMs = 15000`, `AbortSignal` support). **[v1.1 NEW]** Respect Drive's `429`/`403 rateLimitExceeded` and `Retry-After`; batch uploads (one op file per sync, not per change); sync on app open, after 30 s of idle following a change, and on a manual "Sync now".
+
+### 9.3.1 **[v1.6 NEW]** Beta transport — QR + Wi-Fi (direct LAN)
+No Google, email, phone or internet. Two devices on the same Wi-Fi connect directly. The web build has no Wi-Fi sync (browsers cannot open direct connections) and keeps file backup only.
+
+- **Who may sync.** Only **password-locked** profiles that have a saved **recovery key**. Each device asks its own profile password before it shows or scans a QR. *Why:* a QR on screen is an open door for a minute; the password proves the person at the device owns the profile.
+- **Profile identity.** Each profile has a `profileId`: 128 random bits, made when the profile is created, stored in the accounts registry (version 2; older registries get a random one on first load). **Same profile = same `profileId` and same username.** Passwords are per device and never synced, so they are not part of the match. Rules (`matchProfile` in `core`):
+  - same `profileId` and username → normal sync;
+  - unknown `profileId` and username → import allowed;
+  - same username, different `profileId` → refused: "A similar profile already exists on this device";
+  - same `profileId`, different username → refused (registries disagree).
+- **Device keys.** Each device has a long-term X25519 static key pair, made on first sync use. The private key lives in platform secret storage (Windows Credential Manager / DPAPI, Android Keystore-wrapped), never in the webview or SQLite. The public key's fingerprint is shown in Settings → Sync.
+- **QR contents.** `azu-sync:1` + the showing device's **LAN address and port**, a **one-time code** (128 random bits, valid for one connection and at most 5 minutes) and its **static public key**. No profile data, password or recovery key is in the QR.
+- **Handshake.** **Noise `XXpsk3`** (`Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s`, Rust `snow` crate) with the one-time code as the pre-shared key. The scanner also checks that the responder's static key equals the one in the QR. *Why:* the PSK means only someone who saw the QR can finish the handshake; checking the key stops a device on the same Wi-Fi from answering in its place. A PAKE was considered; Noise with a 128-bit PSK gives the same guarantee with one well-reviewed library. After the handshake every frame is encrypted and authenticated; frames are length-prefixed and capped (16 MiB).
+- **Session.** After the handshake both sides send `{profileId, username, counts}`; `matchProfile` decides. Then the §9.3 flow runs unchanged: counts → "Connecting sync" consent screen (**Merge** / **Use other device** / **Keep this device**; `consentPlan` in `core`) → op files or a full snapshot exchanged in both directions → `MergeEngine` (`mergeOps`) applies them. The Conflict Inbox and the automatic local backup before "Use other device" are the same as for Drive.
+- **Import existing profile** (onboarding). The new device scans the QR from the device that has the profile, receives a **full snapshot**, creates the profile with the **same `profileId` and username**, and the user **sets a new password** and saves a new recovery key there.
+- **Recovery key.** Shown once and must be saved before sync turns on. 25 characters (125 bits) in five groups, from an alphabet without look-alikes; only its Argon2id hash is stored, and wrong guesses share the password's lockout counter. It resets a forgotten profile password on that device and will unlock encrypted backups once backups are encrypted. It cannot restore data if every device is lost.
+- **Limits and resilience.** Listener only while the QR screen is open, on the LAN interface, closed after one session or 5 minutes. Connect timeout 5 s, idle timeout 30 s per frame, at most 3 connection retries with backoff and jitter. A cut-off session applies nothing it has not fully received and verified; because `mergeOps` is idempotent, the next attempt starts over safely.
+- **Platform edges.** Windows: the first listen triggers the firewall prompt for private networks; if blocked, the scanner shows "Allow Questline on private networks" instead of timing out silently. Android: camera QR scan (CameraX + ML Kit, in the Kotlin plugin) and local-network access through the plugin.
+- **IPC.** Only narrow commands cross the bridge (start/stop showing a QR, connect with scanned text, answer the consent screen). The webview never gets sockets, keys or raw files.
 
 ---
 
@@ -1368,3 +1390,16 @@ From the final pre-build review of 9 December 2026.
 | 22 | Consistency | Overdue excludes cancelled tasks; a `long_term` task is due for streaks only on its end date; `xp_awards` comment matches the `revoked` column; build plan dependencies corrected. | §5, §7.1, §7.2, PHASE1_PLAN.md |
 | 23 | Decision (v1.5.2) | `minSdk 29` (Android 10 or newer), decided by the owner; Android 10 is the oldest emulator in the test matrix. | §8.1.1, §11.1 |
 | 24 | Decision (v1.5.2) | Package name (`applicationId`) is `com.azulul.azu`. | §8.1.1, §11.1 |
+
+## Appendix F — **[v1.6 NEW]** Change Log from v1.5.2
+
+Owner decisions of 15 December 2026 ([`docs/research/sync-options.md`](research/sync-options.md)).
+
+| # | Area | Change | Section |
+| :-- | :-- | :-- | :-- |
+| 1 | Sync | Beta transport is QR + Wi-Fi (direct LAN); Drive sync deferred to a later second transport. No Google, email or phone sign-in for the beta. | §9.3, §9.3.1 |
+| 2 | Accounts | `profileId` (random, shared across devices) on every profile; registry version 2 fills it for older profiles. Match = `profileId` + username. | §9.3.1 |
+| 3 | Security | Device static X25519 keys in platform secret storage; QR carries LAN address, one-time code and public key; Noise `XXpsk3` handshake. | §9.3.1 |
+| 4 | Accounts | Mandatory recovery key before sync; resets a forgotten password, shares the password lockout counter. | §9.3.1 |
+| 5 | Onboarding | "Import existing profile": scan, full snapshot, same `profileId` and username, new password; refused when a similar profile exists. | §9.3.1 |
+| 6 | Web | No Wi-Fi sync on the web build; file backup only. | §9.3.1 |
