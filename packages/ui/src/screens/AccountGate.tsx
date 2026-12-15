@@ -9,12 +9,15 @@ import {
 import { Avatar, PictureChooser } from '../components/Avatar.js';
 import { Intro } from '../components/Intro.js';
 import { applyStyle } from './AppearanceSection.js';
+import { ImportProfile } from '../sync/ImportProfile.js';
 
 type View =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error'; readonly message: string }
   | { readonly kind: 'list'; readonly state: AccountsState }
   | { readonly kind: 'create'; readonly state: AccountsState }
+  | { readonly kind: 'import'; readonly state: AccountsState }
+  | { readonly kind: 'reset'; readonly state: AccountsState; readonly account: AccountProfile }
   | { readonly kind: 'unlock'; readonly state: AccountsState; readonly account: AccountProfile };
 
 /**
@@ -90,6 +93,27 @@ export function AccountGate({
             onAdd={() => {
               setView({ kind: 'create', state: view.state });
             }}
+            {...(accounts.lan
+              ? {
+                  onImport: () => {
+                    setView({ kind: 'import', state: view.state });
+                  },
+                }
+              : {})}
+          />
+        )}
+        {view.kind === 'import' && accounts.lan && (
+          <ImportProfile
+            lan={accounts.lan}
+            accounts={accounts}
+            state={view.state}
+            onDone={onOpen}
+            onCancel={() => {
+              setView({
+                kind: view.state.accounts.length === 0 ? 'create' : 'list',
+                state: view.state,
+              });
+            }}
           />
         )}
         {view.kind === 'unlock' && (
@@ -100,7 +124,31 @@ export function AccountGate({
             onBack={() => {
               setView({ kind: 'list', state: view.state });
             }}
+            onForgot={() => {
+              setView({ kind: 'reset', state: view.state, account: view.account });
+            }}
           />
+        )}
+        {view.kind === 'reset' && (
+          <ResetWithKey
+            account={view.account}
+            accounts={accounts}
+            onDone={onOpen}
+            onBack={() => {
+              setView({ kind: 'unlock', state: view.state, account: view.account });
+            }}
+          />
+        )}
+        {view.kind === 'create' && view.state.accounts.length === 0 && accounts.lan && (
+          <button
+            type="button"
+            className="azu-text-button"
+            onClick={() => {
+              setView({ kind: 'import', state: view.state });
+            }}
+          >
+            Already use Questline on another device? Import existing profile
+          </button>
         )}
         {view.kind === 'create' && (
           <CreateAccount
@@ -127,10 +175,12 @@ function AccountList({
   state,
   onPick,
   onAdd,
+  onImport,
 }: {
   readonly state: AccountsState;
   readonly onPick: (a: AccountProfile) => void;
   readonly onAdd: () => void;
+  readonly onImport?: () => void;
 }) {
   return (
     <>
@@ -165,6 +215,11 @@ function AccountList({
       <button type="button" className="azu-outline-button" onClick={onAdd}>
         Add account
       </button>
+      {onImport && (
+        <button type="button" className="azu-text-button" onClick={onImport}>
+          Import existing profile
+        </button>
+      )}
     </>
   );
 }
@@ -174,11 +229,13 @@ function Unlock({
   accounts,
   onOpen,
   onBack,
+  onForgot,
 }: {
   readonly account: AccountProfile;
   readonly accounts: AccountsApi;
   readonly onOpen: () => void;
   readonly onBack: () => void;
+  readonly onForgot: () => void;
 }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -234,6 +291,97 @@ function Unlock({
         </button>
         <button type="submit" className="azu-button" disabled={busy || password === ''}>
           Unlock
+        </button>
+      </div>
+      {account.hasRecoveryKey && accounts.resetPassword && (
+        <button type="button" className="azu-text-button" onClick={onForgot}>
+          Forgot password? Use your recovery key
+        </button>
+      )}
+    </form>
+  );
+}
+
+/** Sets a new password with the recovery key. Wrong keys count like wrong passwords. */
+function ResetWithKey({
+  account,
+  accounts,
+  onDone,
+  onBack,
+}: {
+  readonly account: AccountProfile;
+  readonly accounts: AccountsApi;
+  readonly onDone: () => void;
+  readonly onBack: () => void;
+}) {
+  const [key, setKey] = useState('');
+  const [next, setNext] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const problem = passwordProblem(next);
+  const submit = (e: SyntheticEvent) => {
+    e.preventDefault();
+    if (busy || problem || key === '' || !accounts.resetPassword) return;
+    setBusy(true);
+    void accounts.resetPassword(account.id, key, next).then(async (r) => {
+      if (!r.ok) {
+        setBusy(false);
+        setError(r.message);
+        return;
+      }
+      const opened = await accounts.open(account.id, next);
+      setBusy(false);
+      if (opened.ok) onDone();
+      else setError(opened.message);
+    });
+  };
+  return (
+    <form className="azu-form" onSubmit={submit}>
+      <h1>Reset password</h1>
+      <p className="azu-muted">@{account.username}</p>
+      <label className="azu-field">
+        <span>Recovery key</span>
+        <input
+          autoFocus
+          className="azu-input azu-mono"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          value={key}
+          onChange={(e) => {
+            setKey(e.target.value);
+            setError(null);
+          }}
+        />
+      </label>
+      <label className="azu-field">
+        <span>New password or PIN</span>
+        <input
+          type="password"
+          autoComplete="new-password"
+          className="azu-input"
+          value={next}
+          onChange={(e) => {
+            setNext(e.target.value);
+          }}
+        />
+      </label>
+      {next !== '' && problem && <p className="azu-error">{problem}</p>}
+      {error && (
+        <p className="azu-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="azu-actions">
+        <button type="button" className="azu-text-button" onClick={onBack}>
+          Back
+        </button>
+        <button
+          type="submit"
+          className="azu-button"
+          disabled={busy || key === '' || problem !== null}
+        >
+          Set password
         </button>
       </div>
     </form>

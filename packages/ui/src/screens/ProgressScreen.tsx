@@ -8,6 +8,7 @@ import { Loading, ProgressBar, Screen } from '../components/Screen.js';
 import { Heatmap } from '../components/Heatmap.js';
 import { AppearanceSection } from './AppearanceSection.js';
 import { BackupSection } from './BackupSection.js';
+import { SyncSection } from '../sync/SyncSection.js';
 import { RemindersHelp, TesterReport } from './HelpSections.js';
 
 /**
@@ -76,19 +77,7 @@ export function ProgressScreen({
       </button>
       <AppearanceSection />
       <BackupSection />
-      <section className="azu-group" aria-labelledby="azu-sync">
-        <h2 id="azu-sync" className="azu-group-title">
-          Sync across devices
-        </h2>
-        <p className="azu-muted">
-          Google Drive sync is built into Questline&apos;s storage but not switched on in this
-          version: it needs a Google sign-in set up for the app. Until then, move data with a backup
-          file.
-        </p>
-        <button type="button" className="azu-button" disabled>
-          Connect Google Drive (coming soon)
-        </button>
-      </section>
+      <SyncSection />
       <RemindersHelp />
       <TesterReport version={version} />
       <section className="azu-group">

@@ -195,3 +195,74 @@ describe('account menu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 });
+
+describe('import existing profile', () => {
+  const peer = (profileId: string, username: string) => ({
+    ok: true as const,
+    value: { profileId, username, deviceName: 'Pixel', import: false, fingerprint: 'AAAA' },
+  });
+  const lan = (
+    p: ReturnType<typeof peer>,
+    received: string[],
+  ): NonNullable<AccountsApi['lan']> => ({
+    canScan: true,
+    showCode: () => Promise.reject(new Error('a phone scans')),
+    waitForPeer: () => Promise.reject(new Error('a phone scans')),
+    scan: () => Promise.resolve('azu-sync:1;a=192.168.1.2:4000;c=00;k=00'),
+    connect: () => Promise.resolve(p),
+    stop: () => Promise.resolve(),
+    receiveProfile: (password) => {
+      received.push(password);
+      return Promise.resolve({ ok: true });
+    },
+  });
+
+  it('refuses the same username with a different profileId', async () => {
+    const received: string[] = [];
+    const accounts = {
+      ...fakeAccounts([], []),
+      lan: lan(peer('0123456789abcdef0123456789abcdef', 'locked'), received),
+    };
+    render(<AccountGate accounts={accounts} onOpen={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Import existing profile' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Scan code' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'A similar profile already exists on this device',
+    );
+    expect(received).toEqual([]);
+  });
+
+  it('imports a new profile after a new password, then asks for a recovery key', async () => {
+    const received: string[] = [];
+    const accounts: AccountsApi = {
+      ...fakeAccounts([], []),
+      lan: lan(peer('0123456789abcdef0123456789abcdef', 'trin'), received),
+      createRecoveryKey: () =>
+        Promise.resolve({ ok: true, value: 'ABCDE-FGHJK-MNPQR-STVWX-YZ012' }),
+    };
+    let opened = false;
+    render(
+      <AccountGate
+        accounts={accounts}
+        onOpen={() => {
+          opened = true;
+        }}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Import existing profile' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Scan code' }));
+    fireEvent.change(await screen.findByLabelText('New password or PIN'), {
+      target: { value: 'new-secret' },
+    });
+    fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'new-secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Make my recovery key' }));
+    await screen.findByText('ABCDE-FGHJK-MNPQR-STVWX-YZ012');
+    const go = screen.getByRole('button', { name: 'Continue' });
+    expect((go as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText('I have saved my recovery key'));
+    fireEvent.click(go);
+    expect(received).toEqual(['new-secret']);
+    expect(opened).toBe(true);
+  });
+});

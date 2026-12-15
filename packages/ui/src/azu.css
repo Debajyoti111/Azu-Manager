@@ -2144,3 +2144,65 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---- Wi-Fi sync (DESIGN.md §9.3.1) ---- */
+/* A QR must be dark on light in both variants: phone scanners read inverted codes poorly.
+   These two stay at the light variant's surface and text on purpose. */
+:root {
+  --azu-qr-paper: #f3f2fb;
+  --azu-qr-ink: #14122b;
+}
+.azu-qr {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+}
+.azu-qr svg {
+  width: min(18rem, 80vw);
+  height: auto;
+}
+.azu-qr-paper {
+  fill: var(--azu-qr-paper);
+}
+.azu-qr-ink {
+  fill: var(--azu-qr-ink);
+}
+.azu-mono {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+.azu-recovery-key {
+  font-size: 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--azu-border);
+  clip-path: var(--azu-cut-sm);
+  background: var(--azu-raised);
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.azu-check {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+}
+.azu-check input {
+  width: 1.5rem;
+  height: 1.5rem;
+  accent-color: var(--azu-accent);
+}
+.azu-consent-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: 0.5rem 1rem;
+}
+.azu-consent-table th,
+.azu-consent-table td {
+  text-align: left;
+  padding: 0.5rem 0.25rem;
+  border-bottom: 1px solid var(--azu-border);
+}
+.azu-consent-table td {
+  font-variant-numeric: tabular-nums;
+}
