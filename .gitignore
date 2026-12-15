@@ -9,5 +9,6 @@ coverage/
 *.jks
 *.keystore
 key.properties
+keystore.properties
 *.tsbuildinfo
 dist-types/

@@ -138,7 +138,7 @@ function failed(e: unknown): void {
     <main className="azu-content" role="alert">
       <h1>Azu could not open your data</h1>
       <p>{e instanceof Error ? e.message : String(e)}</p>
-      <p>Your data has not been changed. Please update the app or contact support.</p>
+      <p>Your data has not been changed. Please update the app or report it as a GitHub issue.</p>
     </main>,
   );
 }

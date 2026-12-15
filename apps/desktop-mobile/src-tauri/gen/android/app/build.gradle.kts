@@ -15,8 +15,9 @@ val tauriProperties = Properties().apply {
 }
 
 // Release signing (§10.2) comes from keystore.properties next to this project, which git
-// ignores: storeFile, storePassword, keyAlias, keyPassword. Without it a release build is
-// unsigned. scripts/android-placeholder-key.sh makes a throwaway key for local test builds;
+// ignores: storeFile, storePassword, keyAlias, keyPassword. CI sets AZU_KEYSTORE_FILE,
+// AZU_KEYSTORE_PASSWORD, AZU_KEY_ALIAS and AZU_KEY_PASSWORD instead; env wins. Without
+// either a release build is unsigned. See docs/BETA.md. scripts/android-placeholder-key.sh makes a throwaway key for local test builds;
 // the real upload key replaces it before the first Play upload and must never change after.
 val keystoreProperties = Properties().apply {
     val propFile = rootProject.file("keystore.properties")
@@ -36,13 +37,16 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    fun signing(env: String, prop: String): String? =
+        System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProperties.getProperty(prop)
     signingConfigs {
-        if (keystoreProperties.getProperty("storeFile") != null) {
+        val store = signing("AZU_KEYSTORE_FILE", "storeFile")
+        if (store != null) {
             create("release") {
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = file(store)
+                storePassword = signing("AZU_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signing("AZU_KEY_ALIAS", "keyAlias")
+                keyPassword = signing("AZU_KEY_PASSWORD", "keyPassword")
             }
         }
     }
