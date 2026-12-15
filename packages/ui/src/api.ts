@@ -136,6 +136,86 @@ export interface AccountsApi {
   switchAccount(id?: string): void;
   /** False where a password could not protect anything (the browser). */
   readonly passwords: boolean;
+  /** Shown once; only its hash is kept. Needs the open profile's password. */
+  createRecoveryKey?(password: string): Promise<ValueResult<string>>;
+  /** Sets a new password on a locked profile from the sign-in screen. */
+  resetPassword?(id: string, recoveryKey: string, next: string): Promise<AccountResult>;
+  /** Wi-Fi sync (DESIGN.md §9.3.1); absent on the web build, which has file backup only. */
+  readonly lan?: LanSyncApi | undefined;
+}
+
+export type ValueResult<T> =
+  { readonly ok: true; readonly value: T } | Extract<AccountResult, { ok: false }>;
+
+/** The QR this device shows: drawn by the UI from its modules, never as markup. */
+export interface SyncCode {
+  readonly width: number;
+  readonly modules: readonly boolean[];
+  readonly text: string;
+  readonly fingerprint: string;
+  readonly expiresInMs: number;
+}
+
+export interface SyncPeer {
+  readonly profileId: string;
+  readonly username: string;
+  readonly deviceName: string;
+  /** The other device has no profile yet and asks for a copy. */
+  readonly import: boolean;
+  readonly fingerprint: string;
+}
+
+export type SyncChoice = 'merge' | 'use_other' | 'keep_this';
+
+export interface SyncCounts {
+  readonly projects: number;
+  readonly tasks: number;
+  readonly notes: number;
+  readonly attachments: number;
+  readonly newestChangeUtc: number | null;
+}
+
+export interface SyncOutcome {
+  readonly choice: SyncChoice | 'cancelled' | 'nothing';
+  /** Rows written here by a merge, or restored here from the other device's copy. */
+  readonly applied: number;
+}
+
+/**
+ * One Wi-Fi session at a time. `importing` means "this device has no profile yet". The open
+ * profile's password is asked before a code is shown or scanned; Rust checks it again.
+ */
+export interface LanSyncApi {
+  /** Android has a camera scanner; a PC always shows the code instead. */
+  readonly canScan: boolean;
+  showCode(password: string | null, importing: boolean): Promise<ValueResult<SyncCode>>;
+  /** After `showCode`: resolves when a device connects, or the code fails or expires. */
+  waitForPeer(): Promise<ValueResult<SyncPeer>>;
+  /** Opens the camera; null when the person backs out or refuses the camera. */
+  scan(): Promise<string | null>;
+  connect(
+    password: string | null,
+    code: string,
+    importing: boolean,
+  ): Promise<ValueResult<SyncPeer>>;
+  stop(): Promise<void>;
+  /** Import: receives the other device's copy and creates the profile here with `password`. */
+  receiveProfile(password: string): Promise<AccountResult>;
+}
+
+/** The open profile's half of a session; `run` needs the database, so it lives on AzuApi. */
+export interface SyncSessionApi {
+  readonly lan: LanSyncApi;
+  /**
+   * Runs the session with a connected peer. `scanned` says this device scanned the code; that
+   * side's person decides through `decide` (null = cancel). The other side follows.
+   */
+  run(
+    scanned: boolean,
+    decide: (mine: SyncCounts, theirs: SyncCounts) => Promise<SyncChoice | null>,
+  ): Promise<ValueResult<SyncOutcome>>;
+  /** For a peer that is importing: sends this whole profile. */
+  sendProfile(): Promise<AccountResult>;
 }
 
 export interface DeviceInfo {
@@ -233,6 +313,8 @@ export interface AzuApi {
   readonly notifications?: NotificationsApi | undefined;
   readonly backups?: BackupsApi | undefined;
   readonly device?: DeviceApi | undefined;
+  /** Wi-Fi sync for the open profile; absent on the web build. */
+  readonly sync?: SyncSessionApi | undefined;
 }
 
 export function errorText(e: DomainError): string {

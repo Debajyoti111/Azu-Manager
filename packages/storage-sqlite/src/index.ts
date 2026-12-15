@@ -42,6 +42,8 @@ export {
   type RestoreReport,
 } from './backup.js';
 export {
+  allChanges,
+  syncCounts,
   applyRemoteChanges,
   markSent,
   pendingChanges,

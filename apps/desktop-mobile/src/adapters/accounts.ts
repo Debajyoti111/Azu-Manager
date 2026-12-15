@@ -7,6 +7,7 @@ import {
   type AccountsApi,
   type AccountsState,
 } from '@azu/ui';
+import { tauriLanSync } from './lan-sync.js';
 
 /**
  * Set before the restart that a switch causes: "1" shows the account list, an account id opens
@@ -71,6 +72,16 @@ export const tauriAccounts: AccountsApi = {
   open: (id, password) => attempt(() => invoke('account_open', { id, password })),
   update: (patch) => attempt(() => invoke('account_update', { patch })),
   setPassword: (current, next) => attempt(() => invoke('account_set_password', { current, next })),
+  async createRecoveryKey(password) {
+    try {
+      return { ok: true, value: await invoke<string>('account_create_recovery_key', { password }) };
+    } catch (e) {
+      return asResult(e) as Extract<AccountResult, { ok: false }>;
+    }
+  },
+  resetPassword: (id, recoveryKey, next) =>
+    attempt(() => invoke('account_reset_password', { id, recoveryKey, next })),
+  lan: tauriLanSync(/Android/i.test(navigator.userAgent)).lan,
   switchAccount(id) {
     void invoke('account_close').finally(() => {
       sessionStorage.setItem(PICK_FLAG, id ?? '1');

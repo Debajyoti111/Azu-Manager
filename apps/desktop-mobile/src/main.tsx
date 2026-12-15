@@ -18,6 +18,7 @@ import { androidDevice, androidNotifications, native } from './adapters/native.j
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 import { PICK_FLAG, tauriAccounts } from './adapters/accounts.js';
+import { tauriLanSync } from './adapters/lan-sync.js';
 
 /** UI preferences only (first run, theme, picture); tasks and secrets never go in localStorage. */
 const webviewPrefs: PrefsPort = {
@@ -111,6 +112,7 @@ async function boot(intro: boolean): Promise<void> {
     prefs: webviewPrefs,
     account: { profile, accounts: tauriAccounts },
     backups: tauriBackups,
+    lanSync: tauriLanSync(android),
     notifications: android ? androidNotifications : windowsNotifications,
     ...(android ? { device: androidDevice } : {}),
   });

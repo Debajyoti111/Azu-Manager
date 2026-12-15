@@ -29,7 +29,7 @@ const MIGRATIONS = join(
 /** The real api on an in-memory node:sqlite database, as the Rust side would serve it. */
 export async function testApi(
   nowUtc = Date.parse('2026-12-09T09:00:00Z'),
-  { onboarded = true }: { onboarded?: boolean } = {},
+  { onboarded = true, seed = 7 }: { onboarded?: boolean; seed?: number } = {},
 ) {
   const raw = new DatabaseSync(':memory:');
   raw.exec('PRAGMA foreign_keys = ON;');
@@ -72,7 +72,7 @@ export async function testApi(
     },
   };
   const clock = new FakeClock(nowUtc);
-  const ids = new SeededIds(7, clock);
+  const ids = new SeededIds(seed, clock);
   await ensureDeviceState(db, ids, clock);
   const reminderChanges: string[][] = [];
   const api = createAzuApi({

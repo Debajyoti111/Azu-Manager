@@ -1,0 +1,220 @@
+import { consentPlan } from '@azu/core';
+import {
+  allChanges,
+  applyRemoteChanges,
+  syncCounts,
+  type SqliteExecutor,
+  type SyncChange,
+} from '@azu/storage-sqlite';
+import type {
+  AccountResult,
+  LanSyncApi,
+  SyncChoice,
+  SyncCounts,
+  SyncOutcome,
+  SyncSessionApi,
+  ValueResult,
+} from '@azu/ui';
+
+/**
+ * The open channel's raw operations (Rust `sync_send`, `sync_recv`, `sync_send_copy`,
+ * `sync_receive_copy`). Whole-profile copies never pass through here as bytes.
+ */
+export interface LanWire {
+  send(message: string): Promise<void>;
+  recv(waitMs: number): Promise<string>;
+  sendCopy(): Promise<void>;
+  /** Replaces this profile's data with the other device's copy; returns rows restored. */
+  receiveCopy(): Promise<number>;
+}
+
+/** The other person may still be reading the consent screen. */
+const DECISION_WAIT_MS = 10 * 60 * 1000;
+const STEP_WAIT_MS = 60 * 1000;
+const BATCH = 500;
+
+type Msg =
+  | { t: 'counts'; counts: SyncCounts }
+  | { t: 'choice'; choice: SyncChoice | 'cancel' | 'nothing' }
+  | { t: 'rows'; rows: SyncChange[]; last: boolean }
+  | { t: 'done'; applied: number };
+
+class ProtocolError extends Error {}
+
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+
+/** Messages come off the network: every shape is checked before use. */
+function parse(text: string): Msg {
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    throw new ProtocolError('The other device sent something unreadable.');
+  }
+  const o = v as Record<string, unknown> | null;
+  if (o && o['t'] === 'counts') {
+    const c = o['counts'] as Record<string, unknown> | null;
+    const newest = c?.['newestChangeUtc'];
+    if (
+      c &&
+      isCount(c['projects']) &&
+      isCount(c['tasks']) &&
+      isCount(c['notes']) &&
+      isCount(c['attachments']) &&
+      (newest === null || isCount(newest))
+    )
+      return { t: 'counts', counts: c as unknown as SyncCounts };
+  }
+  if (
+    o &&
+    o['t'] === 'choice' &&
+    ['merge', 'use_other', 'keep_this', 'cancel', 'nothing'].includes(String(o['choice']))
+  )
+    return o as unknown as Msg;
+  if (o && o['t'] === 'rows' && Array.isArray(o['rows']) && typeof o['last'] === 'boolean') {
+    // applyRemoteChanges validates each row against the schema; here only the envelope.
+    for (const r of o['rows'] as unknown[]) {
+      const c = r as Record<string, unknown> | null;
+      if (
+        !c ||
+        typeof c['entityType'] !== 'string' ||
+        typeof c['entityId'] !== 'string' ||
+        typeof c['hlc'] !== 'string' ||
+        typeof c['originDeviceId'] !== 'string' ||
+        typeof c['row'] !== 'object' ||
+        c['row'] === null
+      )
+        throw new ProtocolError('The other device sent a bad row.');
+    }
+    return o as unknown as Msg;
+  }
+  if (o && o['t'] === 'done' && isCount(o['applied'])) return o as unknown as Msg;
+  throw new ProtocolError('The other device sent an unexpected message.');
+}
+
+async function expect<T extends Msg['t']>(
+  wire: LanWire,
+  t: T,
+  waitMs = STEP_WAIT_MS,
+): Promise<Extract<Msg, { t: T }>> {
+  const m = parse(await wire.recv(waitMs));
+  if (m.t !== t) throw new ProtocolError('The other device is out of step.');
+  return m as Extract<Msg, { t: T }>;
+}
+
+const send = (wire: LanWire, m: Msg) => wire.send(JSON.stringify(m));
+
+async function sendRows(wire: LanWire, db: SqliteExecutor): Promise<void> {
+  const rows = await allChanges(db);
+  for (let i = 0; i < rows.length || i === 0; i += BATCH)
+    await send(wire, { t: 'rows', rows: rows.slice(i, i + BATCH), last: i + BATCH >= rows.length });
+}
+
+async function receiveRows(wire: LanWire, db: SqliteExecutor): Promise<number> {
+  let applied = 0;
+  for (;;) {
+    const m = await expect(wire, 'rows');
+    // Parents are sent first, so each batch applies on its own.
+    if (m.rows.length) applied += await applyRemoteChanges(db, m.rows);
+    if (m.last) return applied;
+  }
+}
+
+/** The choice as the other side sees it: "use the other device" swaps meaning. */
+const mirrored = (c: SyncChoice): SyncChoice =>
+  c === 'use_other' ? 'keep_this' : c === 'keep_this' ? 'use_other' : 'merge';
+
+/**
+ * One sync between two devices with the same profile (DESIGN.md §9.3 "Connecting sync").
+ * Counts both ways; the scanning side's person decides; then a merge (both send every row,
+ * both apply through the LWW merge) or a full copy one way (with the automatic local backup
+ * on the receiving side).
+ */
+export async function runSyncSession(
+  wire: LanWire,
+  db: SqliteExecutor,
+  scanned: boolean,
+  decide: (mine: SyncCounts, theirs: SyncCounts) => Promise<SyncChoice | null>,
+): Promise<SyncOutcome> {
+  const mine = await syncCounts(db);
+  let theirs: SyncCounts;
+  if (scanned) {
+    await send(wire, { t: 'counts', counts: mine });
+    theirs = (await expect(wire, 'counts')).counts;
+  } else {
+    theirs = (await expect(wire, 'counts')).counts;
+    await send(wire, { t: 'counts', counts: mine });
+  }
+
+  let choice: SyncChoice | 'cancel' | 'nothing';
+  if (scanned) {
+    const plan = consentPlan(mine, theirs);
+    if (plan.kind === 'nothing_to_do') choice = 'nothing';
+    else if (plan.kind === 'apply_silently') choice = 'use_other';
+    else choice = (await decide(mine, theirs)) ?? 'cancel';
+    await send(wire, { t: 'choice', choice });
+  } else {
+    const c = (await expect(wire, 'choice', DECISION_WAIT_MS)).choice;
+    choice = c === 'cancel' || c === 'nothing' ? c : mirrored(c);
+  }
+  if (choice === 'cancel') return { choice: 'cancelled', applied: 0 };
+  if (choice === 'nothing') return { choice: 'nothing', applied: 0 };
+
+  let applied = 0;
+  // The scanning side always goes first, so both ends agree on the order.
+  const sendFirst = scanned;
+  if (choice === 'merge') {
+    if (sendFirst) {
+      await sendRows(wire, db);
+      applied = await receiveRows(wire, db);
+    } else {
+      applied = await receiveRows(wire, db);
+      await sendRows(wire, db);
+    }
+  } else if (choice === 'keep_this') {
+    await wire.sendCopy();
+  } else {
+    applied = await wire.receiveCopy();
+  }
+
+  if (sendFirst) {
+    await send(wire, { t: 'done', applied });
+    await expect(wire, 'done');
+  } else {
+    await expect(wire, 'done');
+    await send(wire, { t: 'done', applied });
+  }
+  return { choice, applied };
+}
+
+function failure(e: unknown): Extract<AccountResult, { ok: false }> {
+  if (e instanceof ProtocolError) return { ok: false, code: 'protocol', message: e.message };
+  const r = e as { code?: unknown; message?: unknown } | null;
+  if (r && typeof r.code === 'string' && typeof r.message === 'string')
+    return { ok: false, code: r.code, message: r.message };
+  return { ok: false, code: 'internal', message: String(e) };
+}
+
+/** The open profile's sync api over a LAN wire and this profile's database. */
+export function syncSessionApi(lan: LanSyncApi, wire: LanWire, db: SqliteExecutor): SyncSessionApi {
+  return {
+    lan,
+    async run(scanned, decide): Promise<ValueResult<SyncOutcome>> {
+      try {
+        return { ok: true, value: await runSyncSession(wire, db, scanned, decide) };
+      } catch (e) {
+        await lan.stop();
+        return failure(e);
+      }
+    },
+    async sendProfile(): Promise<AccountResult> {
+      try {
+        await wire.sendCopy();
+        return { ok: true };
+      } catch (e) {
+        await lan.stop();
+        return failure(e);
+      }
+    },
+  };
+}

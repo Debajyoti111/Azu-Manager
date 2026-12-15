@@ -139,6 +139,55 @@ export async function applyRemoteChanges(
   });
 }
 
+/**
+ * Every synced row as a change, parents first. Wi-Fi "Merge" sends this whole set: applying it
+ * is idempotent, so two devices need no cursor of what the other has seen (DESIGN.md §9.3.1).
+ */
+export async function allChanges(db: SqlRunner): Promise<SyncChange[]> {
+  const [state] = await db.query('SELECT device_id FROM device_state WHERE id = 1');
+  const origin = String(state?.['device_id'] ?? '');
+  const out: SyncChange[] = [];
+  for (const entityType of ORDER) {
+    const table = TABLES[entityType] as string;
+    const pk = PK[table] ?? ['id'];
+    for (const row of await db.query(`SELECT * FROM "${table}"`)) {
+      out.push({
+        entityType,
+        entityId: pk.map((k) => String(row[k])).join('|'),
+        hlc: String(row['hlc']),
+        originDeviceId: origin,
+        row,
+      });
+    }
+  }
+  return out;
+}
+
+/** What the consent screen shows for one side (DESIGN.md §9.3 step 1). */
+export async function syncCounts(db: SqlRunner): Promise<{
+  projects: number;
+  tasks: number;
+  notes: number;
+  attachments: number;
+  newestChangeUtc: number | null;
+}> {
+  const [r] = await db.query(
+    `SELECT
+       (SELECT count(*) FROM projects WHERE deleted_at_utc IS NULL) AS projects,
+       (SELECT count(*) FROM tasks WHERE deleted_at_utc IS NULL) AS tasks,
+       (SELECT count(*) FROM notes WHERE deleted_at_utc IS NULL) AS notes,
+       (SELECT max(changed_at_utc) FROM sync_changelog) AS newest`,
+  );
+  return {
+    projects: Number(r?.['projects'] ?? 0),
+    tasks: Number(r?.['tasks'] ?? 0),
+    notes: Number(r?.['notes'] ?? 0),
+    // Attachments (vault files) do not exist yet.
+    attachments: 0,
+    newestChangeUtc: r?.['newest'] == null ? null : Number(r['newest']),
+  };
+}
+
 /** Moves changes between devices. Google Drive (§9.3) plugs in here; none ships yet. */
 export interface SyncTransport {
   readonly name: string;

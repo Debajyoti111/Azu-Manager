@@ -32,9 +32,11 @@ import type {
   NotificationsApi,
   AccountProfile,
   AccountsApi,
+  LanSyncApi,
   ThemeMode,
   ThemePref,
 } from '@azu/ui';
+import { syncSessionApi, type LanWire } from './lan-sync.js';
 
 /** Small device-local UI preferences (not user data, so not in the synced tables). */
 export interface PrefsPort {
@@ -58,6 +60,8 @@ export interface ApiDeps {
   readonly backups?: BackupsApi;
   readonly device?: DeviceApi;
   readonly prefs?: PrefsPort;
+  /** Wi-Fi sync (Tauri only); the web build leaves it out and has file backup only. */
+  readonly lanSync?: { readonly lan: LanSyncApi; readonly wire: LanWire };
   /** The open account; tests get a fixed one. */
   readonly account?: { readonly profile: AccountProfile; readonly accounts?: AccountsApi };
 }
@@ -182,5 +186,6 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     notifications: deps.notifications,
     backups: deps.backups,
     device: deps.device,
+    sync: deps.lanSync ? syncSessionApi(deps.lanSync.lan, deps.lanSync.wire, db) : undefined,
   };
 }

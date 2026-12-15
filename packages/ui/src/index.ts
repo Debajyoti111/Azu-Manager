@@ -21,6 +21,14 @@ export {
   type NewAccount,
   type ProfilePatch,
   type UiStyle,
+  type ValueResult,
+  type SyncCode,
+  type SyncPeer,
+  type SyncChoice,
+  type SyncCounts,
+  type SyncOutcome,
+  type LanSyncApi,
+  type SyncSessionApi,
 } from './api.js';
 export { AzuApp } from './App.js';
 export { AccountGate } from './screens/AccountGate.js';

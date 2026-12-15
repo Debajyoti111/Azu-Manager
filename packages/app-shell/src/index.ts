@@ -5,6 +5,7 @@ export {
   type ApiDeps,
   type PrefsPort,
 } from './create-api.js';
+export { runSyncSession, syncSessionApi, type LanWire } from './lan-sync.js';
 export { browserAccounts, type BrowserAccounts } from './accounts.js';
 export { cryptoIds, defaultDayStartsAt, localeDateOrder, systemClock } from './platform.js';
 export {
