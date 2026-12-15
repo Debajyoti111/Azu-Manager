@@ -10,6 +10,7 @@ import { Avatar, PictureChooser } from '../components/Avatar.js';
 import { Intro } from '../components/Intro.js';
 import { applyStyle } from './AppearanceSection.js';
 import { ImportProfile } from '../sync/ImportProfile.js';
+import { RecoveryKeySetup } from '../sync/parts.js';
 
 type View =
   | { readonly kind: 'loading' }
@@ -425,6 +426,7 @@ function CreateAccount({
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [keyFor, setKeyFor] = useState<string | null>(null);
   const step = steps[index] ?? 'style';
   // The whole screen previews the chosen style.
   useEffect(() => {
@@ -449,7 +451,9 @@ function CreateAccount({
       .then((r) => {
         setBusy(false);
         if (r.ok) {
-          onCreated();
+          // A new password gets its recovery key now, while the person still has it in mind.
+          if (lock && accounts.createRecoveryKey) setKeyFor(password);
+          else onCreated();
           return;
         }
         setError(r.message);
@@ -465,6 +469,19 @@ function CreateAccount({
     if (last) create();
     else setIndex(index + 1);
   };
+
+  if (keyFor !== null && accounts.createRecoveryKey) {
+    return (
+      <div className="azu-form">
+        <h1>Save your recovery key</h1>
+        <RecoveryKeySetup
+          create={accounts.createRecoveryKey.bind(accounts)}
+          password={keyFor}
+          onDone={onCreated}
+        />
+      </div>
+    );
+  }
 
   return (
     <form className="azu-form" onSubmit={next}>

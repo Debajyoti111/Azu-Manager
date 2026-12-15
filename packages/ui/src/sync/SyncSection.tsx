@@ -127,7 +127,7 @@ export function SyncSection() {
   };
 
   const blocked = !profile.hasPassword
-    ? 'Set a password for this profile first (above). Only locked profiles can sync.'
+    ? 'Set a password for this profile first, in Account above. Only profiles with a password can sync.'
     : null;
 
   return (
@@ -135,11 +135,21 @@ export function SyncSection() {
       <h2 id="azu-sync" className="azu-group-title">
         Sync with another device
       </h2>
-      <p className="azu-muted">
-        Both devices on the same Wi-Fi, no internet needed. One shows a code, the other scans it.
-        {sync.lan.canScan ? '' : ' A PC shows the code; scan it with your phone.'}
-      </p>
-      {blocked && <p>{blocked}</p>}
+      <p className="azu-lead">Keep this profile the same on your phone and PC.</p>
+      <ol className="azu-steps-mini">
+        <li>Put both devices on the same Wi-Fi. No internet needed.</li>
+        <li>{sync.lan.canScan ? 'One device shows a code.' : 'This PC shows a code.'}</li>
+        <li>
+          {sync.lan.canScan
+            ? 'The other device scans it.'
+            : 'Scan it with the Questline app on your phone.'}
+        </li>
+      </ol>
+      {blocked && (
+        <p className="azu-callout" role="note">
+          {blocked}
+        </p>
+      )}
       {!blocked && step.kind === 'idle' && (
         <div className="azu-form">
           {!hasKey ? (

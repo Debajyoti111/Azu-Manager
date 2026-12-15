@@ -93,7 +93,8 @@ export function RecoveryKeySetup({
   readonly onCancel?: () => void;
 }) {
   const [key, setKey] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [pasted, setPasted] = useState('');
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const make = (password: string) => {
@@ -110,8 +111,8 @@ export function RecoveryKeySetup({
       <div className="azu-recovery">
         <h3 className="azu-subtitle">Recovery key</h3>
         <p className="azu-muted">
-          Before sync turns on, save a recovery key somewhere safe, away from this device. It resets
-          a forgotten password here. It cannot bring data back if every device is lost.
+          A recovery key resets a forgotten password, and sync needs one. Keep it somewhere safe,
+          away from this device. It cannot bring data back if every device is lost.
         </p>
         {given !== undefined ? (
           <button
@@ -142,32 +143,67 @@ export function RecoveryKeySetup({
       </div>
     );
   }
+  const matches = sameKey(pasted, key);
   return (
     <div className="azu-recovery" role="group" aria-labelledby="azu-recovery-title">
       <h3 id="azu-recovery-title" className="azu-subtitle">
         Your recovery key
       </h3>
-      <p className="azu-recovery-key azu-mono" aria-label={key.split('').join(' ')}>
-        {key}
-      </p>
       <p className="azu-muted">
-        Write it down or save it in a password manager. It is shown only now.
+        It resets a forgotten password. Save it in a password manager or write it down, away from
+        this device. It is shown only now.
       </p>
-      <label className="azu-check">
+      <div className="azu-recovery-box">
+        <p className="azu-recovery-key azu-mono" aria-label={key.split('').join(' ')}>
+          {key}
+        </p>
+        <button
+          type="button"
+          className="azu-outline-button"
+          onClick={() => {
+            void navigator.clipboard.writeText(key).then(
+              () => {
+                setCopied(true);
+              },
+              () => {
+                setCopied(false);
+              },
+            );
+          }}
+        >
+          {copied ? 'Copied' : 'Copy key'}
+        </button>
+      </div>
+      <label className="azu-field">
+        <span>Paste the key here to confirm you saved it</span>
         <input
-          type="checkbox"
-          checked={saved}
+          className="azu-input azu-mono"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          value={pasted}
           onChange={(e) => {
-            setSaved(e.target.checked);
+            setPasted(e.target.value);
           }}
         />
-        <span>I have saved my recovery key</span>
       </label>
-      <button type="button" className="azu-button" disabled={!saved} onClick={onDone}>
+      {pasted !== '' && !matches && <p className="azu-error">That does not match the key above.</p>}
+      {matches && (
+        <p className="azu-ok" role="status">
+          Key confirmed.
+        </p>
+      )}
+      <button type="button" className="azu-button" disabled={!matches} onClick={onDone}>
         Continue
       </button>
     </div>
   );
+}
+
+/** Keys compare without spaces, dashes or case, so a hand-typed copy also counts. */
+function sameKey(a: string, b: string): boolean {
+  const norm = (k: string) => k.replace(/[^0-9a-z]/gi, '').toUpperCase();
+  return norm(a) !== '' && norm(a) === norm(b);
 }
 
 function when(utc: number | null): string {

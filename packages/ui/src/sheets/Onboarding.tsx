@@ -42,6 +42,12 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
   };
   const tip = device ? batteryTipFor(device.maker) : null;
 
+  const titles: Record<Step, string> = {
+    habits: 'Habits',
+    reminders: 'Reminders',
+    backup: 'Backup',
+  };
+
   return (
     <div
       className="azu-screen azu-onboarding"
@@ -50,85 +56,105 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
       aria-labelledby="azu-onb-title"
     >
       <div className="azu-content">
-        <p className="azu-muted">
-          Step {index + 1} of {steps.length}
-        </p>
-        {step === 'habits' && (
-          <>
-            <h1 id="azu-onb-title">Welcome to Questline</h1>
-            <p>Start with a habit or two. You can change or remove them any time.</p>
-            <SampleHabits onDone={next} />
-          </>
-        )}
-        {step === 'reminders' && api.notifications && (
-          <>
-            <h1 id="azu-onb-title">Reminders</h1>
-            <p>
-              Questline can remind you and ring alarms for tasks with a time. It needs your OK
-              first.
-            </p>
-            {api.notifications.limitation && (
-              <p className="azu-muted">{api.notifications.limitation}</p>
-            )}
-            <button
-              type="button"
-              className="azu-button"
-              onClick={() => {
-                void api.notifications?.requestPermission().then((granted) => {
-                  setNote(
-                    granted ? 'Notifications are on.' : 'You can turn them on later in Settings.',
+        <ol
+          className="azu-onb-dots"
+          aria-label={`Step ${String(index + 1)} of ${String(steps.length)}`}
+        >
+          {steps.map((s, i) => (
+            <li
+              key={s}
+              className={i < index ? 'is-done' : i === index ? 'is-current' : undefined}
+              aria-current={i === index ? 'step' : undefined}
+            >
+              <span>{titles[s]}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="azu-onb-card" key={step}>
+          {step && <OnbIcon step={step} />}
+          {step === 'habits' && (
+            <>
+              <h1 id="azu-onb-title">Welcome to Questline</h1>
+              <p className="azu-lead">
+                Start with a habit or two. You can change or remove them any time.
+              </p>
+              <SampleHabits onDone={next} />
+            </>
+          )}
+          {step === 'reminders' && api.notifications && (
+            <>
+              <h1 id="azu-onb-title">Never miss a quest</h1>
+              <p className="azu-lead">
+                Questline can remind you and ring alarms for tasks with a time. It needs your OK
+                first.
+              </p>
+              {api.notifications.limitation && (
+                <p className="azu-callout">{api.notifications.limitation}</p>
+              )}
+              <button
+                type="button"
+                className="azu-button azu-onb-main"
+                onClick={() => {
+                  void api.notifications?.requestPermission().then((granted) => {
+                    setNote(
+                      granted ? 'Notifications are on.' : 'You can turn them on later in Settings.',
+                    );
+                  });
+                }}
+              >
+                Allow notifications
+              </button>
+              {tip && (
+                <div className="azu-callout">
+                  <p>
+                    Phones from {device?.maker} often stop apps in the background, which delays
+                    reminders. Set Questline&apos;s battery use to <strong>Unrestricted</strong>.
+                    Steps for your phone: {tip}
+                  </p>
+                  {api.device && (
+                    <button
+                      type="button"
+                      className="azu-text-button"
+                      onClick={() => void api.device?.openAppSettings()}
+                    >
+                      Open Questline&apos;s settings
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+          {step === 'backup' && api.backups?.pickFolder && (
+            <>
+              <h1 id="azu-onb-title">Keep a safe copy</h1>
+              <p className="azu-lead">
+                Your data lives only on this device. Pick a folder, for example one your cloud drive
+                syncs, and Questline saves a backup there every day you use it.
+              </p>
+              <button
+                type="button"
+                className="azu-button azu-onb-main"
+                onClick={() => {
+                  void api.backups?.pickFolder?.().then(
+                    (picked) => {
+                      if (picked) next();
+                    },
+                    () => {
+                      setNote('That folder could not be used. Try another one.');
+                    },
                   );
-                });
-              }}
-            >
-              Allow notifications
-            </button>
-            {tip && (
-              <div className="azu-hero">
-                <p>
-                  Phones from {device?.maker} often stop apps in the background, which delays
-                  reminders. Set Questline&apos;s battery use to <strong>Unrestricted</strong>.
-                  Steps for your phone: {tip}
-                </p>
-                {api.device && (
-                  <button
-                    type="button"
-                    className="azu-text-button"
-                    onClick={() => void api.device?.openAppSettings()}
-                  >
-                    Open Questline&apos;s settings
-                  </button>
-                )}
-              </div>
-            )}
-          </>
-        )}
-        {step === 'backup' && api.backups?.pickFolder && (
-          <>
-            <h1 id="azu-onb-title">Keep a copy</h1>
-            <p>
-              Your data lives only on this device. Pick a folder, for example one your cloud drive
-              syncs, and Questline saves a backup there every day you use it.
+                }}
+              >
+                Pick a backup folder
+              </button>
+            </>
+          )}
+          {note && (
+            <p className="azu-ok" role="status">
+              {note}
             </p>
-            <button
-              type="button"
-              className="azu-button"
-              onClick={() => {
-                void api.backups?.pickFolder?.().then(
-                  (picked) => {
-                    if (picked) next();
-                  },
-                  () => {
-                    setNote('That folder could not be used. Try another one.');
-                  },
-                );
-              }}
-            >
-              Pick a backup folder
-            </button>
-          </>
-        )}
-        {note && <p role="status">{note}</p>}
+          )}
+        </div>
         <div className="azu-actions">
           <button type="button" className="azu-text-button" onClick={next}>
             {step === 'habits' ? 'Skip' : index + 1 >= steps.length ? 'Done' : 'Next'}
@@ -136,5 +162,29 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** A line icon per step; decoration only. */
+function OnbIcon({ step }: { readonly step: Step }) {
+  const paths: Record<Step, string> = {
+    habits: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z',
+    reminders: 'M6 16V11a6 6 0 1112 0v5l2 2H4zM10 20a2 2 0 004 0',
+    backup:
+      'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2zM12 10v6M9 13l3 3 3-3',
+  };
+  return (
+    <span className="azu-onb-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="28" height="28">
+        <path
+          d={paths[step]}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
   );
 }

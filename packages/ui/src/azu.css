@@ -2206,3 +2206,186 @@ body {
 .azu-consent-table td {
   font-variant-numeric: tabular-nums;
 }
+
+/* Settings: each section is a raised card with a clear, accented title. */
+.azu-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.azu-settings-heading {
+  margin: 1rem 0 0;
+  font-family: var(--azu-font-display);
+  font-size: 1.375rem;
+  letter-spacing: 0.02em;
+  color: var(--azu-text);
+}
+.azu-settings > .azu-group {
+  margin: 0;
+  padding: 1rem 1.125rem 1.125rem;
+  border: 1px solid var(--azu-border);
+  border-radius: var(--azu-radius-lg);
+  background: var(--azu-raised);
+  box-shadow:
+    var(--azu-shadow-sm),
+    0 0 0 1px color-mix(in srgb, var(--azu-accent) 8%, transparent);
+}
+.azu-settings > .azu-group > .azu-group-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid var(--azu-border);
+  font-size: 0.875rem;
+  letter-spacing: 0.08em;
+  color: var(--azu-text);
+}
+.azu-settings > .azu-group > .azu-group-title::before {
+  content: '';
+  width: 0.25rem;
+  height: 1rem;
+  border-radius: 2px;
+  background: linear-gradient(var(--azu-accent), var(--azu-accent-2));
+  box-shadow: 0 0 10px var(--azu-glow);
+}
+.azu-lead {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--azu-text);
+}
+.azu-steps-mini {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: azu-mini;
+}
+.azu-steps-mini li {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--azu-muted);
+  counter-increment: azu-mini;
+}
+.azu-steps-mini li::before {
+  content: counter(azu-mini);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--azu-accent-soft);
+  color: var(--azu-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.azu-callout {
+  margin: 0.5rem 0;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--azu-accent) 35%, var(--azu-border));
+  border-left: 3px solid var(--azu-accent);
+  border-radius: var(--azu-radius);
+  background: var(--azu-accent-soft);
+  color: var(--azu-text);
+}
+.azu-callout p {
+  margin: 0 0 0.5rem;
+}
+.azu-callout p:last-child {
+  margin: 0;
+}
+.azu-ok {
+  color: var(--azu-accent-2);
+  font-weight: 600;
+}
+.azu-recovery-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.5rem 0 1rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--azu-accent);
+  border-radius: var(--azu-radius);
+  background: var(--azu-accent-soft);
+}
+.azu-recovery-box .azu-recovery-key {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-size: 1.0625rem;
+  letter-spacing: 0.06em;
+  word-break: break-all;
+}
+
+/* Onboarding: step dots, a card per step, an icon and one main action. */
+.azu-onb-dots {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+.azu-onb-dots li {
+  flex: 1;
+  font-size: 0.75rem;
+  color: var(--azu-muted);
+}
+.azu-onb-dots li::before {
+  content: '';
+  display: block;
+  height: 0.25rem;
+  margin-bottom: 0.375rem;
+  border-radius: 999px;
+  background: var(--azu-border);
+  transition: background var(--azu-fast) ease-out;
+}
+.azu-onb-dots li.is-done::before,
+.azu-onb-dots li.is-current::before {
+  background: linear-gradient(90deg, var(--azu-accent), var(--azu-accent-2));
+  box-shadow: 0 0 8px var(--azu-glow);
+}
+.azu-onb-dots li.is-current {
+  color: var(--azu-text);
+  font-weight: 700;
+}
+.azu-onb-card {
+  padding: 1.5rem 1.25rem;
+  border: 1px solid var(--azu-border);
+  border-radius: var(--azu-radius-lg);
+  background: var(--azu-raised);
+  box-shadow: var(--azu-shadow-sm);
+  animation: azu-onb-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.azu-onb-card h1 {
+  margin: 0.75rem 0 0.5rem;
+}
+.azu-onb-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.875rem;
+  background: var(--azu-accent-soft);
+  color: var(--azu-accent);
+  box-shadow: 0 0 18px var(--azu-glow);
+}
+.azu-onb-main {
+  width: 100%;
+  margin: 0.5rem 0;
+}
+@keyframes azu-onb-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .azu-onb-card {
+    animation: none;
+  }
+}

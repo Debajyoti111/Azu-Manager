@@ -9,6 +9,7 @@ import { Heatmap } from '../components/Heatmap.js';
 import { AppearanceSection } from './AppearanceSection.js';
 import { BackupSection } from './BackupSection.js';
 import { SyncSection } from '../sync/SyncSection.js';
+import { RecoveryKeySetup } from '../sync/parts.js';
 import { RemindersHelp, TesterReport } from './HelpSections.js';
 
 /**
@@ -57,7 +58,9 @@ export function ProgressScreen({
           </p>
         </section>
       )}
-      <AccountSection />
+      <div className="azu-settings">
+        <AccountSection />
+      </div>
       {history.state === 'ready' && (
         <section className="azu-group" aria-labelledby="azu-activity">
           <h2 id="azu-activity" className="azu-group-title">
@@ -75,15 +78,18 @@ export function ProgressScreen({
       >
         Trash
       </button>
-      <AppearanceSection />
-      <BackupSection />
-      <SyncSection />
-      <RemindersHelp />
-      <TesterReport version={version} />
-      <section className="azu-group">
-        <h2 className="azu-group-title">About</h2>
-        <p className="azu-muted">Questline {version}. Your data stays on this device.</p>
-      </section>
+      <div className="azu-settings">
+        <h2 className="azu-settings-heading">Settings</h2>
+        <AppearanceSection />
+        <BackupSection />
+        <SyncSection />
+        <RemindersHelp />
+        <TesterReport version={version} />
+        <section className="azu-group">
+          <h2 className="azu-group-title">About</h2>
+          <p className="azu-muted">Questline {version}. Your data stays on this device.</p>
+        </section>
+      </div>
     </>,
   );
 }
@@ -163,8 +169,11 @@ function AccountSection() {
 function PasswordPanel() {
   const { api, refresh } = useApp();
   const accounts = api.accounts;
-  const has = api.profile().hasPassword;
-  const [mode, setMode] = useState<'idle' | 'set' | 'remove'>('idle');
+  const profile = api.profile();
+  const has = profile.hasPassword;
+  const [mode, setMode] = useState<'idle' | 'set' | 'remove' | 'forgot'>('idle');
+  const [keyFor, setKeyFor] = useState<string | null>(null);
+  const [key, setKey] = useState('');
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
@@ -176,26 +185,50 @@ function PasswordPanel() {
     setCurrent('');
     setNext('');
     setAgain('');
+    setKey('');
   };
   const problem =
-    mode === 'set'
+    mode === 'set' || mode === 'forgot'
       ? (passwordProblem(next) ?? (next === again ? null : 'They do not match.'))
       : null;
   const submit = (e: SyntheticEvent) => {
     e.preventDefault();
     if (busy || problem) return;
     setBusy(true);
-    void api.setPassword(has ? current : null, mode === 'set' ? next : null).then((r) => {
+    const chosen = next;
+    const done =
+      mode === 'forgot' && accounts.resetPassword
+        ? accounts.resetPassword(profile.id, key, chosen)
+        : api.setPassword(has ? current : null, mode === 'set' ? chosen : null);
+    void done.then((r) => {
       setBusy(false);
       if (!r.ok) {
         setMessage(r.message);
         return;
       }
-      setMessage(mode === 'set' ? 'Password saved.' : 'Password removed.');
+      const wasSet = mode !== 'remove';
+      setMessage(wasSet ? 'Password saved.' : 'Password removed.');
       reset();
-      refresh();
+      // A first password gets its recovery key right away, so "Forgot password" works later.
+      if (wasSet && !profile.hasRecoveryKey && accounts.createRecoveryKey) setKeyFor(chosen);
+      else refresh();
     });
   };
+  if (keyFor !== null && accounts.createRecoveryKey) {
+    return (
+      <div className="azu-password">
+        <RecoveryKeySetup
+          create={accounts.createRecoveryKey.bind(accounts)}
+          password={keyFor}
+          onDone={() => {
+            setKeyFor(null);
+            setMessage('Password and recovery key saved.');
+            refresh();
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <div className="azu-password">
       <h3 className="azu-subtitle">Password</h3>
@@ -233,7 +266,22 @@ function PasswordPanel() {
         </div>
       ) : (
         <form className="azu-form" onSubmit={submit}>
-          {has && (
+          {mode === 'forgot' && (
+            <label className="azu-field">
+              <span>Recovery key</span>
+              <input
+                className="azu-input azu-mono"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                value={key}
+                onChange={(e) => {
+                  setKey(e.target.value);
+                }}
+              />
+            </label>
+          )}
+          {has && mode !== 'forgot' && (
             <label className="azu-field">
               <span>Current password</span>
               <input
@@ -247,7 +295,7 @@ function PasswordPanel() {
               />
             </label>
           )}
-          {mode === 'set' && (
+          {(mode === 'set' || mode === 'forgot') && (
             <>
               <label className="azu-field">
                 <span>New password or PIN</span>
@@ -283,11 +331,28 @@ function PasswordPanel() {
             <button
               type="submit"
               className={mode === 'remove' ? 'azu-button azu-button-danger' : 'azu-button'}
-              disabled={busy || problem !== null || (has && current === '')}
+              disabled={
+                busy ||
+                problem !== null ||
+                (mode === 'forgot' ? key.trim() === '' : has && current === '')
+              }
             >
               {mode === 'remove' ? 'Remove password' : 'Save password'}
             </button>
           </div>
+          {has && mode !== 'forgot' && profile.hasRecoveryKey && accounts.resetPassword && (
+            <button
+              type="button"
+              className="azu-text-button"
+              onClick={() => {
+                setMessage(null);
+                setCurrent('');
+                setMode('forgot');
+              }}
+            >
+              Forgot password? Use your recovery key
+            </button>
+          )}
         </form>
       )}
       {message && (

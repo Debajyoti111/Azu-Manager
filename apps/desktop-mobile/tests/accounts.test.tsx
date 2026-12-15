@@ -260,7 +260,12 @@ describe('import existing profile', () => {
     await screen.findByText('ABCDE-FGHJK-MNPQR-STVWX-YZ012');
     const go = screen.getByRole('button', { name: 'Continue' });
     expect((go as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText('I have saved my recovery key'));
+    const confirm = screen.getByLabelText('Paste the key here to confirm you saved it');
+    fireEvent.change(confirm, { target: { value: 'abcde-fghjk' } });
+    expect((go as HTMLButtonElement).disabled).toBe(true);
+    // Spaces and case do not matter, so a typed copy counts too.
+    fireEvent.change(confirm, { target: { value: 'abcdefghjk mnpqr stvwx yz012' } });
+    expect((go as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(go);
     expect(received).toEqual(['new-secret']);
     expect(opened).toBe(true);

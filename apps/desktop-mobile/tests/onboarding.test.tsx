@@ -32,7 +32,7 @@ describe('first run and tester report', () => {
 
     await screen.findByRole('heading', { name: 'Welcome to Questline' });
     fireEvent.click(screen.getByRole('button', { name: 'Add these habits' }));
-    await screen.findByRole('heading', { name: 'Reminders' });
+    await screen.findByRole('heading', { name: 'Never miss a quest' });
     expect(await screen.findByText(/dontkillmyapp\.com\/xiaomi/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Allow notifications' }));
     await screen.findByText('Notifications are on.');
