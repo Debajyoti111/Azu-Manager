@@ -42,6 +42,28 @@ jobs:
           name: release-windows
           path: out/Questline-Setup.exe
           retention-days: 7
+      # Store package. Runs only after the three repository variables from Partner Center exist
+      # (Settings > Secrets and variables > Actions > Variables). The Store signs it, so it is
+      # kept as a workflow artifact for upload in Partner Center, not published on the release.
+      - name: Microsoft Store package
+        if: vars.MSIX_IDENTITY_NAME != '' && vars.MSIX_PUBLISHER != '' && vars.MSIX_PUBLISHER_DISPLAY_NAME != ''
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+          TAG: ${{ github.ref_name }}
+        run: >
+          ./scripts/make-msix.ps1
+          -Exe apps/desktop-mobile/src-tauri/target/release/azu-manager.exe
+          -Version ($env:TAG -replace '^v', '')
+          -OutFile out/Questline.msix
+      - uses: actions/upload-artifact@v4
+        if: vars.MSIX_IDENTITY_NAME != '' && vars.MSIX_PUBLISHER != '' && vars.MSIX_PUBLISHER_DISPLAY_NAME != ''
+        with:
+          name: store-msix
+          path: out/Questline.msix
+          retention-days: 30
 
   android:
     runs-on: ubuntu-latest
