@@ -163,7 +163,7 @@ dependencies = [
 
 [[package]]
 name = "azu-manager"
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4"
 dependencies = [
  "argon2",
  "azu-db",
