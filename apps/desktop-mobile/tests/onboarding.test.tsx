@@ -75,7 +75,8 @@ describe('first run and tester report', () => {
     render(
       <AzuApp api={{ ...env.api, notifications, device: fakeDevice(shared) }} appVersion="9.9" />,
     );
-    fireEvent.click(await screen.findByRole('button', { name: /Open profile/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Profiles and settings/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Share tester report' }));
     const report = await screen.findByLabelText('Tester report text');
     const text = report.textContent;

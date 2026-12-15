@@ -10,6 +10,7 @@ import { TaskRow } from '../components/TaskRow.js';
 import { useToast } from '../components/UndoToast.js';
 import { Celebration, useCelebration } from '../components/Celebration.js';
 import { Avatar, useAvatar } from '../components/Avatar.js';
+import { AccountMenu } from '../components/AccountMenu.js';
 import { daysSince, lastBackupText } from './BackupSection.js';
 
 function Group({
@@ -144,17 +145,17 @@ export function TodayScreen() {
             <path d="m20 20-3.5-3.5" />
           </svg>
         </button>
-        <button
-          type="button"
+        <AccountMenu
           className="azu-badge"
-          onClick={() => {
+          placement="down"
+          label={`Level ${String(stats.level)}, ${String(stats.totalXp)} XP. Profiles and settings`}
+          onSettings={() => {
             nav.open({ kind: 'progress' });
           }}
-          aria-label={`Level ${String(stats.level)}, ${String(stats.totalXp)} XP. Open profile`}
         >
           {avatar.kind !== 'none' && <Avatar pref={avatar} size="sm" />}
           Lv {stats.level}
-        </button>
+        </AccountMenu>
       </header>
       <div className="azu-content">
         {backup.state === 'ready' &&

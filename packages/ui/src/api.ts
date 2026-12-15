@@ -125,8 +125,11 @@ export interface AccountsApi {
   update(patch: ProfilePatch): Promise<AccountResult>;
   /** Sets (next), changes or removes (null) the open account's password. */
   setPassword(current: string | null, next: string | null): Promise<AccountResult>;
-  /** Closes the open account and restarts at the account list. */
-  switchAccount(): void;
+  /**
+   * Closes the open account and restarts: into `id` (asking its password, if it has one), or
+   * at the account list when no id is given.
+   */
+  switchAccount(id?: string): void;
   /** False where a password could not protect anything (the browser). */
   readonly passwords: boolean;
 }

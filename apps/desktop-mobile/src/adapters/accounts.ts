@@ -8,7 +8,10 @@ import {
   type AccountsState,
 } from '@azu/ui';
 
-/** Set before the restart that a switch causes, so start-up shows the list, not the last one. */
+/**
+ * Set before the restart that a switch causes: "1" shows the account list, an account id opens
+ * that account (or its password screen) instead of the last one.
+ */
 export const PICK_FLAG = 'azu.pick-account';
 
 interface RustError {
@@ -66,9 +69,9 @@ export const tauriAccounts: AccountsApi = {
   open: (id, password) => attempt(() => invoke('account_open', { id, password })),
   update: (patch) => attempt(() => invoke('account_update', { patch })),
   setPassword: (current, next) => attempt(() => invoke('account_set_password', { current, next })),
-  switchAccount() {
+  switchAccount(id) {
     void invoke('account_close').finally(() => {
-      sessionStorage.setItem(PICK_FLAG, '1');
+      sessionStorage.setItem(PICK_FLAG, id ?? '1');
       window.location.reload();
     });
   },

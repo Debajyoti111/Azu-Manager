@@ -92,7 +92,7 @@ export interface BrowserAccounts extends AccountsApi {
  */
 export function browserAccounts(
   store: PrefsPort,
-  opts: { readonly hasEarlierData: boolean; readonly restart: () => void },
+  opts: { readonly hasEarlierData: boolean; readonly restart: (id?: string) => void },
 ): BrowserAccounts {
   let open: Stored | null = null;
   return {

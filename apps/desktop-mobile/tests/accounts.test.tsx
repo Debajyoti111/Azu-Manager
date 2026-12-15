@@ -1,7 +1,14 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { browserAccounts, memoryPrefs } from '@azu/app-shell';
-import { AccountGate, type AccountResult, type AccountsApi, type NewAccount } from '@azu/ui';
+import {
+  AccountGate,
+  AzuApp,
+  type AccountResult,
+  type AccountsApi,
+  type NewAccount,
+} from '@azu/ui';
+import { testApi } from './support.js';
 
 afterEach(cleanup);
 
@@ -157,5 +164,32 @@ describe('account screen', () => {
         password: '271828',
       },
     ]);
+  });
+});
+
+describe('account menu', () => {
+  it('lists the other profiles, switches to one, and opens Settings', async () => {
+    const env = await testApi();
+    const switched: (string | undefined)[] = [];
+    const accounts: AccountsApi = {
+      ...fakeAccounts([], []),
+      switchAccount: (id) => {
+        switched.push(id);
+      },
+    };
+    render(<AzuApp api={{ ...env.api, accounts }} appVersion="t" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Profiles and settings/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Locked one/ }));
+    expect(switched).toEqual(['a1']);
+
+    fireEvent.click(screen.getByRole('button', { name: /Profiles and settings/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add account' }));
+    expect(switched).toEqual(['a1', undefined]);
+
+    fireEvent.click(screen.getByRole('button', { name: /Profiles and settings/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+    expect(await screen.findByRole('heading', { name: 'Appearance' })).toBeTruthy();
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });

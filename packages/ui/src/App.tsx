@@ -4,6 +4,7 @@ import { NavigationProvider, useNav, type Overlay, type Tab } from './navigation
 import { ToastProvider } from './components/UndoToast.js';
 import { ConfirmProvider } from './components/Confirm.js';
 import { Avatar, useAvatar } from './components/Avatar.js';
+import { AccountMenu } from './components/AccountMenu.js';
 import { Intro } from './components/Intro.js';
 import { HabitsScreen } from './screens/HabitsScreen.js';
 import { InboxScreen } from './screens/InboxScreen.js';
@@ -165,9 +166,13 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
           <span className="azu-brand-mark">A</span>
           Azu
         </div>
-        {TABS.map(({ tab, label }) => (
-          <TabButton key={tab} tab={tab} label={label} />
-        ))}
+        {TABS.map(({ tab, label }) =>
+          tab === 'profile' ? (
+            <ProfileMenuTab key={tab} />
+          ) : (
+            <TabButton key={tab} tab={tab} label={label} />
+          ),
+        )}
       </nav>
       {add && (
         <div className="azu-fab-dock" aria-hidden={covered} inert={covered}>
@@ -195,20 +200,22 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
   );
 }
 
-function TabButton({ tab, label }: { readonly tab: Tab; readonly label: string }) {
+/** The sidebar's foot (wide screens): the account menu, with Settings opening the Profile tab. */
+function ProfileMenuTab() {
   const nav = useNav();
+  const { api } = useApp();
   const avatar = useAvatar();
-  const current = nav.tab === tab;
   return (
-    <button
-      type="button"
-      className={tab === 'profile' ? 'azu-tab azu-tab-side' : 'azu-tab'}
-      aria-current={current ? 'page' : undefined}
-      onClick={() => {
-        nav.setTab(tab);
+    <AccountMenu
+      className="azu-tab"
+      current={nav.tab === 'profile'}
+      placement="up"
+      label={`${api.profile().nickname}: profiles and settings`}
+      onSettings={() => {
+        nav.setTab('profile');
       }}
     >
-      {tab === 'profile' && avatar.kind !== 'none' ? (
+      {avatar.kind !== 'none' ? (
         <Avatar pref={avatar} size="sm" />
       ) : (
         <svg
@@ -220,9 +227,37 @@ function TabButton({ tab, label }: { readonly tab: Tab; readonly label: string }
           strokeLinejoin="round"
           aria-hidden="true"
         >
-          <path d={ICONS[tab]} />
+          <path d={ICONS.profile} />
         </svg>
       )}
+      <span className="azu-tab-name">{api.profile().nickname}</span>
+    </AccountMenu>
+  );
+}
+
+function TabButton({ tab, label }: { readonly tab: Tab; readonly label: string }) {
+  const nav = useNav();
+  const current = nav.tab === tab;
+  return (
+    <button
+      type="button"
+      className="azu-tab"
+      aria-current={current ? 'page' : undefined}
+      onClick={() => {
+        nav.setTab(tab);
+      }}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d={ICONS[tab]} />
+      </svg>
       {label}
     </button>
   );

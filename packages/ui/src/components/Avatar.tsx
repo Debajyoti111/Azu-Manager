@@ -273,6 +273,8 @@ export function PictureChooser({
             <button
               type="button"
               className="azu-avatar-choice"
+              aria-label={c.name}
+              title={c.name}
               aria-pressed={value.kind === 'preset' && value.id === c.id}
               onClick={() => {
                 choose({ kind: 'preset', id: c.id });
@@ -281,7 +283,6 @@ export function PictureChooser({
               <span className="azu-avatar azu-avatar-md" aria-hidden="true">
                 <CharacterPortrait id={c.id} />
               </span>
-              {c.name}
             </button>
           </li>
         ))}

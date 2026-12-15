@@ -67,8 +67,8 @@ const PICK_FLAG = 'azu.pick-account';
 const accounts = browserAccounts(prefs, {
   // Before accounts, a finished first run means the one database file already has data.
   hasEarlierData: prefs.get('azu.onboarded') === '1',
-  restart: () => {
-    sessionStorage.setItem(PICK_FLAG, '1');
+  restart: (id) => {
+    sessionStorage.setItem(PICK_FLAG, id ?? '1');
     window.location.reload();
   },
 });
@@ -84,10 +84,11 @@ function earlierAvatar(): AvatarPref {
 async function start(): Promise<void> {
   applyTheme(savedTheme(prefs));
   const state = await accounts.state();
-  const pick = sessionStorage.getItem(PICK_FLAG) === '1';
+  // A switch restarts here with the flag set: the list ("1") or the chosen account's id.
+  const flag = sessionStorage.getItem(PICK_FLAG);
   sessionStorage.removeItem(PICK_FLAG);
-  const last = state.accounts.find((a) => a.id === state.lastUsed);
-  if (!pick && last && (await accounts.open(last.id, null)).ok) {
+  const target = state.accounts.find((a) => a.id === (flag ?? state.lastUsed));
+  if (target && (await accounts.open(target.id, null)).ok) {
     await boot();
     return;
   }

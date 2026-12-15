@@ -25,8 +25,11 @@ export function AccountGate({
   accounts,
   initialAvatar = { kind: 'none' },
   intro = false,
+  startWith,
   onOpen,
 }: {
+  /** Goes straight to this account's password screen, after a switch from the account menu. */
+  readonly startWith?: string;
   /** The installed apps' opening animation, when this is the first screen. */
   readonly intro?: boolean;
   readonly accounts: AccountsApi;
@@ -38,15 +41,19 @@ export function AccountGate({
   useEffect(() => {
     accounts.state().then(
       (state) => {
-        const last = state.accounts.find((a) => a.id === state.lastUsed);
+        const last = state.accounts.find((a) => a.id === (startWith ?? state.lastUsed));
         if (last) applyStyle(last.style);
+        if (startWith && last?.id === startWith && last.hasPassword) {
+          setView({ kind: 'unlock', state, account: last });
+          return;
+        }
         setView({ kind: state.accounts.length === 0 ? 'create' : 'list', state });
       },
       (e: unknown) => {
         setView({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
       },
     );
-  }, [accounts]);
+  }, [accounts, startWith]);
 
   return (
     <div className="azu-app azu-gate">

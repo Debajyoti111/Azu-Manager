@@ -44,19 +44,21 @@ async function start(): Promise<void> {
   }
   applyTheme(savedTheme(webviewPrefs));
   const state = await tauriAccounts.state();
-  // A switch restarts here with the flag set, so the list shows instead of the last account.
-  const pick = sessionStorage.getItem(PICK_FLAG) === '1';
+  // A switch restarts here with the flag set: the list ("1") or the chosen account's id.
+  const flag = sessionStorage.getItem(PICK_FLAG);
   sessionStorage.removeItem(PICK_FLAG);
+  const pick = flag !== null;
   if (state.current === null) {
-    const last = state.accounts.find((a) => a.id === state.lastUsed);
+    const target = state.accounts.find((a) => a.id === (flag ?? state.lastUsed));
     const reopened =
-      !pick && last && !last.hasPassword && (await tauriAccounts.open(last.id, null)).ok;
+      target && !target.hasPassword && (await tauriAccounts.open(target.id, null)).ok;
     if (!reopened) {
       root.render(
         <StrictMode>
           <AccountGate
             accounts={tauriAccounts}
             initialAvatar={earlierAvatar()}
+            {...(target ? { startWith: target.id } : {})}
             intro={!pick}
             onOpen={() => {
               boot(false).catch(failed);
