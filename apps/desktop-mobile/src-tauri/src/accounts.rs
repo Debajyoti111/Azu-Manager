@@ -717,6 +717,49 @@ fn reset_password(
     save(root, reg)
 }
 
+/// Who this device is in a sync session, after the open profile's password. Fails closed:
+/// a profile without a password or recovery key cannot show or scan a sync code.
+pub(crate) fn sync_identity<R: Runtime>(
+    app: &AppHandle<R>,
+    password: &str,
+) -> Result<(String, String), AccountError> {
+    let id = current_id(app)?;
+    let root = data_dir(app)?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+    let mut reg = load(&root)?;
+    let idx = reg
+        .accounts
+        .iter()
+        .position(|a| a.id == id)
+        .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
+    let a = &reg.accounts[idx];
+    if a.password_hash.is_none() {
+        return Err(AccountError::new(
+            "no_password",
+            "Set a password before syncing.",
+        ));
+    }
+    if a.recovery_hash.is_none() {
+        return Err(AccountError::new(
+            "no_recovery_key",
+            "Save a recovery key before syncing.",
+        ));
+    }
+    check_password(&root, &mut reg, idx, Some(password))?;
+    let a = &reg.accounts[idx];
+    Ok((a.profile_id.clone(), a.username.clone()))
+}
+
+impl AccountError {
+    pub(crate) fn code(&self) -> &'static str {
+        self.code
+    }
+    pub(crate) fn message(&self) -> &str {
+        &self.message
+    }
+}
+
 fn current_id<R: Runtime>(app: &AppHandle<R>) -> Result<String, AccountError> {
     app.state::<DbState>()
         .lock()

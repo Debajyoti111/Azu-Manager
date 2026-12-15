@@ -4,6 +4,7 @@
 mod accounts;
 mod backup;
 mod files;
+mod sync;
 mod win_toast;
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -124,6 +125,7 @@ pub fn run() {
             std::fs::create_dir_all(app.path().app_data_dir()?)?;
             app.manage(DbState::default());
             app.manage(accounts::RegistryLock::default());
+            app.manage(sync::SyncState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -141,6 +143,10 @@ pub fn run() {
             accounts::account_set_password,
             accounts::account_create_recovery_key,
             accounts::account_reset_password,
+            sync::sync_show_code,
+            sync::sync_connect,
+            sync::sync_status,
+            sync::sync_stop,
             files::spike_save_document,
             files::spike_open_document,
             files::spike_pick_folder,
