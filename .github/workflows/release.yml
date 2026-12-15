@@ -2,7 +2,7 @@ name: Release
 
 # Runs on a version tag (v0.1.0-beta.1, ...). Builds the Windows installer and the signed
 # Android APK, then attaches both to a GitHub Release under stable names that the install
-# site links to. A tag with a "-" (pre-release) makes a pre-release.
+# site links to. Every release is marked latest, beta tags included.
 on:
   push:
     tags: ['v*']
@@ -131,7 +131,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          pre=""
-          case "$TAG" in *-*) pre="--prerelease" ;; esac
+          # Every release, beta included, becomes "latest": the install site's download links
+          # use releases/latest, which skips pre-releases.
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Questline $TAG" \
-            --generate-notes $pre out/Questline-Setup.exe out/Questline.apk
+            --generate-notes --latest out/Questline-Setup.exe out/Questline.apk

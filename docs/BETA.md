@@ -77,6 +77,6 @@ Add these in the repository under Settings → Secrets and variables → Actions
 ### Publish a release
 
 1. Set the version in `package.json`, `apps/*/package.json`, `tauri.conf.json` and `src-tauri/Cargo.toml`. Raise `bundle.android.versionCode` in `tauri.conf.json` by 1.
-2. Push a tag such as `v0.1.0-beta.1`. `.github/workflows/release.yml` builds both files and makes a GitHub Release. A tag with `-` is marked pre-release.
+2. Push a tag such as `v0.1.0-beta.1`. `.github/workflows/release.yml` builds both files and makes a GitHub Release. Every release, beta tags included, is marked as the latest release, so the install site's download links always get the newest build.
 
 The release keeps stable asset names: `Questline-Setup.exe` and `Questline.apk`.
