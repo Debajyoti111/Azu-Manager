@@ -203,6 +203,10 @@ pub struct Hello {
     pub profile_id: String,
     pub username: String,
     pub device_name: String,
+    /// A device with no profile yet, asking for a full copy ("Import existing profile").
+    /// It then has no `profile_id` or `username` to send.
+    #[serde(default)]
+    pub import: bool,
 }
 
 impl Hello {
@@ -212,12 +216,23 @@ impl Hello {
             profile_id,
             username,
             device_name,
+            import: false,
+        }
+    }
+
+    pub fn importer(device_name: String) -> Hello {
+        Hello {
+            version: PROTOCOL_VERSION,
+            profile_id: String::new(),
+            username: String::new(),
+            device_name,
+            import: true,
         }
     }
 
     fn check(self) -> Result<Hello, SyncError> {
-        let id_ok = self.profile_id.len() == 32
-            && self.profile_id.bytes().all(|b| b.is_ascii_hexdigit());
+        let id_ok =
+            self.profile_id.len() == 32 && self.profile_id.bytes().all(|b| b.is_ascii_hexdigit());
         let name_ok = (1..=20).contains(&self.username.len())
             && self
                 .username
@@ -228,7 +243,12 @@ impl Hello {
                 "a different app version; update both devices".into(),
             ));
         }
-        if !id_ok || !name_ok || self.device_name.chars().count() > 64 {
+        let identity_ok = if self.import {
+            self.profile_id.is_empty() && self.username.is_empty()
+        } else {
+            id_ok && name_ok
+        };
+        if !identity_ok || self.device_name.chars().count() > 64 {
             return Err(SyncError::Protocol("bad hello".into()));
         }
         Ok(self)
@@ -250,6 +270,30 @@ impl Channel {
 
     pub fn recv(&mut self) -> Result<Vec<u8>, SyncError> {
         recv_frame(&mut self.stream, &mut self.noise)
+    }
+
+    /// Like `recv`, but waits up to `wait` for the frame to start, for a peer whose user is
+    /// still deciding. Once a frame starts, the normal per-read timeout applies again.
+    pub fn recv_waiting(&mut self, wait: Duration) -> Result<Vec<u8>, SyncError> {
+        self.stream.set_read_timeout(Some(wait)).map_err(io)?;
+        let mut first = [0u8; 1];
+        let got = self.stream.read_exact(&mut first);
+        self.stream.set_read_timeout(Some(IO_TIMEOUT)).map_err(io)?;
+        got.map_err(io)?;
+        recv_frame_after(&mut self.stream, &mut self.noise, first[0])
+    }
+
+    /// A handle that can cut the connection from another thread, ending a blocked read.
+    pub fn closer(&self) -> Result<Closer, SyncError> {
+        Ok(Closer(self.stream.try_clone().map_err(io)?))
+    }
+}
+
+pub struct Closer(TcpStream);
+
+impl Closer {
+    pub fn close(&self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Both);
     }
 }
 
@@ -277,12 +321,19 @@ fn send_frame(
     w.flush().map_err(io)
 }
 
-fn recv_frame(
+fn recv_frame(r: &mut TcpStream, noise: &mut snow::TransportState) -> Result<Vec<u8>, SyncError> {
+    let mut first = [0u8; 1];
+    r.read_exact(&mut first).map_err(io)?;
+    recv_frame_after(r, noise, first[0])
+}
+
+fn recv_frame_after(
     r: &mut TcpStream,
     noise: &mut snow::TransportState,
+    first: u8,
 ) -> Result<Vec<u8>, SyncError> {
-    let mut len = [0u8; 4];
-    r.read_exact(&mut len).map_err(io)?;
+    let mut len = [first, 0, 0, 0];
+    r.read_exact(&mut len[1..]).map_err(io)?;
     let total = u32::from_be_bytes(len) as usize;
     if total > MAX_FRAME {
         return Err(SyncError::Protocol("message too large".into()));

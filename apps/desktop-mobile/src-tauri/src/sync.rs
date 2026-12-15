@@ -2,8 +2,8 @@
 //! no sockets, keys or addresses beyond the QR it shows. Every command asks the open profile's
 //! password first, and only password-locked profiles with a recovery key may sync.
 //!
-//! This layer opens the encrypted channel and exchanges `Hello`s; the op and snapshot exchange
-//! on top of it comes with the consent screen.
+//! This layer opens the encrypted channel and moves messages and whole-profile copies; the
+//! TypeScript side runs the session (counts, consent, merge) on top of it.
 
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::path::Path;
@@ -75,8 +75,12 @@ pub enum SyncStatus {
 struct Inner {
     stop: Option<Arc<AtomicBool>>,
     status: Option<SyncStatus>,
-    /// Held for the op exchange; dropped (closing the socket) on stop.
+    /// Held between commands; taken out while one runs (`with_channel`).
     channel: Option<Channel>,
+    /// Cuts the socket from `sync_stop` while a command holds the channel.
+    closer: Option<azu_sync::Closer>,
+    /// What this device said in the handshake.
+    mine: Option<Hello>,
     /// Bumped by every start and stop, so a finished listener thread from an earlier
     /// session cannot overwrite a newer one's state.
     generation: u64,
@@ -220,12 +224,18 @@ impl<R: Runtime> Seal for Sealer<'_, R> {
     #[cfg(not(windows))]
     fn seal(&self, b: &[u8]) -> Result<Vec<u8>, String> {
         use tauri_plugin_azu_native::AzuNativeExt;
-        self.0.azu_native().seal_secret(b).map_err(|e| e.to_string())
+        self.0
+            .azu_native()
+            .seal_secret(b)
+            .map_err(|e| e.to_string())
     }
     #[cfg(not(windows))]
     fn open(&self, b: &[u8]) -> Result<Vec<u8>, String> {
         use tauri_plugin_azu_native::AzuNativeExt;
-        self.0.azu_native().open_secret(b).map_err(|e| e.to_string())
+        self.0
+            .azu_native()
+            .open_secret(b)
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -265,27 +275,74 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| SyncCmdError::new("internal", e.to_string()))?
 }
 
+/// Who this device says it is. With `import`, it has no profile yet and asks for a full copy;
+/// otherwise the open profile's password is checked first.
 fn prepare<R: Runtime>(
     app: &AppHandle<R>,
-    password: &str,
+    password: Option<&str>,
+    import: bool,
 ) -> Result<(DeviceKey, Hello), SyncCmdError> {
-    let (profile_id, username) = accounts::sync_identity(app, password)?;
+    let hello = if import {
+        Hello::importer(device_name())
+    } else {
+        let password =
+            password.ok_or_else(|| SyncCmdError::new("wrong_password", "Enter your password."))?;
+        let (profile_id, username) = accounts::sync_identity(app, password)?;
+        Hello::new(profile_id, username, device_name())
+    };
     let dir = app
         .path()
         .app_data_dir()
         .map_err(|e| SyncCmdError::new("io", e.to_string()))?;
     let key = device_key(&dir, &Sealer(app))?;
-    Ok((key, Hello::new(profile_id, username, device_name())))
+    Ok((key, hello))
+}
+
+/// Ends any earlier session and returns the new session's generation.
+fn begin(state: &SyncState, stop: Option<Arc<AtomicBool>>) -> u64 {
+    let mut s = state.lock();
+    end_locked(&mut s);
+    s.stop = stop;
+    s.status = Some(SyncStatus::Waiting);
+    s.generation
+}
+
+fn end_locked(s: &mut Inner) {
+    if let Some(stop) = s.stop.take() {
+        stop.store(true, Ordering::Relaxed);
+    }
+    if let Some(c) = s.closer.take() {
+        c.close();
+    }
+    s.channel = None;
+    s.mine = None;
+    s.generation += 1;
+    s.status = None;
+}
+
+fn store_channel(s: &mut Inner, ch: Channel, mine: Hello) {
+    s.status = Some(connected(&ch));
+    s.closer = ch.closer().ok();
+    s.channel = Some(ch);
+    s.mine = Some(mine);
+}
+
+fn fail(s: &mut Inner, e: &SyncCmdError) {
+    s.status = Some(SyncStatus::Failed {
+        code: e.code,
+        message: e.message.clone(),
+    });
 }
 
 /// Opens a listener for one session and returns the QR to show. Any earlier session ends.
 #[tauri::command]
 pub async fn sync_show_code<R: Runtime>(
     app: AppHandle<R>,
-    password: String,
+    password: Option<String>,
+    import: bool,
 ) -> Result<ShownCode, SyncCmdError> {
     blocking(move || {
-        let (key, hello) = prepare(&app, &password)?;
+        let (key, hello) = prepare(&app, password.as_deref(), import)?;
         let fingerprint = key.fingerprint();
         let (listener, invite) = Listener::bind(lan_ip()?, key)?;
         let text = invite.to_text();
@@ -297,18 +354,7 @@ pub async fn sync_show_code<R: Runtime>(
             .map(|c| c == qrcode::Color::Dark)
             .collect();
 
-        let state = app.state::<SyncState>();
-        let generation = {
-            let mut s = state.lock();
-            if let Some(stop) = s.stop.take() {
-                stop.store(true, Ordering::Relaxed);
-            }
-            s.channel = None;
-            s.generation += 1;
-            s.stop = Some(listener.stop_flag());
-            s.status = Some(SyncStatus::Waiting);
-            s.generation
-        };
+        let generation = begin(&app.state::<SyncState>(), Some(listener.stop_flag()));
         let handle = app.clone();
         std::thread::spawn(move || {
             let result = listener.accept(&hello);
@@ -318,18 +364,12 @@ pub async fn sync_show_code<R: Runtime>(
                 return;
             }
             s.stop = None;
-            match result {
-                Ok(ch) => {
-                    s.status = Some(connected(&ch));
-                    s.channel = Some(ch);
-                }
-                Err(e) => {
-                    let e = SyncCmdError::from(e);
-                    s.status = Some(SyncStatus::Failed {
-                        code: e.code,
-                        message: e.message,
-                    });
-                }
+            match result
+                .map_err(SyncCmdError::from)
+                .and_then(|ch| check_peer(&hello, ch))
+            {
+                Ok(ch) => store_channel(&mut s, ch, hello),
+                Err(e) => fail(&mut s, &e),
             }
         });
 
@@ -344,45 +384,62 @@ pub async fn sync_show_code<R: Runtime>(
     .await
 }
 
+/// Two importers have nothing to give each other, and an importer must reach a profile.
+fn check_peer(mine: &Hello, ch: Channel) -> Result<Channel, SyncCmdError> {
+    if mine.import && ch.peer.import {
+        return Err(SyncCmdError::new(
+            "both_importing",
+            "Both devices are waiting for a profile. On the device that has it, open Settings → Sync.",
+        ));
+    }
+    // Same rule as `matchProfile` in core, enforced here too so the webview cannot merge two
+    // different profiles (DESIGN.md §9.3.1).
+    if !mine.import && !ch.peer.import {
+        if ch.peer.profile_id == mine.profile_id && ch.peer.username == mine.username {
+            return Ok(ch);
+        }
+        return Err(if ch.peer.username == mine.username {
+            SyncCmdError::new(
+                "similar_exists",
+                "A similar profile already exists on this device",
+            )
+        } else {
+            SyncCmdError::new(
+                "different_profile",
+                "The other device has a different profile open.",
+            )
+        });
+    }
+    Ok(ch)
+}
+
 /// Connects to a scanned code. Bounded: at most three connect tries, then fixed timeouts.
 #[tauri::command]
 pub async fn sync_connect<R: Runtime>(
     app: AppHandle<R>,
-    password: String,
+    password: Option<String>,
     code: String,
+    import: bool,
 ) -> Result<SyncStatus, SyncCmdError> {
     blocking(move || {
         let invite = Invite::parse(&code)?;
-        let (key, hello) = prepare(&app, &password)?;
+        let (key, hello) = prepare(&app, password.as_deref(), import)?;
         let state = app.state::<SyncState>();
-        let generation = {
-            let mut s = state.lock();
-            if let Some(stop) = s.stop.take() {
-                stop.store(true, Ordering::Relaxed);
-            }
-            s.channel = None;
-            s.generation += 1;
-            s.status = Some(SyncStatus::Waiting);
-            s.generation
-        };
-        let result = azu_sync::connect(&invite, &key, &hello);
+        let generation = begin(&state, None);
+        let result = azu_sync::connect(&invite, &key, &hello)
+            .map_err(SyncCmdError::from)
+            .and_then(|ch| check_peer(&hello, ch));
         let mut s = state.lock();
         if s.generation != generation {
             return Err(SyncCmdError::new("stopped", "Stopped."));
         }
         match result {
             Ok(ch) => {
-                let status = connected(&ch);
-                s.status = Some(status.clone());
-                s.channel = Some(ch);
-                Ok(status)
+                store_channel(&mut s, ch, hello);
+                Ok(s.status.clone().unwrap_or(SyncStatus::Idle))
             }
             Err(e) => {
-                let e = SyncCmdError::from(e);
-                s.status = Some(SyncStatus::Failed {
-                    code: e.code,
-                    message: e.message.clone(),
-                });
+                fail(&mut s, &e);
                 Err(e)
             }
         }
@@ -395,16 +452,161 @@ pub fn sync_status(state: tauri::State<'_, SyncState>) -> SyncStatus {
     state.lock().status.clone().unwrap_or(SyncStatus::Idle)
 }
 
-/// Closes the QR, the listener and any open channel.
+/// Closes the QR, the listener and any open channel, also cutting a blocked send or receive.
 #[tauri::command]
 pub fn sync_stop(state: tauri::State<'_, SyncState>) {
+    end_locked(&mut state.lock());
+}
+
+/// Runs `f` on the open channel without holding the state lock, so `sync_stop` and
+/// `sync_status` stay responsive. A failure ends the session: the stream may be mid-frame.
+fn with_channel<R: Runtime, T>(
+    app: &AppHandle<R>,
+    f: impl FnOnce(&mut Channel, &Hello) -> Result<T, SyncCmdError>,
+) -> Result<T, SyncCmdError> {
+    let state = app.state::<SyncState>();
+    let (mut ch, mine, generation) = {
+        let mut s = state.lock();
+        let ch = s
+            .channel
+            .take()
+            .ok_or_else(|| SyncCmdError::new("not_connected", "No device is connected."))?;
+        (ch, s.mine.clone(), s.generation)
+    };
+    let mine = mine.ok_or_else(|| SyncCmdError::new("not_connected", "No device is connected."))?;
+    let result = f(&mut ch, &mine);
     let mut s = state.lock();
-    if let Some(stop) = s.stop.take() {
-        stop.store(true, Ordering::Relaxed);
+    if s.generation == generation {
+        match &result {
+            Ok(_) => s.channel = Some(ch),
+            Err(e) => {
+                fail(&mut s, e);
+                s.closer = None;
+            }
+        }
     }
-    s.channel = None;
-    s.generation += 1;
-    s.status = None;
+    result
+}
+
+/// Longest a receive waits for the other person to decide on their device.
+const MAX_WAIT_MS: u64 = 10 * 60 * 1000;
+/// Blob frames stay well under the transport's 16 MiB cap.
+const BLOB_CHUNK: usize = 8 << 20;
+/// Same cap as a backup file.
+const MAX_BLOB: usize = 256 << 20;
+
+/// Sends one protocol message (JSON text, checked by the TypeScript side on arrival).
+#[tauri::command]
+pub async fn sync_send<R: Runtime>(app: AppHandle<R>, message: String) -> Result<(), SyncCmdError> {
+    blocking(move || with_channel(&app, |ch, _| Ok(ch.send(message.as_bytes())?))).await
+}
+
+#[tauri::command]
+pub async fn sync_recv<R: Runtime>(
+    app: AppHandle<R>,
+    wait_ms: u64,
+) -> Result<String, SyncCmdError> {
+    blocking(move || {
+        with_channel(&app, |ch, _| {
+            let wait = std::time::Duration::from_millis(wait_ms.clamp(1_000, MAX_WAIT_MS));
+            String::from_utf8(ch.recv_waiting(wait)?)
+                .map_err(|_| SyncCmdError::new("protocol", "The other device sent bad text."))
+        })
+    })
+    .await
+}
+
+/// Sends this profile's whole data as a backup, for "Keep this device" and imports. The bytes
+/// never pass through the webview.
+#[tauri::command]
+pub async fn sync_send_copy<R: Runtime>(app: AppHandle<R>) -> Result<(), SyncCmdError> {
+    blocking(move || {
+        let bytes = crate::backup::export_current(&app).map_err(file_err)?;
+        with_channel(&app, |ch, mine| {
+            if mine.import {
+                return Err(SyncCmdError::new(
+                    "invalid",
+                    "This device has no profile to send.",
+                ));
+            }
+            ch.send(&(bytes.len() as u64).to_be_bytes())?;
+            for chunk in bytes.chunks(BLOB_CHUNK) {
+                ch.send(chunk)?;
+            }
+            Ok(())
+        })
+    })
+    .await
+}
+
+/// Receives the other device's copy and replaces this profile's data with it, after the
+/// automatic pre-restore copy. For an import, `password` creates the profile here first,
+/// with the other device's `profileId` and username.
+#[tauri::command]
+pub async fn sync_receive_copy<R: Runtime>(
+    app: AppHandle<R>,
+    password: Option<String>,
+) -> Result<accounts::AccountSummaryOrNone, SyncCmdError> {
+    blocking(move || {
+        let (bytes, peer, importing) = with_channel(&app, |ch, mine| {
+            let len = ch.recv_waiting(std::time::Duration::from_millis(MAX_WAIT_MS))?;
+            let len: [u8; 8] = len
+                .try_into()
+                .map_err(|_| SyncCmdError::new("protocol", "bad copy header"))?;
+            let len = u64::from_be_bytes(len) as usize;
+            if len > MAX_BLOB {
+                return Err(SyncCmdError::new("protocol", "the copy is too large"));
+            }
+            let mut bytes = Vec::with_capacity(len);
+            while bytes.len() < len {
+                let part = ch.recv()?;
+                if part.is_empty() || bytes.len() + part.len() > len {
+                    return Err(SyncCmdError::new("protocol", "bad copy"));
+                }
+                bytes.extend_from_slice(&part);
+            }
+            Ok((bytes, ch.peer.clone(), mine.import))
+        })?;
+        if !importing && peer.import {
+            return Err(SyncCmdError::new(
+                "invalid",
+                "The other device has no profile.",
+            ));
+        }
+        let created = if importing {
+            if peer.import {
+                return Err(SyncCmdError::new(
+                    "invalid",
+                    "The other device has no profile.",
+                ));
+            }
+            let password = password.ok_or_else(|| {
+                SyncCmdError::new("wrong_password", "Set a password for this profile.")
+            })?;
+            Some(accounts::create_imported(
+                &app,
+                &peer.profile_id,
+                &peer.username,
+                &password,
+            )?)
+        } else {
+            None
+        };
+        crate::backup::replace_current(&app, &bytes).map_err(file_err)?;
+        Ok(accounts::AccountSummaryOrNone(created))
+    })
+    .await
+}
+
+fn file_err(e: crate::files::FileError) -> SyncCmdError {
+    let v = serde_json::to_value(&e).unwrap_or_default();
+    SyncCmdError::new(
+        "copy_failed",
+        v.get("message")
+            .and_then(|m| m.as_str())
+            .unwrap_or("The copy failed.")
+            .to_string(),
+    )
 }
 
 #[cfg(test)]
@@ -428,7 +630,10 @@ mod tests {
         let a = device_key(tmp.path(), &sealer).unwrap();
         let sealed = std::fs::read(tmp.path().join(KEY_FILE)).unwrap();
         assert!(!sealed.windows(32).any(|w| w == &a.to_bytes()[..32]));
-        assert_eq!(device_key(tmp.path(), &sealer).unwrap().public(), a.public());
+        assert_eq!(
+            device_key(tmp.path(), &sealer).unwrap().public(),
+            a.public()
+        );
     }
 
     #[test]

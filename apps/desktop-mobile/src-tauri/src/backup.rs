@@ -54,6 +54,30 @@ fn ready_db<R: Runtime>(app: &AppHandle<R>) -> Result<Db, FileError> {
     }
 }
 
+/// The open profile as `.azubackup` bytes, for Wi-Fi sync to send (DESIGN.md §9.3.1).
+pub(crate) fn export_current<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<u8>, FileError> {
+    Ok(ready_db(app)?.export_backup(APP_VERSION, now_ms())?)
+}
+
+/// Replaces the open profile's data with backup bytes from another device. Same checks and
+/// automatic pre-restore copy as "Restore from backup".
+pub(crate) fn replace_current<R: Runtime>(
+    app: &AppHandle<R>,
+    bytes: &[u8],
+) -> Result<ImportReport, FileError> {
+    let limits = Limits::default();
+    if bytes.len() as u64 > limits.max_total_bytes {
+        return Err(FileError::new("invalid_backup", "the copy is too large"));
+    }
+    Ok(ready_db(app)?.import_backup(
+        bytes,
+        APP_VERSION,
+        now_ms(),
+        &data_dir(app)?.join("pre-restore"),
+        &limits,
+    )?)
+}
+
 /// When the last backup left the device; drives the "last backup N days ago" banner.
 fn record_backup<R: Runtime>(app: &AppHandle<R>) -> Result<(), FileError> {
     let dir = data_dir(app)?;

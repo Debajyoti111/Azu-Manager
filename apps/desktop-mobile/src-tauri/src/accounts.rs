@@ -122,6 +122,10 @@ impl From<&Account> for AccountSummary {
     }
 }
 
+/// The profile an import created, if any.
+#[derive(Serialize)]
+pub struct AccountSummaryOrNone(pub Option<AccountSummary>);
+
 /// The open account, if any. Every database command goes through it.
 pub struct Session {
     pub id: String,
@@ -348,7 +352,14 @@ fn check_password(
     let Some(stored) = reg.accounts[idx].password_hash.clone() else {
         return Ok(());
     };
-    check_secret(root, reg, idx, password, &stored, "That password is not right.")
+    check_secret(
+        root,
+        reg,
+        idx,
+        password,
+        &stored,
+        "That password is not right.",
+    )
 }
 
 /// Password and recovery key share one wrong-guess counter, so the recovery key is not a
@@ -416,12 +427,20 @@ fn normalised_recovery_key(raw: &str) -> Result<String, AccountError> {
             'O' => '0',
             'I' | 'L' => '1',
             c if RECOVERY_ALPHABET.contains(&(c as u8)) && c.is_ascii() => c,
-            _ => return Err(AccountError::new("invalid", "That recovery key is not valid.")),
+            _ => {
+                return Err(AccountError::new(
+                    "invalid",
+                    "That recovery key is not valid.",
+                ));
+            }
         };
         out.push(c);
     }
     if out.len() != 25 {
-        return Err(AccountError::new("invalid", "That recovery key is not valid."));
+        return Err(AccountError::new(
+            "invalid",
+            "That recovery key is not valid.",
+        ));
     }
     Ok(out)
 }
@@ -479,15 +498,73 @@ pub async fn account_create<R: Runtime>(
             Some(p) => Some(hash_password(checked_password(p)?)?),
             None => None,
         };
-        let root = data_dir(&app)?;
+        insert_account(
+            &app,
+            username,
+            nickname,
+            avatar,
+            input.style,
+            password_hash,
+            None,
+        )
+    })
+    .await
+    .map_err(|e| AccountError::new("internal", e.to_string()))?
+}
+
+/// Creates a profile copied from another device: same `profile_id` and username, a new
+/// password set here. Refused when either already exists on this device (DESIGN.md §9.3.1).
+pub(crate) fn create_imported<R: Runtime>(
+    app: &AppHandle<R>,
+    profile_id: &str,
+    username: &str,
+    password: &str,
+) -> Result<AccountSummary, AccountError> {
+    if !is_hex_id(profile_id) {
+        return Err(AccountError::new(
+            "invalid",
+            "The other device sent a bad profile.",
+        ));
+    }
+    let username = checked_username(username)?;
+    let password_hash = Some(hash_password(checked_password(password)?)?);
+    insert_account(
+        app,
+        username.clone(),
+        username,
+        serde_json::json!({ "kind": "none" }),
+        Style::Neon,
+        password_hash,
+        Some(profile_id.to_string()),
+    )
+}
+
+fn insert_account<R: Runtime>(
+    app: &AppHandle<R>,
+    username: String,
+    nickname: String,
+    avatar: Value,
+    style: Style,
+    password_hash: Option<String>,
+    imported_profile_id: Option<String>,
+) -> Result<AccountSummary, AccountError> {
+    {
+        let root = data_dir(app)?;
         let lock = app.state::<RegistryLock>();
         let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
         let mut reg = load(&root)?;
-        if reg.accounts.iter().any(|a| a.username == username) {
-            return Err(AccountError::new(
-                "taken",
-                "That username is already used on this device.",
-            ));
+        if reg
+            .accounts
+            .iter()
+            .any(|a| a.username == username || Some(&a.profile_id) == imported_profile_id.as_ref())
+        {
+            return Err(match imported_profile_id {
+                Some(_) => AccountError::new(
+                    "similar_exists",
+                    "A similar profile already exists on this device",
+                ),
+                None => AccountError::new("taken", "That username is already used on this device."),
+            });
         }
         if reg.accounts.len() >= MAX_ACCOUNTS {
             return Err(AccountError::new(
@@ -504,11 +581,14 @@ pub async fn account_create<R: Runtime>(
         };
         let account = Account {
             id: id.clone(),
-            profile_id: new_id()?,
+            profile_id: match imported_profile_id {
+                Some(p) => p,
+                None => new_id()?,
+            },
             username,
             nickname,
             avatar,
-            style: input.style,
+            style,
             dir,
             password_hash,
             recovery_hash: None,
@@ -523,9 +603,7 @@ pub async fn account_create<R: Runtime>(
         save(&root, &reg)?;
         *app.state::<DbState>().lock() = Some(session);
         Ok(summary)
-    })
-    .await
-    .map_err(|e| AccountError::new("internal", e.to_string()))?
+    }
 }
 
 /// Opens an account, after its password when it has one.

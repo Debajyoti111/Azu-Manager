@@ -4,7 +4,11 @@ use std::thread;
 use azu_sync::{DeviceKey, Hello, Invite, Listener, SyncError, connect};
 
 fn hello(name: &str) -> Hello {
-    Hello::new("0123456789abcdef0123456789abcdef".into(), name.into(), "Test PC".into())
+    Hello::new(
+        "0123456789abcdef0123456789abcdef".into(),
+        name.into(),
+        "Test PC".into(),
+    )
 }
 
 fn listen() -> (Listener, Invite, DeviceKey) {
@@ -40,10 +44,18 @@ fn wrong_code_fails_the_handshake() {
     let stop = l.stop_flag();
     let server = thread::spawn(move || l.accept(&hello("server")));
     inv.code[0] ^= 1;
-    let e = connect(&inv, &DeviceKey::generate(), &hello("client")).err().unwrap();
-    assert!(matches!(e, SyncError::Handshake | SyncError::Io(_)), "{e:?}");
+    let e = connect(&inv, &DeviceKey::generate(), &hello("client"))
+        .err()
+        .unwrap();
+    assert!(
+        matches!(e, SyncError::Handshake | SyncError::Io(_)),
+        "{e:?}"
+    );
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
-    assert!(matches!(server.join().unwrap().err().unwrap(), SyncError::Stopped));
+    assert!(matches!(
+        server.join().unwrap().err().unwrap(),
+        SyncError::Stopped
+    ));
 }
 
 #[test]
@@ -52,7 +64,9 @@ fn a_different_device_answering_is_refused() {
     let stop = l.stop_flag();
     let server = thread::spawn(move || l.accept(&hello("server")));
     inv.key = DeviceKey::generate().public();
-    let e = connect(&inv, &DeviceKey::generate(), &hello("client")).err().unwrap();
+    let e = connect(&inv, &DeviceKey::generate(), &hello("client"))
+        .err()
+        .unwrap();
     assert!(matches!(e, SyncError::WrongDevice), "{e:?}");
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     let _ = server.join();
@@ -66,7 +80,10 @@ fn repeated_bad_codes_burn_the_invite() {
     for _ in 0..5 {
         let _ = connect(&inv, &DeviceKey::generate(), &hello("client"));
     }
-    assert!(matches!(server.join().unwrap().err().unwrap(), SyncError::TooManyAttempts));
+    assert!(matches!(
+        server.join().unwrap().err().unwrap(),
+        SyncError::TooManyAttempts
+    ));
 }
 
 #[test]
@@ -74,15 +91,23 @@ fn a_bad_hello_is_a_protocol_error() {
     let (l, inv, _) = listen();
     let server = thread::spawn(move || l.accept(&hello("server")));
     let _ = connect(&inv, &DeviceKey::generate(), &hello("Bad Name!"));
-    assert!(matches!(server.join().unwrap().err().unwrap(), SyncError::Protocol(_)));
+    assert!(matches!(
+        server.join().unwrap().err().unwrap(),
+        SyncError::Protocol(_)
+    ));
 }
 
 #[test]
 fn nobody_listening_is_unreachable() {
     let (l, inv, _) = listen();
     drop(l);
-    let e = connect(&inv, &DeviceKey::generate(), &hello("client")).err().unwrap();
-    assert!(matches!(e, SyncError::Unreachable | SyncError::Timeout), "{e:?}");
+    let e = connect(&inv, &DeviceKey::generate(), &hello("client"))
+        .err()
+        .unwrap();
+    assert!(
+        matches!(e, SyncError::Unreachable | SyncError::Timeout),
+        "{e:?}"
+    );
 }
 
 #[test]
@@ -114,4 +139,38 @@ fn device_keys_round_trip_and_fingerprint() {
     assert_eq!(back.public(), k.public());
     assert_eq!(k.fingerprint().len(), 19);
     assert!(DeviceKey::from_bytes(&[0; 10]).is_none());
+}
+
+#[test]
+fn importer_hello_carries_no_identity_and_waiting_recv_works() {
+    let (l, inv, _) = listen();
+    let server = thread::spawn(move || {
+        let mut ch = l.accept(&hello("server")).unwrap();
+        assert!(ch.peer.import);
+        assert!(ch.peer.profile_id.is_empty());
+        thread::sleep(std::time::Duration::from_millis(300));
+        ch.send(b"later").unwrap();
+    });
+    let mut ch = connect(
+        &inv,
+        &DeviceKey::generate(),
+        &Hello::importer("New phone".into()),
+    )
+    .unwrap();
+    let got = ch.recv_waiting(std::time::Duration::from_secs(5)).unwrap();
+    assert_eq!(got, b"later");
+    server.join().unwrap();
+}
+
+#[test]
+fn an_importer_hello_with_an_identity_is_refused() {
+    let (l, inv, _) = listen();
+    let server = thread::spawn(move || l.accept(&hello("server")));
+    let mut h = hello("client");
+    h.import = true;
+    let _ = connect(&inv, &DeviceKey::generate(), &h);
+    assert!(matches!(
+        server.join().unwrap().err().unwrap(),
+        SyncError::Protocol(_)
+    ));
 }
