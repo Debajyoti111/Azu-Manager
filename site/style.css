@@ -352,15 +352,18 @@ h3 {
 }
 .steps li {
   counter-increment: s;
-  display: flex;
-  gap: 14px;
+  position: relative;
+  padding: 3px 0 0 44px;
+  min-height: 30px;
   font-size: 16px;
   line-height: 1.55;
   color: #d4daec;
 }
 .steps li::before {
   content: counter(s);
-  flex: none;
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 30px;
   height: 30px;
   border-radius: 8px;
@@ -381,6 +384,9 @@ h3 {
   background: var(--panel);
   border: 1px solid var(--line);
   padding: 24px;
+}
+.faq {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
 }
 .faq h3 {
   font-size: 17px;
