@@ -139,6 +139,8 @@ pub fn run() {
             accounts::account_close,
             accounts::account_update,
             accounts::account_set_password,
+            accounts::account_create_recovery_key,
+            accounts::account_reset_password,
             files::spike_save_document,
             files::spike_open_document,
             files::spike_pick_folder,

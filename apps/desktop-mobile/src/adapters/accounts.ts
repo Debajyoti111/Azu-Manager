@@ -50,6 +50,8 @@ function profileOf(v: Record<string, unknown>): AccountProfile {
     avatar: parseAvatar(v['avatar']),
     style: parseStyle(v['style']),
     hasPassword: v['hasPassword'] === true,
+    profileId: String(v['profileId']),
+    hasRecoveryKey: v['hasRecoveryKey'] === true,
   };
 }
 

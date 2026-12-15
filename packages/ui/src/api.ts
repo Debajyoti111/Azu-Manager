@@ -85,6 +85,10 @@ export interface AccountProfile {
   readonly avatar: AvatarPref;
   readonly style: UiStyle;
   readonly hasPassword: boolean;
+  /** Same on every device that holds this profile; sync and import match on it (DESIGN.md §9.3). */
+  readonly profileId: string;
+  /** Sync stays off until a recovery key is saved (DESIGN.md §9.3.1). */
+  readonly hasRecoveryKey: boolean;
 }
 
 export interface NewAccount {

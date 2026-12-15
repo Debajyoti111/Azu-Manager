@@ -69,6 +69,8 @@ const TEST_PROFILE: AccountProfile = {
   avatar: { kind: 'none' },
   style: 'neon',
   hasPassword: false,
+  profileId: 'local',
+  hasRecoveryKey: false,
 };
 
 const ONBOARDED = 'azu.onboarded';

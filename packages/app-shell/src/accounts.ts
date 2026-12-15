@@ -58,6 +58,8 @@ function load(store: PrefsPort): Registry {
         avatar: parseAvatar(a['avatar']),
         style: parseStyle(a['style']),
         hasPassword: false,
+        profileId: id,
+        hasRecoveryKey: false,
       },
     };
   });
@@ -132,6 +134,8 @@ export function browserAccounts(
           avatar: parseAvatar(input.avatar),
           style: input.style,
           hasPassword: false,
+          profileId: id,
+          hasRecoveryKey: false,
         },
       };
       reg.accounts.push(stored);

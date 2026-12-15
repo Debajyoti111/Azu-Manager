@@ -73,6 +73,8 @@ function fakeAccounts(created: NewAccount[], opened: [string, string | null][]):
             avatar: { kind: 'none' },
             style: 'neon',
             hasPassword: true,
+            profileId: 'fedcba9876543210fedcba9876543210',
+            hasRecoveryKey: false,
           },
         ],
         current: null,

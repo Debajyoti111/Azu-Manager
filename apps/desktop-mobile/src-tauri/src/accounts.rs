@@ -21,6 +21,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::now_ms;
 
 const REGISTRY: &str = "accounts.json";
+const REGISTRY_VERSION: u32 = 2;
 const MAX_ACCOUNTS: usize = 20;
 const MAX_AVATAR_CHARS: usize = 400_000;
 /// Wrong guesses allowed before each one adds a wait that doubles, up to an hour.
@@ -62,6 +63,10 @@ pub enum Style {
 #[serde(rename_all = "camelCase")]
 struct Account {
     id: String,
+    /// Shared across devices: a synced or imported profile keeps the id it was made with.
+    /// Empty only in registries from before version 2; `load` fills it.
+    #[serde(default)]
+    profile_id: String,
     username: String,
     nickname: String,
     /// The webview's AvatarPref, checked by `checked_avatar` before it is stored.
@@ -70,6 +75,9 @@ struct Account {
     /// Relative to the data folder: "" for the adopted first account, else `accounts/<id>`.
     dir: String,
     password_hash: Option<String>,
+    /// Argon2id hash of the recovery key, which can reset a forgotten password (DESIGN.md §9.3.1).
+    #[serde(default)]
+    recovery_hash: Option<String>,
     #[serde(default)]
     failed_attempts: u32,
     #[serde(default)]
@@ -90,22 +98,26 @@ struct Registry {
 #[serde(rename_all = "camelCase")]
 pub struct AccountSummary {
     id: String,
+    profile_id: String,
     username: String,
     nickname: String,
     avatar: Value,
     style: Style,
     has_password: bool,
+    has_recovery_key: bool,
 }
 
 impl From<&Account> for AccountSummary {
     fn from(a: &Account) -> Self {
         AccountSummary {
             id: a.id.clone(),
+            profile_id: a.profile_id.clone(),
             username: a.username.clone(),
             nickname: a.nickname.clone(),
             avatar: a.avatar.clone(),
             style: a.style.clone(),
             has_password: a.password_hash.is_some(),
+            has_recovery_key: a.recovery_hash.is_some(),
         }
     }
 }
@@ -230,7 +242,7 @@ fn new_id() -> Result<String, AccountError> {
 
 /// A stored dir is trusted only in the two shapes this file writes.
 fn checked_dir(a: &Account) -> Result<&str, AccountError> {
-    let id_ok = a.id.len() == 32 && a.id.bytes().all(|b| b.is_ascii_hexdigit());
+    let id_ok = is_hex_id(&a.id);
     let expected = format!("accounts/{}", a.id);
     if id_ok && (a.dir.is_empty() || a.dir == expected) {
         Ok(&a.dir)
@@ -246,17 +258,49 @@ fn data_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, AccountError> {
 }
 
 /// A missing file is an empty registry; a damaged one is an error, never "empty", so a broken
-/// file can not be used to start over and adopt someone's data.
+/// file can not be used to start over and adopt someone's data. Callers hold `RegistryLock`:
+/// an older file is upgraded and saved here, and two racing upgrades would pick different ids.
 fn load(dir: &Path) -> Result<Registry, AccountError> {
-    match std::fs::read(dir.join(REGISTRY)) {
+    let mut reg: Registry = match std::fs::read(dir.join(REGISTRY)) {
         Ok(bytes) => serde_json::from_slice(&bytes)
-            .map_err(|_| AccountError::new("corrupt", "The account list is damaged.")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Registry {
-            version: 1,
-            ..Registry::default()
-        }),
-        Err(e) => Err(io(e)),
+            .map_err(|_| AccountError::new("corrupt", "The account list is damaged."))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Registry {
+                version: REGISTRY_VERSION,
+                ..Registry::default()
+            });
+        }
+        Err(e) => return Err(io(e)),
+    };
+    if migrate(&mut reg)? {
+        save(dir, &reg)?;
     }
+    Ok(reg)
+}
+
+/// Version 1 to 2: every profile gets a random `profile_id`. Returns whether anything changed.
+fn migrate(reg: &mut Registry) -> Result<bool, AccountError> {
+    if reg.version > REGISTRY_VERSION {
+        return Err(AccountError::new(
+            "corrupt",
+            "The account list is from a newer version of the app.",
+        ));
+    }
+    let mut changed = reg.version != REGISTRY_VERSION;
+    for a in &mut reg.accounts {
+        if a.profile_id.is_empty() {
+            a.profile_id = new_id()?;
+            changed = true;
+        } else if !is_hex_id(&a.profile_id) {
+            return Err(AccountError::new("corrupt", "The account list is damaged."));
+        }
+    }
+    reg.version = REGISTRY_VERSION;
+    Ok(changed)
+}
+
+fn is_hex_id(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Temp file, fsync, rename: a crash leaves the old list or the new one, never half.
@@ -301,11 +345,24 @@ fn check_password(
     idx: usize,
     password: Option<&str>,
 ) -> Result<(), AccountError> {
-    let now = now_ms();
-    let a = &reg.accounts[idx];
-    let Some(stored) = a.password_hash.clone() else {
+    let Some(stored) = reg.accounts[idx].password_hash.clone() else {
         return Ok(());
     };
+    check_secret(root, reg, idx, password, &stored, "That password is not right.")
+}
+
+/// Password and recovery key share one wrong-guess counter, so the recovery key is not a
+/// second, unthrottled way to guess.
+fn check_secret(
+    root: &Path,
+    reg: &mut Registry,
+    idx: usize,
+    given: Option<&str>,
+    stored: &str,
+    wrong_message: &str,
+) -> Result<(), AccountError> {
+    let now = now_ms();
+    let a = &reg.accounts[idx];
     if a.locked_until_ms > now {
         return Err(AccountError {
             code: "locked_out",
@@ -313,7 +370,7 @@ fn check_password(
             retry_after_ms: Some(a.locked_until_ms - now),
         });
     }
-    if password.is_some_and(|p| password_matches(p, &stored)) {
+    if given.is_some_and(|p| password_matches(p, stored)) {
         let a = &mut reg.accounts[idx];
         if a.failed_attempts != 0 {
             a.failed_attempts = 0;
@@ -329,10 +386,44 @@ fn check_password(
         a.locked_until_ms = now + (BASE_LOCKOUT_MS << doublings).min(MAX_LOCKOUT_MS);
     }
     save(root, reg)?;
-    Err(AccountError::new(
-        "wrong_password",
-        "That password is not right.",
-    ))
+    Err(AccountError::new("wrong_password", wrong_message))
+}
+
+/// 25 characters from a 32-letter alphabet without look-alikes (no I, L, O, U): 125 bits.
+/// Shown as five groups of five so it can be written down.
+const RECOVERY_ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+fn new_recovery_key() -> Result<String, AccountError> {
+    let mut b = [0u8; 25];
+    getrandom::fill(&mut b).map_err(|e| AccountError::new("internal", e.to_string()))?;
+    let chars: Vec<char> = b
+        .iter()
+        .map(|x| RECOVERY_ALPHABET[(x & 31) as usize] as char)
+        .collect();
+    Ok(chars
+        .chunks(5)
+        .map(|c| c.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join("-"))
+}
+
+/// Accepts what a person types: any case, spaces or dashes, and the usual look-alikes.
+fn normalised_recovery_key(raw: &str) -> Result<String, AccountError> {
+    let mut out = String::with_capacity(25);
+    for ch in raw.chars() {
+        let c = match ch.to_ascii_uppercase() {
+            ' ' | '-' => continue,
+            'O' => '0',
+            'I' | 'L' => '1',
+            c if RECOVERY_ALPHABET.contains(&(c as u8)) && c.is_ascii() => c,
+            _ => return Err(AccountError::new("invalid", "That recovery key is not valid.")),
+        };
+        out.push(c);
+    }
+    if out.len() != 25 {
+        return Err(AccountError::new("invalid", "That recovery key is not valid."));
+    }
+    Ok(out)
 }
 
 // ---- commands ----
@@ -353,6 +444,8 @@ pub fn accounts_state<R: Runtime>(
     state: tauri::State<'_, DbState>,
 ) -> Result<AccountsState, AccountError> {
     let root = data_dir(&app)?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
     let reg = load(&root)?;
     Ok(AccountsState {
         accounts: reg.accounts.iter().map(AccountSummary::from).collect(),
@@ -411,12 +504,14 @@ pub async fn account_create<R: Runtime>(
         };
         let account = Account {
             id: id.clone(),
+            profile_id: new_id()?,
             username,
             nickname,
             avatar,
             style: input.style,
             dir,
             password_hash,
+            recovery_hash: None,
             failed_attempts: 0,
             locked_until_ms: 0,
             created_at_ms: now_ms(),
@@ -535,6 +630,93 @@ pub async fn account_set_password<R: Runtime>(
     .map_err(|e| AccountError::new("internal", e.to_string()))?
 }
 
+/// Makes a new recovery key for the open, password-locked account and returns it once; only
+/// its hash is kept. A new key replaces the old one. Sync stays off until this has run.
+#[tauri::command]
+pub async fn account_create_recovery_key<R: Runtime>(
+    app: AppHandle<R>,
+    password: String,
+) -> Result<String, AccountError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let id = current_id(&app)?;
+        let root = data_dir(&app)?;
+        let lock = app.state::<RegistryLock>();
+        let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+        let mut reg = load(&root)?;
+        let idx = reg
+            .accounts
+            .iter()
+            .position(|a| a.id == id)
+            .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
+        if reg.accounts[idx].password_hash.is_none() {
+            return Err(AccountError::new(
+                "no_password",
+                "Set a password before making a recovery key.",
+            ));
+        }
+        check_password(&root, &mut reg, idx, Some(&password))?;
+        let key = new_recovery_key()?;
+        reg.accounts[idx].recovery_hash = Some(hash_password(&normalised_recovery_key(&key)?)?);
+        save(&root, &reg)?;
+        Ok(key)
+    })
+    .await
+    .map_err(|e| AccountError::new("internal", e.to_string()))?
+}
+
+/// Sets a new password on a locked account with its recovery key, for a forgotten password.
+/// Works from the sign-in screen, so no account needs to be open.
+#[tauri::command]
+pub async fn account_reset_password<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    recovery_key: String,
+    next: String,
+) -> Result<(), AccountError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let next_hash = hash_password(checked_password(&next)?)?;
+        let root = data_dir(&app)?;
+        let lock = app.state::<RegistryLock>();
+        let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+        let mut reg = load(&root)?;
+        reset_password(&root, &mut reg, &id, &recovery_key, next_hash)
+    })
+    .await
+    .map_err(|e| AccountError::new("internal", e.to_string()))?
+}
+
+fn reset_password(
+    root: &Path,
+    reg: &mut Registry,
+    id: &str,
+    recovery_key: &str,
+    next_hash: String,
+) -> Result<(), AccountError> {
+    let idx = reg
+        .accounts
+        .iter()
+        .position(|a| a.id == id)
+        .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
+    let Some(stored) = reg.accounts[idx].recovery_hash.clone() else {
+        return Err(AccountError::new(
+            "no_recovery_key",
+            "This account has no recovery key.",
+        ));
+    };
+    // A malformed key still counts as a wrong guess.
+    let given = normalised_recovery_key(recovery_key).ok();
+    check_secret(
+        root,
+        reg,
+        idx,
+        given.as_deref(),
+        &stored,
+        "That recovery key is not right.",
+    )?;
+    reg.accounts[idx].password_hash = Some(next_hash);
+    save(root, reg)
+}
+
 fn current_id<R: Runtime>(app: &AppHandle<R>) -> Result<String, AccountError> {
     app.state::<DbState>()
         .lock()
@@ -580,12 +762,14 @@ mod tests {
     fn account(password: Option<&str>) -> Account {
         Account {
             id: "0123456789abcdef0123456789abcdef".into(),
+            profile_id: "fedcba9876543210fedcba9876543210".into(),
             username: "neo".into(),
             nickname: "Neo".into(),
             avatar: serde_json::json!({"kind": "none"}),
             style: Style::Neon,
             dir: String::new(),
             password_hash: password.map(|p| hash_password(p).unwrap()),
+            recovery_hash: None,
             failed_attempts: 0,
             locked_until_ms: 0,
             created_at_ms: 0,
@@ -646,5 +830,82 @@ mod tests {
         assert!(checked_dir(&a).is_ok());
         a.dir = "../../elsewhere".into();
         assert!(checked_dir(&a).is_err());
+    }
+
+    #[test]
+    fn version_1_registry_gets_profile_ids_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let v1 = r#"{"version":1,"lastUsed":null,"accounts":[{"id":"0123456789abcdef0123456789abcdef","username":"neo","nickname":"Neo","avatar":{"kind":"none"},"style":"neon","dir":"","passwordHash":null,"createdAtMs":0}]}"#;
+        std::fs::write(tmp.path().join(REGISTRY), v1).unwrap();
+        let first = load(tmp.path()).unwrap();
+        assert_eq!(first.version, REGISTRY_VERSION);
+        let pid = first.accounts[0].profile_id.clone();
+        assert!(is_hex_id(&pid));
+        // Saved, so the id is stable across loads.
+        assert_eq!(load(tmp.path()).unwrap().accounts[0].profile_id, pid);
+    }
+
+    #[test]
+    fn newer_registry_and_bad_profile_ids_are_refused() {
+        let mut reg = Registry {
+            version: REGISTRY_VERSION + 1,
+            last_used: None,
+            accounts: vec![],
+        };
+        assert!(migrate(&mut reg).is_err());
+        let mut a = account(None);
+        a.profile_id = "../x".into();
+        let mut reg = Registry {
+            version: REGISTRY_VERSION,
+            last_used: None,
+            accounts: vec![a],
+        };
+        assert!(migrate(&mut reg).is_err());
+    }
+
+    #[test]
+    fn recovery_keys_round_trip_through_typing() {
+        let key = new_recovery_key().unwrap();
+        assert_eq!(key.len(), 29);
+        let norm = normalised_recovery_key(&key).unwrap();
+        let typed = key.to_lowercase().replace('-', " ").replace('0', "o");
+        assert_eq!(normalised_recovery_key(&typed).unwrap(), norm);
+        assert!(normalised_recovery_key("short").is_err());
+        assert!(normalised_recovery_key(&format!("{key}!")).is_err());
+    }
+
+    #[test]
+    fn recovery_key_resets_password_and_wrong_keys_count() {
+        let tmp = tempfile::tempdir().unwrap();
+        let key = new_recovery_key().unwrap();
+        let mut a = account(Some("old password"));
+        a.recovery_hash = Some(hash_password(&normalised_recovery_key(&key).unwrap()).unwrap());
+        let id = a.id.clone();
+        let mut reg = Registry {
+            version: REGISTRY_VERSION,
+            last_used: None,
+            accounts: vec![a],
+        };
+        let next = hash_password("new password").unwrap();
+        let e = reset_password(tmp.path(), &mut reg, &id, "garbage", next.clone()).unwrap_err();
+        assert_eq!(e.code, "wrong_password");
+        assert_eq!(reg.accounts[0].failed_attempts, 1);
+        reset_password(tmp.path(), &mut reg, &id, &key.to_lowercase(), next).unwrap();
+        assert!(check_password(tmp.path(), &mut reg, 0, Some("new password")).is_ok());
+        assert_eq!(reg.accounts[0].failed_attempts, 0);
+    }
+
+    #[test]
+    fn no_recovery_key_means_no_reset() {
+        let tmp = tempfile::tempdir().unwrap();
+        let a = account(Some("old password"));
+        let id = a.id.clone();
+        let mut reg = Registry {
+            version: REGISTRY_VERSION,
+            last_used: None,
+            accounts: vec![a],
+        };
+        let e = reset_password(tmp.path(), &mut reg, &id, "x", String::new()).unwrap_err();
+        assert_eq!(e.code, "no_recovery_key");
     }
 }
