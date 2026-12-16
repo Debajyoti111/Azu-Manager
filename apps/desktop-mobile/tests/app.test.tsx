@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { CivilDate } from '@azu/core';
 import { AzuApp, type BackupsApi } from '@azu/ui';
 import { testApi } from './support.js';
 
@@ -8,7 +9,7 @@ afterEach(cleanup);
 async function boot() {
   const env = await testApi();
   render(<AzuApp api={env.api} appVersion="test" />);
-  await screen.findByRole('heading', { name: 'Wed 9 Dec' });
+  await screen.findByRole('heading', { name: /Wed 9 Dec/ });
   return env;
 }
 
@@ -153,6 +154,51 @@ describe('Phase 1 screens on the real api', () => {
     expect(screen.getByText('0 of 0 tasks done')).toBeTruthy();
   });
 
+  it('shows another day from the rail and the calendar, and filters Today by project', async () => {
+    const env = await testApi();
+    const thesis = await env.api.createProject({
+      title: 'Thesis',
+      dates: { start: '2026-12-01' as CivilDate, end: null },
+    });
+    if (!thesis.ok) throw new Error('project');
+    const at = (date: string) => ({
+      kind: 'once' as const,
+      horizon: 'dated' as const,
+      date: date as CivilDate,
+      startTime: null,
+      endTime: null,
+    });
+    await env.api.createTask({
+      title: 'Write intro',
+      schedule: at('2026-12-09'),
+      projectId: thesis.value.id,
+    });
+    await env.api.createTask({ title: 'Buy milk', schedule: at('2026-12-09') });
+    await env.api.createTask({ title: 'Book dentist', schedule: at('2026-12-10') });
+    render(<AzuApp api={env.api} appVersion="test" />);
+    await screen.findByRole('button', { name: 'Today, Wed 9 Dec' });
+    await screen.findByText('Write intro');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thesis' }));
+    await screen.findByText('0 of 1 done');
+    expect(screen.queryByText('Buy milk')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    await screen.findByText('Buy milk');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Thu 10 Dec/ }));
+    await screen.findByRole('button', { name: 'Thu 10 Dec' });
+    await screen.findByText('Book dentist');
+    expect(screen.queryByText('Write intro')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to today' }));
+    await screen.findByRole('button', { name: 'Today, Wed 9 Dec' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Today, Wed 9 Dec' }));
+    const map = await screen.findByRole('dialog', { name: 'Quest map' });
+    fireEvent.click(within(map).getByRole('button', { name: 'Tomorrow' }));
+    await screen.findByText('Book dentist');
+    expect(screen.queryByRole('dialog', { name: 'Quest map' })).toBeNull();
+  });
+
   it('adds and removes a reminder from the editor', async () => {
     const env = await boot();
     await quickAdd('Dentist today 3pm');
@@ -192,7 +238,7 @@ describe('Phase 1 screens on the real api', () => {
       pickFolder: () => Promise.resolve(false),
     };
     render(<AzuApp api={{ ...env.api, backups }} appVersion="test" />);
-    await screen.findByRole('heading', { name: 'Wed 9 Dec' });
+    await screen.findByRole('heading', { name: /Wed 9 Dec/ });
     expect(screen.queryByRole('note')).toBeNull(); // nothing worth backing up yet
 
     await quickAdd('Water plants today');
@@ -230,7 +276,7 @@ describe('Phase 1 screens on the real api', () => {
       },
     };
     render(<AzuApp api={{ ...env.api, backups }} appVersion="test" />);
-    await screen.findByRole('heading', { name: 'Wed 9 Dec' });
+    await screen.findByRole('heading', { name: /Wed 9 Dec/ });
     fireEvent.click(screen.getByRole('button', { name: /Profiles and settings/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Restore from backup…' }));

@@ -1,10 +1,16 @@
 import {
+  addDays,
+  diffDays,
   effectiveToday,
+  utcToLocal,
   TaskService,
+  type CivilDate,
   type ClockPort,
   type DateOrder,
   type EntityId,
   type IdPort,
+  type Task,
+  type TodayView,
   type WallTime,
 } from '@azu/core';
 import {
@@ -115,17 +121,50 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     ...(deps.onRemindersMayChange ? { onRemindersMayChange: deps.onRemindersMayChange } : {}),
   });
   const today = () => effectiveToday(clock.nowUtcMs(), clock.currentTimezone(), deps.dayStartsAt());
+  // A habit has no start date, so the schedule repeats it back forever. Before today, hide
+  // tasks made after that day: they could not have been done then and are not misses.
+  const asOf = async (day: CivilDate, real: CivilDate): Promise<TodayView> => {
+    const view = await loadToday(db, day);
+    if (diffDays(day, real) >= 0) return view;
+    const zone = clock.currentTimezone();
+    const existed = (t: Task) => diffDays(utcToLocal(t.createdAtUtc, zone).date, day) <= 0;
+    return {
+      ...view,
+      timed: view.timed.filter((i) => existed(i.task)),
+      anytime: view.anytime.filter((i) => existed(i.task)),
+      done: view.done.filter((i) => existed(i.task)),
+    };
+  };
 
   return {
     quickAddContext: () => ({ today: today(), dateOrder: deps.dateOrder }),
-    async today() {
-      const date = today();
+    async today(date) {
+      const real = today();
+      const day = date ?? real;
       const [view, stats, inbox] = await Promise.all([
-        loadToday(db, date),
-        loadStats(db, date),
+        asOf(day, real),
+        loadStats(db, real),
         loadInbox(db),
       ]);
-      return { view, stats, inboxCount: inbox.length };
+      // Overdue is about now: another day shows only what is planned for it.
+      return {
+        view: day === real ? view : { ...view, overdue: [] },
+        stats,
+        inboxCount: inbox.length,
+        today: real,
+      };
+    },
+    async dayLoads(from, count) {
+      const days = Array.from({ length: Math.min(Math.max(count, 0), 62) }, (_, i) =>
+        addDays(from, i),
+      );
+      const real = today();
+      const views = await Promise.all(days.map((d) => asOf(d, real)));
+      return views.map((v) => ({
+        date: v.date,
+        due: v.timed.length + v.anytime.length + v.done.length,
+        done: v.done.length,
+      }));
     },
     habits: () => loadHabits(db, today(), clock.currentTimezone()),
     projects: () => loadProjects(db),

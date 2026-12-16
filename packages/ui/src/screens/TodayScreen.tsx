@@ -1,5 +1,12 @@
-import { useState, type ReactNode } from 'react';
-import { describeDate, describeSchedule, type Task, type TodayItem } from '@azu/core';
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  addDays,
+  describeDate,
+  describeSchedule,
+  type CivilDate,
+  type Task,
+  type TodayItem,
+} from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { useCountUp } from '../effects.js';
@@ -12,6 +19,8 @@ import { Celebration, useCelebration } from '../components/Celebration.js';
 import { Avatar, useAvatar } from '../components/Avatar.js';
 import { AccountMenu } from '../components/AccountMenu.js';
 import { daysSince, lastBackupText } from './BackupSection.js';
+import { DayRail, QuestMap } from '../components/DayPicker.js';
+import { ALL, Lens, matchesLens, type LensValue } from '../components/Lens.js';
 
 function Group({
   title,
@@ -52,15 +61,49 @@ export function TodayScreen() {
   const nav = useNav();
   const avatar = useAvatar();
   const toast = useToast();
-  const data = useData((a) => a.today(), 'today');
+  // null = follow the real today, so the screen rolls over at midnight by itself.
+  const [picked, setPicked] = useState<CivilDate | null>(null);
+  const [lens, setLens] = useState<LensValue>(ALL);
+  const [mapOpen, setMapOpen] = useState(false);
+  const data = useData((a) => a.today(picked ?? undefined), `today-${picked ?? ''}`);
+  const realToday = data.state === 'ready' ? data.data.today : null;
+  const pick = (d: CivilDate) => {
+    setPicked(d === realToday ? null : d);
+  };
+  // Arrow keys move a day, T comes back to today; not while typing or with a sheet open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!realToday || e.ctrlKey || e.metaKey || e.altKey || mapOpen) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      const current = picked ?? realToday;
+      const next =
+        e.key === 'ArrowLeft'
+          ? addDays(current, -1)
+          : e.key === 'ArrowRight'
+            ? addDays(current, 1)
+            : e.key === 't' || e.key === 'T'
+              ? realToday
+              : null;
+      if (!next) return;
+      e.preventDefault();
+      setPicked(next === realToday ? null : next);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [picked, realToday, mapOpen]);
   const backup = useData((a) => a.backups?.status() ?? Promise.resolve(null), 'backup-status');
   const ready = data.state === 'ready' ? data.data : null;
   const dueCount = ready
     ? ready.view.timed.length + ready.view.anytime.length + ready.view.done.length
     : 0;
+  // A sweep counts only on the real today; flipping to an all-done past day is no win.
+  const onToday = ready !== null && ready.view.date === ready.today;
   const celebration = useCelebration(
     ready ? ready.stats.level : null,
-    ready
+    ready && onToday
       ? dueCount > 0 && ready.view.done.length === dueCount && ready.view.overdue.length === 0
       : null,
   );
@@ -68,7 +111,17 @@ export function TodayScreen() {
 
   if (data.state === 'loading') return <Loading />;
   if (data.state === 'error') return <p role="alert">Could not load Today: {data.error}</p>;
-  const { view, stats, inboxCount } = data.data;
+  const { stats, inboxCount, today } = data.data;
+  const isToday = data.data.view.date === today;
+  const keep = (i: TodayItem) => matchesLens(i.task, lens);
+  const full = data.data.view;
+  const view = {
+    ...full,
+    overdue: full.overdue.filter((t) => matchesLens(t, lens)),
+    timed: full.timed.filter(keep),
+    anytime: full.anytime.filter(keep),
+    done: full.done.filter(keep),
+  };
 
   const run = (p: Promise<{ ok: boolean; error?: unknown }>) => {
     void p.then((r) => {
@@ -122,8 +175,26 @@ export function TodayScreen() {
   return (
     <>
       <Celebration reward={celebration.reward} />
-      <header className="azu-header">
-        <h1>{describeDate(view.date)}</h1>
+      <header className="azu-header azu-today-head">
+        <h1>
+          <button
+            type="button"
+            className="azu-date-button"
+            aria-haspopup="dialog"
+            aria-label={`${isToday ? 'Today, ' : ''}${describeDate(view.date)}`}
+            title="Open the calendar"
+            onClick={() => {
+              setMapOpen(true);
+            }}
+          >
+            <span className="azu-date-main">{isToday ? 'Today' : describeDate(view.date)}</span>
+            {isToday && <span className="azu-date-sub">{describeDate(view.date)}</span>}
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="16" rx="2" />
+              <path d="M3 10h18M8 3v4M16 3v4" />
+            </svg>
+          </button>
+        </h1>
         <button
           type="button"
           className="azu-icon-button"
@@ -157,7 +228,36 @@ export function TodayScreen() {
           Lv {stats.level}
         </AccountMenu>
       </header>
-      <div className="azu-content">
+      <div className="azu-rail-wrap">
+        {!isToday && (
+          <button
+            type="button"
+            className="azu-chip azu-back-today"
+            aria-label="Back to today"
+            onClick={() => {
+              setPicked(null);
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" />
+            </svg>
+            Today
+          </button>
+        )}
+        <DayRail selected={view.date} today={today} onPick={pick} />
+      </div>
+      <Lens value={lens} onChange={setLens} />
+      {mapOpen && (
+        <QuestMap
+          selected={view.date}
+          today={today}
+          onPick={pick}
+          onClose={() => {
+            setMapOpen(false);
+          }}
+        />
+      )}
+      <div className="azu-content azu-day-swap" key={`${view.date}-${lensKey(lens)}`}>
         {backup.state === 'ready' &&
           backup.data !== null &&
           (() => {
@@ -179,29 +279,39 @@ export function TodayScreen() {
               </div>
             ) : null;
           })()}
-        <button
-          type="button"
-          className="azu-link-row"
-          onClick={() => {
-            nav.open({ kind: 'inbox' });
-          }}
-        >
-          Inbox{inboxCount > 0 ? ` · ${String(inboxCount)}` : ''}
-        </button>
+        {isToday && (
+          <button
+            type="button"
+            className="azu-link-row"
+            onClick={() => {
+              nav.open({ kind: 'inbox' });
+            }}
+          >
+            Inbox{inboxCount > 0 ? ` · ${String(inboxCount)}` : ''}
+          </button>
+        )}
         {due > 0 && (
-          <section className="azu-hero" aria-label="Today's progress">
+          <section className="azu-hero" aria-label={isToday ? "Today's progress" : 'Progress'}>
             <p className="azu-hero-line">
               {view.done.length} of {due} done
             </p>
             <ProgressBar value={view.done.length / due} label="Done today" />
-            <p className="azu-muted">+{xpToday} XP today</p>
-            {view.done.length < due && view.overdue.length === 0 && (
+            {isToday && <p className="azu-muted">+{xpToday} XP today</p>}
+            {isToday && view.done.length < due && view.overdue.length === 0 && (
               <p className="azu-muted">{due - view.done.length} to go for a daily sweep</p>
             )}
           </section>
         )}
         {nothingDue ? (
-          <Empty title="Nothing due today">
+          <Empty
+            title={
+              lens.kind !== 'all'
+                ? `Nothing here for ${isToday ? 'today' : describeDate(view.date)}`
+                : isToday
+                  ? 'Nothing due today'
+                  : `Nothing planned for ${describeDate(view.date)}`
+            }
+          >
             <button
               type="button"
               className="azu-button"
@@ -223,7 +333,7 @@ export function TodayScreen() {
             <Group title="Anytime" count={view.anytime.length}>
               {view.anytime.map((i) => row(i, false))}
             </Group>
-            <Group title="Done today" count={view.done.length} collapsible>
+            <Group title={isToday ? 'Done today' : 'Done'} count={view.done.length} collapsible>
               {view.done.map((i) => row(i, true))}
             </Group>
           </>
@@ -231,4 +341,8 @@ export function TodayScreen() {
       </div>
     </>
   );
+}
+
+function lensKey(l: LensValue): string {
+  return l.kind === 'project' ? `${l.id}-${l.milestone ?? ''}` : l.kind;
 }

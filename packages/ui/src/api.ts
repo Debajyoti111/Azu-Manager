@@ -240,6 +240,15 @@ export interface TodayData {
   readonly view: TodayView;
   readonly stats: StatsView;
   readonly inboxCount: number;
+  /** The real today, so a screen showing another day knows where "today" is. */
+  readonly today: CivilDate;
+}
+
+/** How full one day is, for the day rail and the calendar. */
+export interface DayLoad {
+  readonly date: CivilDate;
+  readonly due: number;
+  readonly done: number;
 }
 
 export interface TaskDetail {
@@ -257,7 +266,10 @@ export interface TaskDetail {
 export interface AzuApi {
   /** The effective today (§6.2, honours dayStartsAt) and the user's date order. */
   quickAddContext(): QuickAddContext;
-  today(): Promise<TodayData>;
+  /** One day's plan; today when no date is given. Overdue is listed only for today. */
+  today(date?: CivilDate): Promise<TodayData>;
+  /** Task counts for `count` days from `from` (at most 62). */
+  dayLoads(from: CivilDate, count: number): Promise<DayLoad[]>;
   habits(): Promise<HabitView[]>;
   projects(): Promise<ProjectView[]>;
   projectTasks(projectId: EntityId): Promise<Task[]>;

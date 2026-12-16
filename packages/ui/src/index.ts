@@ -10,6 +10,7 @@ export {
   type NotificationsApi,
   type ReminderAccess,
   type TaskDetail,
+  type DayLoad,
   type TodayData,
   type ThemeMode,
   type ThemePref,
