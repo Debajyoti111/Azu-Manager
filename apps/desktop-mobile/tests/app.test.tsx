@@ -179,7 +179,7 @@ describe('Phase 1 screens on the real api', () => {
     await screen.findByRole('button', { name: 'Today, Wed 9 Dec' });
     await screen.findByText('Write intro');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Thesis' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Thesis' }));
     await screen.findByText('0 of 1 done');
     expect(screen.queryByText('Buy milk')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
