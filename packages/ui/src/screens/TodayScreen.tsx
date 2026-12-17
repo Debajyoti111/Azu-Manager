@@ -176,7 +176,6 @@ export function TodayScreen() {
   return (
     <>
       <Celebration reward={celebration.reward} />
-      <CloudNotice />
       <header className="azu-header azu-today-head">
         <h1>
           <button
@@ -230,6 +229,7 @@ export function TodayScreen() {
           Lv {stats.level}
         </AccountMenu>
       </header>
+      <CloudNotice />
       <div className="azu-rail-wrap">
         {!isToday && (
           <button
