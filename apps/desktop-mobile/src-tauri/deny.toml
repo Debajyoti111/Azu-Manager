@@ -22,6 +22,9 @@ allow = [
   "Unicode-3.0",
   "CC0-1.0",
   "MPL-2.0",
+  # TLS for cloud sync: ring and rustls-webpki (ISC), webpki-roots (CDLA, root certificate data).
+  "ISC",
+  "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.9
 

@@ -3,6 +3,7 @@
 
 mod accounts;
 mod backup;
+mod cloud;
 mod files;
 mod sync;
 mod vault;
@@ -127,6 +128,7 @@ pub fn run() {
             app.manage(DbState::default());
             app.manage(accounts::RegistryLock::default());
             app.manage(sync::SyncState::default());
+            app.manage(cloud::CloudState::default());
             app.manage(backup::PendingRestore::default());
             Ok(())
         })
@@ -154,6 +156,15 @@ pub fn run() {
             sync::sync_recv,
             sync::sync_send_copy,
             sync::sync_receive_copy,
+            cloud::cloud_status,
+            cloud::cloud_connect,
+            cloud::cloud_cancel,
+            cloud::cloud_unlock,
+            cloud::cloud_pull,
+            cloud::cloud_activate,
+            cloud::cloud_backup_local,
+            cloud::cloud_push,
+            cloud::cloud_disconnect,
             files::spike_save_document,
             files::spike_open_document,
             files::spike_pick_folder,

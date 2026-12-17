@@ -19,6 +19,7 @@ import { createWindowsReminderPlugin, windowsNotifications } from './adapters/wi
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 import { invoke } from '@tauri-apps/api/core';
 import { PICK_FLAG, tauriAccounts } from './adapters/accounts.js';
+import { tauriCloud } from './adapters/cloud.js';
 import { tauriLanSync } from './adapters/lan-sync.js';
 
 /** UI preferences only (first run, theme, picture); tasks and secrets never go in localStorage. */
@@ -116,6 +117,7 @@ async function boot(intro: boolean): Promise<void> {
     account: { profile, accounts: tauriAccounts },
     backups: tauriBackups,
     lanSync: tauriLanSync(android),
+    cloud: tauriCloud,
     notifications: android ? androidNotifications : windowsNotifications,
     ...(android ? { device: androidDevice } : {}),
   });
@@ -127,7 +129,10 @@ async function boot(intro: boolean): Promise<void> {
   // app (applies snoozes made from the notification) and an hourly tick (rolls the 7 days).
   sync();
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') sync();
+    if (document.visibilityState !== 'visible') return;
+    sync();
+    // Coming back to the app counts as opening it, for cloud sync.
+    if (api.cloud?.view().state === 'ready') void api.cloud.syncNow();
   });
   setInterval(sync, 60 * 60 * 1000);
   root.render(

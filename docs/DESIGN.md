@@ -1011,6 +1011,14 @@ The Kotlin plugin (§2, `android-plugin/`) sets **one OS alarm per distinct fire
 
 > **[v1.6 CHANGED]** For the closed beta, Drive sync is **deferred**. The beta transport is **QR + Wi-Fi** (§9.3.1, owner decision of 15 December 2026, [`docs/research/sync-options.md`](research/sync-options.md)). The op files, HLC, `MergeEngine`, conflict rules and "Connecting sync" screen below stay the protocol; only the transport changes. Drive returns later as a second transport.
 
+> **[v1.7 NEW]** As built (17 December 2026), where it differs from or narrows the text below:
+>
+> - Every cloud backend sits behind one port: a store of opaque blobs (`crates/azu-cloud`, [`docs/research/byo-backend.md`](research/byo-backend.md) §2). Drive keeps one file per blob, named `azu1.<profileId>.<deviceId>.<kind>.<seq>`.
+> - There is no separate sync passphrase. A random per-profile **sync key** is wrapped under the **recovery key** of the device that turns sync on and stored as a `keyslot` blob. "Keep this device's data" deletes the blobs and makes a new key, which sends the other devices back to the consent screen.
+> - Cursors and the outbox of numbered batches are local tables (migration 004), not `cursors/` files. Snapshots and compaction are not built yet.
+> - Windows seals the refresh token with DPAPI (the same `Seal` as the Wi-Fi device key) instead of the `keyring` crate.
+> - OAuth client ids are build-time configuration (`apps/desktop-mobile/src-tauri/google-oauth.env.example`). A build without them hides Drive sync.
+>
 - **Transport:** Google Drive **`appDataFolder` (scope `drive.appdata`)**. **[v1.1 CHANGED]** For a user-visible folder, use scope `drive.file` (access only to files the app created or the user picked). **Never request the full `drive` scope**: it is a restricted scope that requires a paid third-party security assessment for public apps.
 - **[v1.1 CHANGED] Sync protocol on a dumb file store.** Google Drive has no transactions or compare-and-swap across files, so v1.1 avoids shared mutable files:
   - Each device writes only **its own** append-only files: `ops/<deviceId>/<seqStart>-<seqEnd>.jsonl.enc`, containing its `sync_changelog` rows (entity, changed fields, HLC, device id).

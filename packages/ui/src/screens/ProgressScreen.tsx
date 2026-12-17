@@ -8,6 +8,7 @@ import { Loading, ProgressBar, Screen } from '../components/Screen.js';
 import { Heatmap } from '../components/Heatmap.js';
 import { AppearanceSection } from './AppearanceSection.js';
 import { BackupSection } from './BackupSection.js';
+import { CloudSection } from '../sync/CloudSection.js';
 import { SyncSection } from '../sync/SyncSection.js';
 import { RecoveryKeySetup } from '../sync/parts.js';
 import { DeleteProfile } from '../components/DeleteProfile.js';
@@ -84,6 +85,7 @@ export function ProgressScreen({
         <AppearanceSection />
         <BackupSection />
         <SyncSection />
+        <CloudSection />
         <RemindersHelp />
         <TesterReport version={version} />
         <section className="azu-group">

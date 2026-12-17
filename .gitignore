@@ -12,3 +12,6 @@ key.properties
 keystore.properties
 *.tsbuildinfo
 dist-types/
+
+# Google OAuth client ids for Drive sync; see google-oauth.env.example.
+apps/desktop-mobile/src-tauri/google-oauth.env

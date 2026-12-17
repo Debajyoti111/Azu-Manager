@@ -35,6 +35,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.4.2")
     implementation("androidx.camera:camera-view:1.4.2")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    // AuthorizationClient: Google Drive sync signs in through Play services (DESIGN.md §9.3).
+    implementation("com.google.android.gms:play-services-auth:21.4.0")
     testImplementation("junit:junit:4.13.2")
     implementation(project(":tauri-android"))
 }

@@ -938,6 +938,8 @@ const ROOT_ACCOUNT_FILES: &[&str] = &[
     "last-backup-utc",
     "last-backup-version",
     "backup-folder",
+    crate::cloud::ACCOUNT_FILE,
+    crate::cloud::KEY_FILE,
 ];
 
 /// Deletes the open account: its files, then its entry in the list. Needs `DELETE` typed and,
@@ -1050,6 +1052,91 @@ pub(crate) fn sync_identity<R: Runtime>(
     check_password(&root, &mut reg, idx, Some(password))?;
     let a = &reg.accounts[idx];
     Ok((a.profile_id.clone(), a.username.clone()))
+}
+
+/// The open profile as cloud sync sees it.
+pub(crate) struct CloudProfile {
+    pub account_id: String,
+    pub profile_id: String,
+    pub dir: PathBuf,
+    has_password: bool,
+    has_recovery_key: bool,
+}
+
+impl CloudProfile {
+    /// The same rule as Wi-Fi sync: only a password-locked profile with a recovery key syncs.
+    pub fn require_sync_allowed(&self) -> Result<(), AccountError> {
+        if !self.has_password {
+            return Err(AccountError::new(
+                "no_password",
+                "Set a password before syncing.",
+            ));
+        }
+        if !self.has_recovery_key {
+            return Err(AccountError::new(
+                "no_recovery_key",
+                "Save a recovery key before syncing.",
+            ));
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn cloud_profile<R: Runtime>(app: &AppHandle<R>) -> Result<CloudProfile, AccountError> {
+    let (id, dir) = app
+        .state::<DbState>()
+        .lock()
+        .as_ref()
+        .map(|s| (s.id.clone(), s.dir.clone()))
+        .ok_or_else(|| AccountError::new("locked", "No account is open."))?;
+    let root = data_dir(app)?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+    let reg = load(&root)?;
+    let a = reg
+        .accounts
+        .iter()
+        .find(|a| a.id == id)
+        .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
+    Ok(CloudProfile {
+        profile_id: a.profile_id.clone(),
+        has_password: a.password_hash.is_some(),
+        has_recovery_key: a.recovery_hash.is_some(),
+        account_id: id,
+        dir,
+    })
+}
+
+/// Checks an already normalised recovery key against the open profile's, under the same
+/// wrong-guess lockout as its password.
+pub(crate) fn verify_recovery_key<R: Runtime>(
+    app: &AppHandle<R>,
+    typed: &str,
+) -> Result<(), AccountError> {
+    let id = current_id(app)?;
+    let root = data_dir(app)?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+    let mut reg = load(&root)?;
+    let idx = reg
+        .accounts
+        .iter()
+        .position(|a| a.id == id)
+        .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
+    let Some(stored) = reg.accounts[idx].recovery_hash.clone() else {
+        return Err(AccountError::new(
+            "no_recovery_key",
+            "Save a recovery key before syncing.",
+        ));
+    };
+    check_secret(
+        &root,
+        &mut reg,
+        idx,
+        Some(typed),
+        &stored,
+        "That recovery key is not right.",
+    )
 }
 
 impl AccountError {

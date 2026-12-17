@@ -215,14 +215,22 @@ export function ConsentPanel({
   mine,
   theirs,
   otherName,
+  title = 'Both devices have data',
+  warnings = {
+    use_other: `Replace everything on this device with ${otherName}'s data? This device's data is saved on it first.`,
+    keep_this: `Replace everything on ${otherName} with this device's data? Its data is saved on it first.`,
+  },
   onChoose,
 }: {
   readonly mine: SyncCounts;
   readonly theirs: SyncCounts;
   readonly otherName: string;
+  readonly title?: string;
+  /** What each replacing choice asks before it is taken. */
+  readonly warnings?: Readonly<Record<'use_other' | 'keep_this', string>>;
   readonly onChoose: (c: SyncChoice | null) => void;
 }) {
-  const [warn, setWarn] = useState<SyncChoice | null>(null);
+  const [warn, setWarn] = useState<'use_other' | 'keep_this' | null>(null);
   const rows: [string, keyof SyncCounts][] = [
     ['Projects', 'projects'],
     ['Tasks', 'tasks'],
@@ -231,7 +239,7 @@ export function ConsentPanel({
   return (
     <div className="azu-consent" role="alertdialog" aria-labelledby="azu-consent-title">
       <h3 id="azu-consent-title" className="azu-subtitle">
-        Both devices have data
+        {title}
       </h3>
       <table className="azu-consent-table">
         <thead>
@@ -258,11 +266,7 @@ export function ConsentPanel({
       </table>
       {warn ? (
         <>
-          <p className="azu-error">
-            {warn === 'use_other'
-              ? `Replace everything on this device with ${otherName}'s data? This device's data is saved on it first.`
-              : `Replace everything on ${otherName} with this device's data? Its data is saved on it first.`}
-          </p>
+          <p className="azu-error">{warnings[warn]}</p>
           <div className="azu-actions">
             <button
               type="button"

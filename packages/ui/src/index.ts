@@ -44,3 +44,5 @@ export {
   passwordProblem,
   usernameProblem,
 } from './account-rules.js';
+export { CloudSection } from './sync/CloudSection.js';
+export { AppProvider } from './context.js';

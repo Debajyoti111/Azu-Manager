@@ -86,6 +86,42 @@ impl<R: Runtime> AzuNative<R> {
             .filter(|_| r.hex.len() % 2 == 0)
             .ok_or(Error::Cancelled)
     }
+    /// A short-lived Google access token for `drive.appdata` from Play services. With
+    /// `interactive` it may show the account picker and consent; otherwise it fails when those
+    /// would be needed. The error is a code: offline, timeout, cancelled or unauthorized.
+    pub fn drive_token(&self, interactive: bool) -> Result<String, String> {
+        use tauri::plugin::mobile::PluginInvokeError;
+        #[derive(Deserialize)]
+        struct Granted {
+            token: String,
+        }
+        let handle = self.handle.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        // Waited on with a deadline, so a Play services call that never answers cannot hold
+        // the sync forever. An interactive call waits for a person.
+        std::thread::spawn(move || {
+            let _ = tx.send(handle.run_mobile_plugin::<Granted>(
+                "driveToken",
+                serde_json::json!({ "interactive": interactive }),
+            ));
+        });
+        let wait = std::time::Duration::from_secs(if interactive { 300 } else { 15 });
+        match rx.recv_timeout(wait) {
+            Ok(Ok(granted)) => Ok(granted.token),
+            Ok(Err(PluginInvokeError::InvokeRejected(e))) => {
+                Err(e.code.unwrap_or_else(|| "unauthorized".into()))
+            }
+            Ok(Err(_)) => Err("unauthorized".into()),
+            Err(_) => Err("timeout".into()),
+        }
+    }
+    /// Drops a token Drive refused from Play services' cache.
+    pub fn drive_clear_token(&self, token: &str) {
+        let _ = self.handle.run_mobile_plugin::<serde_json::Value>(
+            "driveClearToken",
+            serde_json::json!({ "token": token }),
+        );
+    }
     /// Creates (or replaces) a file in the persisted backup folder, opened for writing.
     pub fn create_in_folder(&self, name: &str, mime: &str) -> Result<i32, Error> {
         self.fd(

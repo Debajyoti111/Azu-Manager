@@ -12,6 +12,7 @@ import android.provider.DocumentsContract
 import android.provider.Settings
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -25,12 +26,20 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.android.gms.common.api.Scope
 import java.io.FileNotFoundException
 
 private const val NOTIFICATIONS = "notifications"
 private const val CAMERA = "camera"
 private const val PREFS = "azu_native"
 private const val PREF_FOLDER = "backup_folder_tree_uri"
+private const val DRIVE_APPDATA = "https://www.googleapis.com/auth/drive.appdata"
 
 // Bounds on what the app may hand over; anything outside them is a bug in the caller.
 private const val MAX_WINDOW = 100
@@ -40,6 +49,16 @@ private const val MAX_SNOOZE_MINUTES = 24 * 60
 @InvokeArg
 class SecretArgs {
   var hex: String? = null
+}
+
+@InvokeArg
+class DriveTokenArgs {
+  var interactive: Boolean = false
+}
+
+@InvokeArg
+class ClearTokenArgs {
+  var token: String? = null
 }
 
 @InvokeArg
@@ -358,6 +377,69 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
     } catch (e: Exception) {
       invoke.reject("could not open the document", "io", e)
     }
+  }
+
+  // ---- Google Drive sync (DESIGN.md §9.3). Called from Rust only: not in the allow-list. ----
+
+  /**
+   * A short-lived access token for the app's hidden Drive folder. Interactive calls may show
+   * the account picker and consent; silent ones reject with "unauthorized" instead.
+   */
+  @Command
+  fun driveToken(invoke: Invoke) {
+    val interactive = invoke.parseArgs(DriveTokenArgs::class.java).interactive
+    val request = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(DRIVE_APPDATA))).build()
+    Identity.getAuthorizationClient(activity)
+      .authorize(request)
+      .addOnSuccessListener { result ->
+        val consent = result.pendingIntent
+        when {
+          !result.hasResolution() -> resolveToken(invoke, result)
+          interactive && consent != null ->
+            startIntentSenderForResult(invoke, IntentSenderRequest.Builder(consent.intentSender).build(), "driveTokenResult")
+          else -> invoke.reject("sign-in is needed", "unauthorized")
+        }
+      }
+      .addOnFailureListener { e -> rejectAuth(invoke, e) }
+  }
+
+  @ActivityCallback
+  private fun driveTokenResult(invoke: Invoke, result: ActivityResult) {
+    if (result.resultCode != Activity.RESULT_OK) return invoke.reject("sign-in was cancelled", "cancelled")
+    try {
+      resolveToken(invoke, Identity.getAuthorizationClient(activity).getAuthorizationResultFromIntent(result.data))
+    } catch (e: ApiException) {
+      rejectAuth(invoke, e)
+    }
+  }
+
+  private fun resolveToken(invoke: Invoke, result: AuthorizationResult) {
+    val token = result.accessToken
+    // The person can leave the Drive permission unticked on the consent screen.
+    if (token.isNullOrEmpty() || DRIVE_APPDATA !in result.grantedScopes) {
+      invoke.reject("Drive access was not granted", "unauthorized")
+    } else {
+      invoke.resolve(JSObject().put("token", token))
+    }
+  }
+
+  private fun rejectAuth(invoke: Invoke, e: Exception) {
+    val code = when ((e as? ApiException)?.statusCode) {
+      CommonStatusCodes.NETWORK_ERROR -> "offline"
+      CommonStatusCodes.TIMEOUT -> "timeout"
+      CommonStatusCodes.CANCELED -> "cancelled"
+      else -> "unauthorized"
+    }
+    invoke.reject("Google sign-in failed", code)
+  }
+
+  /** Drops a token Drive refused from Play services' cache, so the next one is new. */
+  @Command
+  fun driveClearToken(invoke: Invoke) {
+    val token = invoke.parseArgs(ClearTokenArgs::class.java).token ?: return invoke.reject("missing token", "invalid")
+    Identity.getAuthorizationClient(activity)
+      .clearToken(ClearTokenRequest.builder().setToken(token).build())
+      .addOnCompleteListener { invoke.resolve(JSObject()) }
   }
 
   // ---- Wi-Fi sync (DESIGN.md §9.3.1) ----

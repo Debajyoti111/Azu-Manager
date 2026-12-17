@@ -205,9 +205,9 @@ mod secret {
 /// Seal and open with the platform's secret store: DPAPI on Windows, the Android Keystore
 /// (through the Kotlin plugin) on Android. Anything else refuses rather than keep the key in
 /// plain text.
-struct Sealer<'a, R: Runtime>(#[allow(dead_code)] &'a AppHandle<R>);
+pub(crate) struct Sealer<'a, R: Runtime>(#[allow(dead_code)] pub(crate) &'a AppHandle<R>);
 
-trait Seal {
+pub(crate) trait Seal {
     fn seal(&self, b: &[u8]) -> Result<Vec<u8>, String>;
     fn open(&self, b: &[u8]) -> Result<Vec<u8>, String>;
 }

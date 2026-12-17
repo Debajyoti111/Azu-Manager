@@ -5,7 +5,11 @@
 
 pub mod cloud_sync;
 pub mod crypto;
+pub mod drive;
 pub mod memory;
+pub mod oauth;
 mod store;
+#[cfg(test)]
+mod test_http;
 
 pub use store::{BlobId, Cancel, CloudError, CloudStore, Kind, is_id};

@@ -101,6 +101,7 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
   const nav = useNav();
   const { api, refresh } = useApp();
   useSavedTheme();
+  useEffect(() => api.cloud?.onRemoteRows(refresh), [api, refresh]);
   const [onboarding, setOnboarding] = useState(false);
   useEffect(() => {
     let live = true;
