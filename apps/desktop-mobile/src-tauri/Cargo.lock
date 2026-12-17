@@ -148,6 +148,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "azu-cloud"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom 0.4.4",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
 name = "azu-db"
 version = "0.1.0"
 dependencies = [
@@ -166,6 +176,7 @@ name = "azu-manager"
 version = "0.1.0-beta.6"
 dependencies = [
  "argon2",
+ "azu-cloud",
  "azu-db",
  "azu-sync",
  "chacha20poly1305",

@@ -30,6 +30,8 @@ export {
   type SyncOutcome,
   type LanSyncApi,
   type SyncSessionApi,
+  type CloudSyncApi,
+  type CloudView,
 } from './api.js';
 export { AzuApp } from './App.js';
 export { AccountGate } from './screens/AccountGate.js';

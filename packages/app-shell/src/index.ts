@@ -15,3 +15,11 @@ export {
   type ReminderPlugin,
   type ReminderSyncDeps,
 } from './reminder-sync.js';
+export {
+  createCloudSync,
+  countBatches,
+  watchWrites,
+  type CloudNativeStatus,
+  type CloudWire,
+  type Timers,
+} from './cloud-sync.js';

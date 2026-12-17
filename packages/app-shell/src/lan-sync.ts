@@ -2,6 +2,7 @@ import { consentPlan } from '@azu/core';
 import {
   allChanges,
   applyRemoteChanges,
+  requestCloudFullUpload,
   syncCounts,
   type SqliteExecutor,
   type SyncChange,
@@ -179,6 +180,8 @@ export async function runSyncSession(
       applied = await receiveRows(wire, db);
       await sendRows(wire, db);
     }
+    // These rows never passed through the outbox; cloud sync, if on, must send them too.
+    if (applied > 0) await requestCloudFullUpload(db);
   } else if (choice === 'keep_this') {
     await wire.sendCopy();
   } else {

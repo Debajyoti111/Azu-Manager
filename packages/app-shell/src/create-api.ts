@@ -42,6 +42,7 @@ import type {
   ThemeMode,
   ThemePref,
 } from '@azu/ui';
+import { createCloudSync, watchWrites, type CloudWire } from './cloud-sync.js';
 import { syncSessionApi, type LanWire } from './lan-sync.js';
 
 /** Small device-local UI preferences (not user data, so not in the synced tables). */
@@ -68,6 +69,8 @@ export interface ApiDeps {
   readonly prefs?: PrefsPort;
   /** Wi-Fi sync (Tauri only); the web build leaves it out and has file backup only. */
   readonly lanSync?: { readonly lan: LanSyncApi; readonly wire: LanWire };
+  /** Cloud sync (Tauri only). */
+  readonly cloud?: CloudWire;
   /** The open account; tests get a fixed one. */
   readonly account?: { readonly profile: AccountProfile; readonly accounts?: AccountsApi };
 }
@@ -107,7 +110,22 @@ function parseTheme(raw: string | null): ThemePref {
  * run it on node:sqlite and the app on the Tauri IPC executor.
  */
 export function createAzuApi(deps: ApiDeps): AzuApi {
-  const { db, clock } = deps;
+  const { clock } = deps;
+  const cloud = deps.cloud
+    ? createCloudSync({ wire: deps.cloud, db: deps.db, nowUtc: () => clock.nowUtcMs() })
+    : undefined;
+  // Cloud sync writes through `deps.db`; only the app's own writes schedule an upload.
+  const db = cloud
+    ? watchWrites(deps.db, () => {
+        cloud.noteLocalChange();
+      })
+    : deps.db;
+  if (cloud) {
+    void cloud.start();
+    cloud.onRemoteRows(() => {
+      deps.onRemindersMayChange?.([]);
+    });
+  }
   const prefs = deps.prefs ?? memoryPrefs();
   let profile = deps.account?.profile ?? TEST_PROFILE;
   const accounts = deps.account?.accounts;
@@ -226,5 +244,6 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     backups: deps.backups,
     device: deps.device,
     sync: deps.lanSync ? syncSessionApi(deps.lanSync.lan, deps.lanSync.wire, db) : undefined,
+    cloud,
   };
 }

@@ -133,16 +133,23 @@ async function fieldClocks(
  * Applies changes from other devices in one transaction. Returns how many rows changed.
  * Input is untrusted (it came over the network): unknown entity types and columns are
  * refused, values are bound as parameters, and any failure rolls the batch back.
+ * `before` and `after` run in the same transaction, for state that must change exactly
+ * when the rows do (cloud cursors).
  */
 export async function applyRemoteChanges(
   db: SqliteExecutor,
   changes: readonly SyncChange[],
+  hooks: {
+    readonly before?: (tx: SqlRunner) => Promise<void>;
+    readonly after?: (tx: SqlRunner) => Promise<void>;
+  } = {},
 ): Promise<number> {
   const sorted = [...changes].sort(
     (a, b) => ORDER.indexOf(a.entityType) - ORDER.indexOf(b.entityType) || (a.hlc < b.hlc ? -1 : 1),
   );
   return db.transaction(async (tx) => {
     await tx.exec('PRAGMA defer_foreign_keys = ON');
+    await hooks.before?.(tx);
     const columns = new Map<string, Set<string>>();
     let applied = 0;
     let newest = '';
@@ -230,6 +237,7 @@ export async function applyRemoteChanges(
       `UPDATE user_stats SET total_xp = (SELECT coalesce(sum(xp), 0) FROM xp_awards WHERE revoked = 0)
        WHERE id = 1`,
     );
+    await hooks.after?.(tx);
     return applied;
   });
 }
@@ -335,4 +343,9 @@ export async function syncOnce(
   const incoming = await transport.pull();
   const applied = incoming.length ? await applyRemoteChanges(db, incoming) : 0;
   return { sent: pending.length, applied };
+}
+
+/** The table behind a synced entity type, or undefined for a type that does not sync. */
+export function syncedTable(entityType: string): string | undefined {
+  return TABLES[entityType];
 }

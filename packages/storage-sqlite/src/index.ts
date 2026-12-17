@@ -51,3 +51,16 @@ export {
   type SyncChange,
   type SyncTransport,
 } from './sync.js';
+export {
+  applyCloudBatches,
+  cloudBatchSent,
+  cloudCursors,
+  cloudDeviceId,
+  nextCloudBatch,
+  parseCloudPayload,
+  requestCloudFullUpload,
+  stageCloudOutbox,
+  startCloudSync,
+  type CloudBatch,
+  type CloudStart,
+} from './cloud.js';

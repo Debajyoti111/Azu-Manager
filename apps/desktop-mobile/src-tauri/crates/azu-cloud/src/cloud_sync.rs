@@ -1,0 +1,532 @@
+//! What every backend shares: encrypt and upload a batch, download and verify what other
+//! devices wrote, keep key slots, and retry within bounds.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use crate::crypto::{self, Key};
+use crate::{BlobId, Cancel, CloudError, CloudStore, Kind, is_id};
+
+/// Largest plaintext batch accepted for upload. The storage layer cuts batches at 512 KiB;
+/// the headroom is for one row that is larger than that on its own.
+pub const MAX_PLAIN: usize = 4 << 20;
+/// Most plaintext one pull hands to the app, so a hostile store cannot exhaust memory.
+const MAX_PULL: usize = 256 << 20;
+const MAX_DEVICES: usize = 64;
+const PAGE: usize = 50;
+const MAX_KEYSLOTS_PER_DEVICE: usize = 16;
+
+/// Ops sequence numbers start here; a device's blobs are contiguous from it.
+pub const FIRST_SEQ: u64 = 1;
+
+pub struct Retry {
+    /// Retries after the first try.
+    pub max_retries: u32,
+    pub base: Duration,
+    pub cap: Duration,
+    /// A `Retry-After` longer than this is returned to the user instead of waited out.
+    pub max_retry_after: Duration,
+    pub sleep: fn(Duration),
+}
+
+impl Default for Retry {
+    fn default() -> Self {
+        Retry {
+            max_retries: 5,
+            base: Duration::from_millis(500),
+            cap: Duration::from_secs(16),
+            max_retry_after: Duration::from_secs(60),
+            sleep: std::thread::sleep,
+        }
+    }
+}
+
+impl Retry {
+    fn run<T>(
+        &self,
+        cancel: &Cancel,
+        mut f: impl FnMut() -> Result<T, CloudError>,
+    ) -> Result<T, CloudError> {
+        for attempt in 0.. {
+            cancel.check()?;
+            let err = match f() {
+                Ok(v) => return Ok(v),
+                Err(e) => e,
+            };
+            let asked = match &err {
+                CloudError::Offline | CloudError::Timeout | CloudError::Server(_) => None,
+                CloudError::RateLimited { retry_after } => match retry_after {
+                    Some(d) if *d > self.max_retry_after => return Err(err),
+                    other => *other,
+                },
+                _ => return Err(err),
+            };
+            if attempt >= self.max_retries {
+                return Err(err);
+            }
+            let backoff = self.base.saturating_mul(1 << attempt.min(16)).min(self.cap);
+            // Jitter: between half and all of the backoff, so devices do not retry in step.
+            let r = u32::from_le_bytes(crypto::random::<4>()?) as f64 / u32::MAX as f64;
+            let wait = backoff
+                .mul_f64(0.5 + r / 2.0)
+                .max(asked.unwrap_or_default());
+            self.wait(wait, cancel)?;
+        }
+        unreachable!()
+    }
+
+    fn wait(&self, total: Duration, cancel: &Cancel) -> Result<(), CloudError> {
+        let step = Duration::from_millis(200);
+        let mut left = total;
+        while !left.is_zero() {
+            cancel.check()?;
+            let d = left.min(step);
+            (self.sleep)(d);
+            left -= d;
+        }
+        cancel.check()
+    }
+}
+
+pub struct Session<'a, S: CloudStore + ?Sized> {
+    pub store: &'a S,
+    pub profile_id: &'a str,
+    pub cancel: &'a Cancel,
+    pub retry: &'a Retry,
+}
+
+/// One verified, decrypted batch from another device.
+#[derive(Debug, PartialEq)]
+pub struct Batch {
+    pub device_id: String,
+    pub seq: u64,
+    pub plain: Vec<u8>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Problem {
+    /// The blob at this position does not decrypt. Nothing from it or after it is returned.
+    Unreadable { device_id: String, seq: u64 },
+    /// This position is missing while later ones exist. Nothing after it is returned.
+    Missing { device_id: String, seq: u64 },
+}
+
+#[derive(Debug, Default)]
+pub struct Pulled {
+    pub batches: Vec<Batch>,
+    pub problems: Vec<Problem>,
+}
+
+/// A stored key slot: opaque to this crate. The app wraps and unwraps it.
+#[derive(Debug)]
+pub struct StoredSlot {
+    pub device_id: String,
+    pub body: Vec<u8>,
+}
+
+impl<S: CloudStore + ?Sized> Session<'_, S> {
+    fn id(&self, device_id: &str, kind: Kind, seq: u64) -> Result<BlobId, CloudError> {
+        if !is_id(self.profile_id) || !is_id(device_id) {
+            return Err(CloudError::Protocol("bad profile or device id".into()));
+        }
+        Ok(BlobId {
+            profile_id: self.profile_id.to_owned(),
+            device_id: device_id.to_owned(),
+            kind,
+            seq,
+        })
+    }
+
+    /// Uploads batch `seq` of this device. Safe to repeat with the same `seq` and content.
+    pub fn push(
+        &self,
+        key: &Key,
+        device_id: &str,
+        seq: u64,
+        plain: &[u8],
+    ) -> Result<(), CloudError> {
+        if seq < FIRST_SEQ || plain.len() > MAX_PLAIN {
+            return Err(CloudError::Protocol("bad batch".into()));
+        }
+        let id = self.id(device_id, Kind::Ops, seq)?;
+        let sealed = crypto::seal(key, &id, plain)?;
+        self.retry
+            .run(self.cancel, || self.store.put(&id, &sealed, self.cancel))
+    }
+
+    fn devices(&self) -> Result<Vec<String>, CloudError> {
+        if !is_id(self.profile_id) {
+            return Err(CloudError::Protocol("bad profile id".into()));
+        }
+        let mut all = self.retry.run(self.cancel, || {
+            self.store.devices(self.profile_id, self.cancel)
+        })?;
+        all.retain(|d| is_id(d));
+        all.sort();
+        all.dedup();
+        if all.len() > MAX_DEVICES {
+            return Err(CloudError::Protocol("too many devices".into()));
+        }
+        Ok(all)
+    }
+
+    /// Everything other devices wrote after `cursors` (device id to the last applied seq).
+    /// A transport failure fails the whole pull, so the caller applies all of it or nothing.
+    pub fn pull(
+        &self,
+        key: &Key,
+        own_device: Option<&str>,
+        cursors: &HashMap<String, u64>,
+    ) -> Result<Pulled, CloudError> {
+        let mut out = Pulled::default();
+        let mut bytes = 0usize;
+        for device in self.devices()? {
+            if Some(device.as_str()) == own_device {
+                continue;
+            }
+            let mut after = cursors.get(&device).copied().unwrap_or(FIRST_SEQ - 1);
+            'device: loop {
+                let page = self.retry.run(self.cancel, || {
+                    self.store.list_after(
+                        self.profile_id,
+                        &device,
+                        Kind::Ops,
+                        Some(after),
+                        PAGE,
+                        self.cancel,
+                    )
+                })?;
+                if page.is_empty() {
+                    break;
+                }
+                for (listed, body) in page {
+                    let expected = after + 1;
+                    if listed.seq != expected {
+                        out.problems.push(Problem::Missing {
+                            device_id: device.clone(),
+                            seq: expected,
+                        });
+                        break 'device;
+                    }
+                    // The AAD comes from what was asked for, never from what the store says.
+                    let id = self.id(&device, Kind::Ops, expected)?;
+                    let Some(plain) = crypto::open(key, &id, &body) else {
+                        out.problems.push(Problem::Unreadable {
+                            device_id: device.clone(),
+                            seq: expected,
+                        });
+                        break 'device;
+                    };
+                    bytes += plain.len();
+                    if bytes > MAX_PULL {
+                        return Err(CloudError::Protocol("too much data in one pull".into()));
+                    }
+                    out.batches.push(Batch {
+                        device_id: device.clone(),
+                        seq: expected,
+                        plain,
+                    });
+                    after = expected;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn key_slots(&self) -> Result<Vec<StoredSlot>, CloudError> {
+        let mut out = Vec::new();
+        for device in self.devices()? {
+            let slots = self.retry.run(self.cancel, || {
+                self.store.list_after(
+                    self.profile_id,
+                    &device,
+                    Kind::KeySlot,
+                    None,
+                    MAX_KEYSLOTS_PER_DEVICE,
+                    self.cancel,
+                )
+            })?;
+            out.extend(slots.into_iter().map(|(_, body)| StoredSlot {
+                device_id: device.clone(),
+                body,
+            }));
+        }
+        Ok(out)
+    }
+
+    /// Publishes a wrapped sync key. A device writes one slot, at seq 0.
+    pub fn put_key_slot(&self, device_id: &str, body: &[u8]) -> Result<(), CloudError> {
+        let id = self.id(device_id, Kind::KeySlot, 0)?;
+        self.retry
+            .run(self.cancel, || self.store.put(&id, body, self.cancel))
+    }
+
+    /// Deletes everything stored for the profile ("Keep this device's data"). Key slots go
+    /// first: if this stops halfway, other devices already see that their key is retired.
+    pub fn wipe(&self) -> Result<(), CloudError> {
+        let devices = self.devices()?;
+        for kind in [Kind::KeySlot, Kind::Ops, Kind::Snapshot, Kind::Device] {
+            for device in &devices {
+                let id = self.id(device, kind, u64::MAX)?;
+                self.retry
+                    .run(self.cancel, || self.store.delete_upto(&id, self.cancel))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::memory::MemoryStore;
+
+    const P: &str = "0123456789abcdef0123456789abcdef";
+    const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    fn retry() -> Retry {
+        Retry {
+            sleep: |_| {},
+            ..Retry::default()
+        }
+    }
+
+    fn with<T>(store: &MemoryStore, f: impl FnOnce(&Session<'_, MemoryStore>) -> T) -> T {
+        f(&Session {
+            store,
+            profile_id: P,
+            cancel: &Cancel::default(),
+            retry: &retry(),
+        })
+    }
+
+    fn pull(store: &MemoryStore, key: &Key, cursors: &[(&str, u64)]) -> Pulled {
+        let cursors = cursors.iter().map(|(d, s)| (d.to_string(), *s)).collect();
+        with(store, |s| s.pull(key, Some(B), &cursors)).unwrap()
+    }
+
+    fn texts(p: &Pulled) -> Vec<(u64, String)> {
+        p.batches
+            .iter()
+            .map(|b| (b.seq, String::from_utf8(b.plain.clone()).unwrap()))
+            .collect()
+    }
+
+    fn ops(seq: u64) -> BlobId {
+        BlobId {
+            profile_id: P.into(),
+            device_id: A.into(),
+            kind: Kind::Ops,
+            seq,
+        }
+    }
+
+    #[test]
+    fn a_duplicate_put_keeps_the_first_blob() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        with(&store, |s| s.push(&key, A, 1, b"first")).unwrap();
+        with(&store, |s| s.push(&key, A, 1, b"first")).unwrap();
+        assert_eq!(store.len(), 1);
+        assert_eq!(texts(&pull(&store, &key, &[])), [(1, "first".into())]);
+    }
+
+    #[test]
+    fn a_failed_upload_is_retried() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        store.fail_next([
+            CloudError::Offline,
+            CloudError::Timeout,
+            CloudError::Server("503".into()),
+        ]);
+        with(&store, |s| s.push(&key, A, 1, b"x")).unwrap();
+        assert_eq!(store.calls(), 4);
+        assert_eq!(store.len(), 1);
+    }
+
+    #[test]
+    fn an_upload_whose_answer_was_lost_is_not_stored_twice() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        store.lose_next_ack(CloudError::Timeout);
+        with(&store, |s| s.push(&key, A, 1, b"x")).unwrap();
+        assert_eq!(store.calls(), 2);
+        assert_eq!(store.len(), 1);
+    }
+
+    #[test]
+    fn retries_stop_after_five() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        store.fail_next(std::iter::repeat_n(CloudError::Offline, 10));
+        assert_eq!(
+            with(&store, |s| s.push(&key, A, 1, b"x")),
+            Err(CloudError::Offline)
+        );
+        assert_eq!(store.calls(), 6);
+    }
+
+    #[test]
+    fn sign_in_quota_and_long_waits_are_not_retried() {
+        let key = crypto::new_key().unwrap();
+        for e in [
+            CloudError::Unauthorized,
+            CloudError::Quota,
+            CloudError::RateLimited {
+                retry_after: Some(Duration::from_secs(600)),
+            },
+        ] {
+            let store = MemoryStore::default();
+            store.fail_next([e]);
+            assert!(with(&store, |s| s.push(&key, A, 1, b"x")).is_err());
+            assert_eq!(store.calls(), 1);
+        }
+    }
+
+    #[test]
+    fn a_short_retry_after_is_honoured() {
+        static SLEPT_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let retry = Retry {
+            sleep: |d| {
+                SLEPT_MS.fetch_add(d.as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+            },
+            ..Retry::default()
+        };
+        let store = MemoryStore::default();
+        store.fail_next([CloudError::RateLimited {
+            retry_after: Some(Duration::from_secs(7)),
+        }]);
+        let cancel = Cancel::default();
+        let s = Session {
+            store: &store,
+            profile_id: P,
+            cancel: &cancel,
+            retry: &retry,
+        };
+        s.push(&crypto::new_key().unwrap(), A, 1, b"x").unwrap();
+        assert!(SLEPT_MS.load(std::sync::atomic::Ordering::Relaxed) >= 7000);
+    }
+
+    #[test]
+    fn cancel_stops_before_any_call() {
+        let store = MemoryStore::default();
+        let cancel = Cancel::default();
+        cancel.cancel();
+        let s = Session {
+            store: &store,
+            profile_id: P,
+            cancel: &cancel,
+            retry: &retry(),
+        };
+        assert_eq!(
+            s.push(&crypto::new_key().unwrap(), A, 1, b"x"),
+            Err(CloudError::Cancelled)
+        );
+        assert_eq!(store.calls(), 0);
+    }
+
+    #[test]
+    fn pull_returns_only_what_is_after_the_cursor() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        for (seq, t) in [(1, "one"), (2, "two"), (3, "three")] {
+            with(&store, |s| s.push(&key, A, seq, t.as_bytes())).unwrap();
+        }
+        assert_eq!(
+            texts(&pull(&store, &key, &[(A, 1)])),
+            [(2, "two".into()), (3, "three".into())]
+        );
+        assert!(pull(&store, &key, &[(A, 3)]).batches.is_empty());
+    }
+
+    #[test]
+    fn pull_follows_pages() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        for seq in 1..=(PAGE as u64 * 2 + 3) {
+            with(&store, |s| s.push(&key, A, seq, b"x")).unwrap();
+        }
+        assert_eq!(pull(&store, &key, &[]).batches.len(), PAGE * 2 + 3);
+    }
+
+    #[test]
+    fn pull_skips_this_device() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        with(&store, |s| s.push(&key, B, 1, b"mine")).unwrap();
+        assert!(pull(&store, &key, &[]).batches.is_empty());
+    }
+
+    #[test]
+    fn a_partial_pull_fails_whole() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        with(&store, |s| s.push(&key, A, 1, b"x")).unwrap();
+        // devices() answers, then the connection drops for longer than the retries last.
+        store.succeed_next(1);
+        store.fail_next(std::iter::repeat_n(CloudError::Offline, 6));
+        let r = with(&store, |s| s.pull(&key, Some(B), &HashMap::new()));
+        assert_eq!(r.err(), Some(CloudError::Offline));
+    }
+
+    #[test]
+    fn a_gap_stops_that_device() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        for seq in [1, 3, 4] {
+            with(&store, |s| s.push(&key, A, seq, b"x")).unwrap();
+        }
+        let p = pull(&store, &key, &[]);
+        assert_eq!(p.batches.len(), 1);
+        assert_eq!(
+            p.problems,
+            [Problem::Missing {
+                device_id: A.into(),
+                seq: 2
+            }]
+        );
+    }
+
+    #[test]
+    fn a_blob_moved_to_another_position_is_refused() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        with(&store, |s| s.push(&key, A, 1, b"old")).unwrap();
+        store.plant(&ops(2), store.raw(&ops(1)).unwrap());
+        let p = pull(&store, &key, &[]);
+        assert_eq!(texts(&p), [(1, "old".into())]);
+        assert_eq!(
+            p.problems,
+            [Problem::Unreadable {
+                device_id: A.into(),
+                seq: 2
+            }]
+        );
+    }
+
+    #[test]
+    fn a_blob_copied_from_another_device_is_refused() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        with(&store, |s| s.push(&key, B, 1, b"mine")).unwrap();
+        let mine = BlobId {
+            device_id: B.into(),
+            ..ops(1)
+        };
+        store.plant(&ops(1), store.raw(&mine).unwrap());
+        assert!(pull(&store, &key, &[]).batches.is_empty());
+    }
+
+    #[test]
+    fn key_slots_are_listed_and_wiped_with_everything_else() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        with(&store, |s| s.put_key_slot(A, b"slot")).unwrap();
+        with(&store, |s| s.push(&key, A, 1, b"x")).unwrap();
+        with(&store, |s| s.push(&key, B, 1, b"y")).unwrap();
+        let slots = with(&store, |s| s.key_slots()).unwrap();
+        assert_eq!(slots.len(), 1);
+        assert_eq!(slots[0].body, b"slot");
+        with(&store, |s| s.wipe()).unwrap();
+        assert!(store.is_empty());
+    }
+
+    #[test]
+    fn ids_that_could_escape_a_name_or_query_are_refused() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        for bad in ["../x", "a'b", "a|b", ""] {
+            assert!(with(&store, |s| s.push(&key, bad, 1, b"x")).is_err());
+        }
+        assert_eq!(store.calls(), 0);
+    }
+}

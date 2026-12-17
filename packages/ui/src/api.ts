@@ -226,6 +226,49 @@ export interface SyncSessionApi {
   sendProfile(): Promise<AccountResult>;
 }
 
+/** What Settings shows for cloud sync. */
+export type CloudView =
+  /** Still asking the platform, or this build has no cloud sync. */
+  | { readonly state: 'loading' | 'unavailable' | 'disconnected' }
+  /** Signed in, but the recovery key and the "Connecting sync" choice are still to come. */
+  | { readonly state: 'setup'; readonly account: string }
+  | {
+      readonly state: 'ready';
+      readonly account: string;
+      readonly syncing: boolean;
+      /** This run only; null until the first sync has finished. */
+      readonly lastSyncedUtc: number | null;
+      /** Why the last sync did not finish. `code` is stable: offline, unauthorized, quota… */
+      readonly error: { readonly code: string; readonly message: string } | null;
+    };
+
+/**
+ * Cloud sync for the open profile (DESIGN.md §9.3). Sign-in, keys and the network stay on the
+ * native side; this moves only choices, counts and state.
+ */
+export interface CloudSyncApi {
+  view(): CloudView;
+  /** Called after every change of `view()`. Returns the unsubscribe function. */
+  subscribe(listener: () => void): () => void;
+  /** Called after rows from another device were applied here. */
+  onRemoteRows(listener: () => void): () => void;
+  /** Opens the provider's sign-in. */
+  connect(): Promise<AccountResult>;
+  /** Stops a sign-in or a sync that is running. */
+  cancel(): Promise<void>;
+  /**
+   * Unlocks (or prepares) the cloud copy with a recovery key and counts both sides for the
+   * consent screen. Changes nothing yet, here or in the cloud.
+   */
+  unlock(
+    recoveryKey: string,
+  ): Promise<ValueResult<{ readonly mine: SyncCounts; readonly theirs: SyncCounts }>>;
+  /** Carries out the consent choice and starts syncing. */
+  finish(choice: SyncChoice): Promise<AccountResult>;
+  syncNow(): Promise<AccountResult>;
+  disconnect(): Promise<AccountResult>;
+}
+
 export interface DeviceInfo {
   /** `Build.MANUFACTURER`, lower case, e.g. "samsung". */
   readonly maker: string;
@@ -335,6 +378,8 @@ export interface AzuApi {
   readonly device?: DeviceApi | undefined;
   /** Wi-Fi sync for the open profile; absent on the web build. */
   readonly sync?: SyncSessionApi | undefined;
+  /** Cloud sync for the open profile; absent on the web build. */
+  readonly cloud?: CloudSyncApi | undefined;
 }
 
 export function errorText(e: DomainError): string {
