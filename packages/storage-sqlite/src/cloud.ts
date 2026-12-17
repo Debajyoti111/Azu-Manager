@@ -232,6 +232,23 @@ function cut(changes: readonly SyncChange[], maxBytes: number): string[] {
   return out;
 }
 
+/** How many rows are waiting to be uploaded, for "3 changes not synced". */
+export async function cloudPendingCount(db: SqlRunner): Promise<number> {
+  const [state] = await db.query('SELECT full_upload FROM cloud_state WHERE id = 1');
+  if (!state) return 0;
+  const [staged] = await db.query(
+    'SELECT coalesce(sum(json_array_length(payload)), 0) AS n FROM cloud_outbox',
+  );
+  let n = Number(staged?.['n'] ?? 0);
+  if (Number(state['full_upload']) === 1) return n + (await allChanges(db)).length;
+  const rows = await db.query(
+    `SELECT entity_type, count(DISTINCT entity_id) AS n FROM sync_changelog
+     WHERE synced_at_utc IS NULL GROUP BY entity_type`,
+  );
+  for (const r of rows) if (syncedTable(String(r['entity_type']))) n += Number(r['n']);
+  return n;
+}
+
 /** The oldest batch the store has not confirmed yet. */
 export async function nextCloudBatch(
   db: SqlRunner,

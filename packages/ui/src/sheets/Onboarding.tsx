@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import type { DeviceInfo } from '../api.js';
 import { useApp } from '../context.js';
 import { batteryTipFor } from '../onboarding.js';
+import { useCloudView } from '../sync/cloud-view.js';
 import { SampleHabits } from './SampleHabits.js';
 
-type Step = 'habits' | 'reminders' | 'backup';
+type Step = 'habits' | 'reminders' | 'backup' | 'sync';
 
 /**
  * The 30-second first run (§11.1 item 8): sample habits, then on a phone the notification
@@ -12,10 +13,13 @@ type Step = 'habits' | 'reminders' | 'backup';
  */
 export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
   const { api } = useApp();
+  const cloud = useCloudView(api.cloud);
+  const [signing, setSigning] = useState(false);
   const steps: Step[] = [
     'habits',
     ...(api.notifications ? (['reminders'] as const) : []),
     ...(api.backups?.pickFolder ? (['backup'] as const) : []),
+    ...(cloud.state !== 'unavailable' ? (['sync'] as const) : []),
   ];
   const [index, setIndex] = useState(0);
   const [device, setDevice] = useState<DeviceInfo | null>(null);
@@ -46,6 +50,16 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
     habits: 'Habits',
     reminders: 'Reminders',
     backup: 'Backup',
+    sync: 'Sync',
+  };
+  const signedIn = cloud.state === 'setup' || cloud.state === 'ready';
+  const connect = () => {
+    setNote(null);
+    setSigning(true);
+    void api.cloud?.connect().then((r) => {
+      setSigning(false);
+      if (!r.ok && r.code !== 'cancelled') setNote(r.message);
+    });
   };
 
   return (
@@ -149,6 +163,26 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
               </button>
             </>
           )}
+          {step === 'sync' && (
+            <>
+              <h1 id="azu-onb-title">Sign in with Google to sync</h1>
+              <p className="azu-lead">
+                {signedIn
+                  ? 'You are signed in. Finish in Settings, under Google Drive sync.'
+                  : 'Keep your phone and PC the same. Encrypted, in your own Google Drive.'}
+              </p>
+              {!signedIn && (
+                <button
+                  type="button"
+                  className="azu-button azu-onb-main"
+                  disabled={signing}
+                  onClick={connect}
+                >
+                  {signing ? 'Waiting for Google…' : 'Connect'}
+                </button>
+              )}
+            </>
+          )}
           {note && (
             <p className="azu-ok" role="status">
               {note}
@@ -157,7 +191,13 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
         </div>
         <div className="azu-actions">
           <button type="button" className="azu-text-button" onClick={next}>
-            {step === 'habits' ? 'Skip' : index + 1 >= steps.length ? 'Done' : 'Next'}
+            {step === 'habits'
+              ? 'Skip'
+              : step === 'sync' && !signedIn
+                ? 'Not now'
+                : index + 1 >= steps.length
+                  ? 'Done'
+                  : 'Next'}
           </button>
         </div>
       </div>
@@ -172,6 +212,7 @@ function OnbIcon({ step }: { readonly step: Step }) {
     reminders: 'M6 16V11a6 6 0 1112 0v5l2 2H4zM10 20a2 2 0 004 0',
     backup:
       'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2zM12 10v6M9 13l3 3 3-3',
+    sync: 'M4 11a8 8 0 0114-4l2 2M20 4v5h-5M20 13a8 8 0 01-14 4l-2-2M4 20v-5h5',
   };
   return (
     <span className="azu-onb-icon" aria-hidden="true">

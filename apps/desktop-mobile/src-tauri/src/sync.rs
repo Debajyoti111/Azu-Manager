@@ -522,6 +522,7 @@ pub async fn sync_recv<R: Runtime>(
 pub async fn sync_send_copy<R: Runtime>(app: AppHandle<R>) -> Result<(), SyncCmdError> {
     blocking(move || {
         let bytes = crate::backup::export_current(&app).map_err(file_err)?;
+        let link = crate::cloud::link_for_copy(&app);
         with_channel(&app, |ch, mine| {
             if mine.import {
                 return Err(SyncCmdError::new(
@@ -532,6 +533,15 @@ pub async fn sync_send_copy<R: Runtime>(app: AppHandle<R>) -> Result<(), SyncCmd
             ch.send(&(bytes.len() as u64).to_be_bytes())?;
             for chunk in bytes.chunks(BLOB_CHUNK) {
                 ch.send(chunk)?;
+            }
+            // Only a device being added gets the sync key; a copy between two devices that
+            // already have the profile does not.
+            if ch.peer.import && ch.peer.cloud_link {
+                let frame = link.unwrap_or_else(|e| {
+                    eprintln!("the profile was sent without its sync link: {e}");
+                    b"null".to_vec()
+                });
+                ch.send(&frame)?;
             }
             Ok(())
         })
@@ -548,7 +558,7 @@ pub async fn sync_receive_copy<R: Runtime>(
     password: Option<String>,
 ) -> Result<accounts::AccountSummaryOrNone, SyncCmdError> {
     blocking(move || {
-        let (bytes, peer, importing) = with_channel(&app, |ch, mine| {
+        let (bytes, link, peer, importing) = with_channel(&app, |ch, mine| {
             let len = ch.recv_waiting(std::time::Duration::from_millis(MAX_WAIT_MS))?;
             let len: [u8; 8] = len
                 .try_into()
@@ -565,7 +575,12 @@ pub async fn sync_receive_copy<R: Runtime>(
                 }
                 bytes.extend_from_slice(&part);
             }
-            Ok((bytes, ch.peer.clone(), mine.import))
+            let link = if mine.import && ch.peer.cloud_link {
+                Some(zeroize::Zeroizing::new(ch.recv()?))
+            } else {
+                None
+            };
+            Ok((bytes, link, ch.peer.clone(), mine.import))
         })?;
         if !importing && peer.import {
             return Err(SyncCmdError::new(
@@ -598,6 +613,12 @@ pub async fn sync_receive_copy<R: Runtime>(
                 let _ = accounts::remove_imported(&app, &c.id);
             }
             return Err(file_err(e));
+        }
+        if let Some(frame) = link {
+            // The import itself is done. Without the link this device joins sync with a code.
+            if let Err(e) = crate::cloud::accept_link(&app, &frame) {
+                eprintln!("the profile was imported without its sync link: {e}");
+            }
         }
         Ok(accounts::AccountSummaryOrNone(created))
     })

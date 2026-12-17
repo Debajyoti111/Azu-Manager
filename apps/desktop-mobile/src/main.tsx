@@ -131,8 +131,8 @@ async function boot(intro: boolean): Promise<void> {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     sync();
-    // Coming back to the app counts as opening it, for cloud sync.
-    if (api.cloud?.view().state === 'ready') void api.cloud.syncNow();
+    // Coming back to the app counts as opening it: look for other devices' changes.
+    void api.cloud?.check();
   });
   setInterval(sync, 60 * 60 * 1000);
   root.render(

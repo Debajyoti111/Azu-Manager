@@ -5,6 +5,7 @@ import {
   cloudBatchSent,
   cloudCursors,
   cloudDeviceId,
+  cloudPendingCount,
   nextCloudBatch,
   parseCloudPayload,
   requestCloudFullUpload,
@@ -121,6 +122,21 @@ describe('cloud outbox', () => {
     await a.upload('a');
     await requestCloudFullUpload(a.db);
     expect((await a.upload('a')).flatMap((b) => b.changes).length).toBeGreaterThan(0);
+  });
+
+  it('counts what is waiting to be uploaded, staged or not', async () => {
+    const a = await device(1);
+    expect(await cloudPendingCount(a.db)).toBe(0);
+    await startCloudSync(a.db, 'a', 'merge', [], 1);
+    await a.upload('a');
+    expect(await cloudPendingCount(a.db)).toBe(0);
+    await a.add('One');
+    const one = await cloudPendingCount(a.db);
+    expect(one).toBeGreaterThan(0);
+    await stageCloudOutbox(a.db, 1);
+    expect(await cloudPendingCount(a.db)).toBe(one);
+    await a.upload('a');
+    expect(await cloudPendingCount(a.db)).toBe(0);
   });
 
   it('refuses to stage before the device is connected', async () => {

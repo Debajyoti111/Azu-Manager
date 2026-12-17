@@ -2840,3 +2840,99 @@ body {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* Cloud sync: one main action per card, the rest behind "More". */
+.azu-cloud .azu-form > :is(.azu-button, .azu-outline-button, .azu-text-button) {
+  min-height: var(--azu-touch);
+}
+.azu-cloud-account {
+  margin: 0 0 0.25rem;
+  overflow-wrap: anywhere;
+}
+.azu-cloud-code {
+  text-align: center;
+  font-size: 1.25rem;
+  user-select: all;
+}
+.azu-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: var(--azu-touch);
+  margin-top: 0.75rem;
+}
+.azu-toggle-row > span {
+  display: flex;
+  flex-direction: column;
+}
+.azu-toggle-row input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 3rem;
+  height: 1.75rem;
+  margin: 0;
+  border: 1px solid var(--azu-muted);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+.azu-toggle-row input::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0.25rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: var(--azu-muted);
+  transform: translateY(-50%);
+  transition: transform var(--azu-fast) ease-out;
+}
+.azu-toggle-row input:checked {
+  border-color: var(--azu-accent);
+  background: var(--azu-accent);
+}
+.azu-toggle-row input:checked::before {
+  background: var(--azu-on-accent);
+  transform: translate(1.25rem, -50%);
+}
+.azu-more {
+  margin-top: 0.5rem;
+}
+.azu-more summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--azu-touch);
+  color: var(--azu-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.azu-cloud-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+  padding-left: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--azu-accent) 35%, var(--azu-border));
+  border-radius: var(--azu-radius);
+  background: var(--azu-accent-soft);
+}
+.azu-cloud-notice > span {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.azu-cloud-notice > button {
+  flex: none;
+  min-width: var(--azu-touch);
+  min-height: var(--azu-touch);
+}
+@media (prefers-reduced-motion: reduce) {
+  .azu-toggle-row input::before {
+    transition: none;
+  }
+}

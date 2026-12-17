@@ -52,8 +52,10 @@ impl Client {
         }
     }
 
+    /// `hint` is the address of the account this profile is already linked to, if any.
     pub fn sign_in(
         &self,
+        hint: Option<&str>,
         open_browser: impl FnOnce(&str) -> Result<(), CloudError>,
         cancel: &Cancel,
         timeout: Duration,
@@ -66,7 +68,7 @@ impl Client {
         );
         let verifier = URL_SAFE_NO_PAD.encode(crypto::random::<48>()?);
         let state = URL_SAFE_NO_PAD.encode(crypto::random::<24>()?);
-        let url = format!(
+        let mut url = format!(
             "{}?{}",
             self.auth_url,
             query(&[
@@ -78,10 +80,15 @@ impl Client {
                 ("code_challenge_method", "S256"),
                 ("state", &state),
                 ("access_type", "offline"),
-                // Without this Google leaves out the refresh token on a second sign-in.
-                ("prompt", "consent"),
+                // `consent`, or Google leaves out the refresh token on a second sign-in.
+                // `select_account`, so someone who picked the wrong account can pick again.
+                ("prompt", "consent select_account"),
             ])
         );
+        if let Some(address) = hint {
+            url.push('&');
+            url.push_str(&query(&[("login_hint", address)]));
+        }
         open_browser(&url)?;
         let code = wait_for_code(&listener, &state, cancel, Instant::now() + timeout)?;
         let answer = self.token(&[
@@ -343,6 +350,7 @@ mod tests {
         );
         let t = c
             .sign_in(
+                None,
                 |url| {
                     assert!(url.contains("code_challenge_method=S256"));
                     assert!(url.contains("drive.appdata"));
@@ -362,6 +370,7 @@ mod tests {
     fn a_redirect_with_the_wrong_state_is_ignored() {
         let c = client(serde_json::json!({}), 200);
         let r = c.sign_in(
+            None,
             |url| {
                 browse(url, "/?state=forged&code=evil".into());
                 Ok(())
@@ -376,6 +385,7 @@ mod tests {
     fn saying_no_in_the_browser_cancels() {
         let c = client(serde_json::json!({}), 200);
         let r = c.sign_in(
+            None,
             |url| {
                 browse(
                     url,
@@ -396,6 +406,7 @@ mod tests {
             200,
         );
         let r = c.sign_in(
+            None,
             |url| {
                 browse(url, format!("/?state={}&code=the%2Fcode", state_of(url)));
                 Ok(())

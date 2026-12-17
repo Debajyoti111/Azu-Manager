@@ -226,21 +226,44 @@ export interface SyncSessionApi {
   sendProfile(): Promise<AccountResult>;
 }
 
-/** What Settings shows for cloud sync. */
+/** What cloud sync is doing for the open profile. */
 export type CloudView =
   /** Still asking the platform, or this build has no cloud sync. */
   | { readonly state: 'loading' | 'unavailable' | 'disconnected' }
-  /** Signed in, but the recovery key and the "Connecting sync" choice are still to come. */
+  /**
+   * This profile came from another device that syncs with `account`. Nothing is read from or
+   * sent to the cloud until the person signs in to that account here.
+   */
+  | { readonly state: 'signin_needed'; readonly account: string }
+  /** Signed in; a code or recovery key and the "Connecting sync" choice are still to come. */
   | { readonly state: 'setup'; readonly account: string }
   | {
       readonly state: 'ready';
       readonly account: string;
       readonly syncing: boolean;
-      /** This run only; null until the first sync has finished. */
       readonly lastSyncedUtc: number | null;
       /** Why the last sync did not finish. `code` is stable: offline, unauthorized, quota… */
       readonly error: { readonly code: string; readonly message: string } | null;
+      /** Local changes not uploaded yet. */
+      readonly pending: number;
+      readonly autoSync: boolean;
+      /** A short line about changes that just arrived, until it is dismissed. */
+      readonly note: string | null;
     };
+
+/** What connecting will do, once the cloud copy is unlocked. */
+export interface CloudUnlocked {
+  readonly mine: SyncCounts;
+  readonly theirs: SyncCounts;
+  /** False when unlocked with a code: replacing the cloud copy needs a recovery key. */
+  readonly canReplace: boolean;
+}
+
+/** An "Add a device" code, shown once. */
+export interface CloudDeviceCode {
+  readonly code: string;
+  readonly expiresAtUtc: number;
+}
 
 /**
  * Cloud sync for the open profile (DESIGN.md §9.3). Sign-in, keys and the network stay on the
@@ -256,16 +279,22 @@ export interface CloudSyncApi {
   connect(): Promise<AccountResult>;
   /** Stops a sign-in or a sync that is running. */
   cancel(): Promise<void>;
+  /** Whether the cloud already has data for this profile or username. */
+  lookup(): Promise<ValueResult<boolean>>;
   /**
-   * Unlocks (or prepares) the cloud copy with a recovery key and counts both sides for the
-   * consent screen. Changes nothing yet, here or in the cloud.
+   * Unlocks (or prepares) the cloud copy with an "Add a device" code or a recovery key and
+   * counts both sides for the consent screen. Changes nothing yet, here or in the cloud.
    */
-  unlock(
-    recoveryKey: string,
-  ): Promise<ValueResult<{ readonly mine: SyncCounts; readonly theirs: SyncCounts }>>;
+  unlock(secret: string): Promise<ValueResult<CloudUnlocked>>;
   /** Carries out the consent choice and starts syncing. */
   finish(choice: SyncChoice): Promise<AccountResult>;
+  /** Uploads what is pending, then downloads. */
   syncNow(): Promise<AccountResult>;
+  /** Downloads only, for app open and return to the foreground. Does nothing when not ready. */
+  check(): Promise<void>;
+  setAutoSync(on: boolean): void;
+  dismissNote(): void;
+  addDeviceCode(password: string): Promise<ValueResult<CloudDeviceCode>>;
   disconnect(): Promise<AccountResult>;
 }
 

@@ -1,6 +1,7 @@
 package app.azu.nativebridge
 
 import android.Manifest
+import android.accounts.Account
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
@@ -54,6 +55,9 @@ class SecretArgs {
 @InvokeArg
 class DriveTokenArgs {
   var interactive: Boolean = false
+
+  /** The address of the Google account to ask for, when the profile has one. */
+  var account: String? = null
 }
 
 @InvokeArg
@@ -387,8 +391,12 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
    */
   @Command
   fun driveToken(invoke: Invoke) {
-    val interactive = invoke.parseArgs(DriveTokenArgs::class.java).interactive
-    val request = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(DRIVE_APPDATA))).build()
+    val args = invoke.parseArgs(DriveTokenArgs::class.java)
+    val interactive = args.interactive
+    val request = AuthorizationRequest.builder()
+      .setRequestedScopes(listOf(Scope(DRIVE_APPDATA)))
+      .apply { args.account?.let { setAccount(Account(it, "com.google")) } }
+      .build()
     Identity.getAuthorizationClient(activity)
       .authorize(request)
       .addOnSuccessListener { result ->

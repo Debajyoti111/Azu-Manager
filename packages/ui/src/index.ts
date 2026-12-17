@@ -31,6 +31,8 @@ export {
   type LanSyncApi,
   type SyncSessionApi,
   type CloudSyncApi,
+  type CloudDeviceCode,
+  type CloudUnlocked,
   type CloudView,
 } from './api.js';
 export { AzuApp } from './App.js';

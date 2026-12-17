@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseCivilDate, unwrap } from '@azu/core';
-import { createCloudSync, type CloudWire, type Timers } from '@azu/app-shell';
+import { createCloudSync, memoryPrefs, type CloudWire, type Timers } from '@azu/app-shell';
 import { testApi } from './support.js';
 
 /** A stand-in for Rust plus the store: plaintext batches per device, numbered from 1. */
@@ -12,28 +12,34 @@ function fakeCloud() {
   let failPush: { code: string; message: string } | null = null;
   let problems = 0;
 
-  function wire(): CloudWire {
+  function wire(start: 'disconnected' | 'joined' = 'disconnected'): CloudWire {
     let device: { id: string; generation: number } | null = null;
     let connected = false;
     return {
       status: () =>
         Promise.resolve(
           !connected
-            ? { state: 'disconnected' }
+            ? start === 'joined'
+              ? { state: 'signinNeeded', account: 'me@example.test' }
+              : { state: 'disconnected' }
             : device && device.generation === generation
               ? { state: 'ready', account: 'me@example.test', deviceId: device.id }
-              : { state: 'connected', account: 'me@example.test' },
+              : { state: 'connected', account: 'me@example.test', joined: start === 'joined' },
         ),
       connect: () => {
         connected = true;
         return Promise.resolve();
       },
       cancel: () => Promise.resolve(),
-      unlock: (key) =>
-        key === 'right'
-          ? Promise.resolve()
-          : Promise.reject(Object.assign(new Error('no'), { code: 'wrong_key' })),
+      lookup: () => Promise.resolve(blobs.size > 0),
+      unlock: (secret) => {
+        if (secret === null && start === 'joined') return Promise.resolve({ canReplace: false });
+        if (secret === 'right') return Promise.resolve({ canReplace: true });
+        return Promise.reject(Object.assign(new Error('no'), { code: 'wrong_key' }));
+      },
       pull: (cursors) => {
+        calls.push('pull');
+        if (!connected) return Promise.reject(new Error('read without a sign-in'));
         if (device && device.generation !== generation)
           return Promise.reject(Object.assign(new Error('replaced'), { code: 'replaced' }));
         const batches = [...blobs].flatMap(([deviceId, seqs]) =>
@@ -58,7 +64,8 @@ function fakeCloud() {
         return Promise.resolve();
       },
       push: (seq, payload) => {
-        if (!device || device.generation !== generation)
+        calls.push('push');
+        if (!connected || !device || device.generation !== generation)
           return Promise.reject(Object.assign(new Error('replaced'), { code: 'replaced' }));
         if (failPush) {
           const e = failPush;
@@ -70,6 +77,7 @@ function fakeCloud() {
         blobs.set(device.id, seqs);
         return Promise.resolve();
       },
+      addDeviceCode: () => Promise.resolve({ code: 'AAAA-BBBB-CCCC-DDDD', expiresAtMs: 5 }),
       disconnect: () => {
         connected = false;
         device = null;
@@ -101,13 +109,21 @@ function manualTimers() {
   return { timers, pending: () => pending };
 }
 
-async function device(cloud: ReturnType<typeof fakeCloud>, seed: number) {
+async function device(
+  cloud: ReturnType<typeof fakeCloud>,
+  seed: number,
+  label: 'phone' | 'PC' = 'PC',
+  start: 'disconnected' | 'joined' = 'disconnected',
+) {
   const env = await testApi(undefined, { seed });
   const t = manualTimers();
   const sync = createCloudSync({
-    wire: cloud.wire(),
+    wire: cloud.wire(start),
     db: env.db,
     nowUtc: () => env.clock.nowUtcMs(),
+    prefs: memoryPrefs(),
+    profileKey: 'p',
+    deviceLabel: label,
     timers: t.timers,
   });
   await sync.start();
@@ -134,10 +150,25 @@ async function device(cloud: ReturnType<typeof fakeCloud>, seed: number) {
     expect(await sync.finish(choice)).toEqual({ ok: true });
     return counts.value;
   };
-  return { ...env, sync, titles, add, join, timer: t.pending };
+  const ready = () => {
+    const v = sync.view();
+    if (v.state !== 'ready') throw new Error(`not ready: ${v.state}`);
+    return v;
+  };
+  return { ...env, sync, titles, add, join, ready, timer: t.pending };
 }
 
 describe('cloud sync', () => {
+  it('reads and uploads nothing before a Google sign-in', async () => {
+    const cloud = fakeCloud();
+    const a = await device(cloud, 1);
+    await a.add('Mine');
+    a.sync.noteLocalChange();
+    await a.sync.check();
+    expect(await a.sync.syncNow()).toMatchObject({ ok: false, code: 'not_ready' });
+    expect(cloud.calls).toEqual([]);
+  });
+
   it('uploads nothing until the person has chosen on the consent screen', async () => {
     const cloud = fakeCloud();
     const a = await device(cloud, 1);
@@ -150,7 +181,7 @@ describe('cloud sync', () => {
     expect(cloud.size()).toBe(0);
   });
 
-  it('a wrong recovery key leaves the device in setup', async () => {
+  it('a wrong code leaves the device in setup', async () => {
     const a = await device(fakeCloud(), 1);
     await a.sync.connect();
     expect(await a.sync.unlock('wrong')).toMatchObject({ ok: false, code: 'wrong_key' });
@@ -167,28 +198,45 @@ describe('cloud sync', () => {
     const counts = await b.join('merge');
     expect(counts.theirs.tasks).toBe(1);
     expect(b.titles()).toEqual(['From A', 'From B']);
-    await a.sync.syncNow();
+    await a.sync.check();
     expect(a.titles()).toEqual(['From A', 'From B']);
     await a.add('Later');
     await a.sync.syncNow();
-    await b.sync.syncNow();
+    await b.sync.check();
     expect(b.titles()).toEqual(['From A', 'From B', 'Later']);
   });
 
-  it('tells listeners when rows from another device arrived', async () => {
+  it('a check downloads and never uploads', async () => {
     const cloud = fakeCloud();
     const a = await device(cloud, 1);
-    const b = await device(cloud, 2);
     await a.join('merge');
-    await b.join('merge');
-    let told = 0;
-    b.sync.onRemoteRows(() => (told += 1));
-    await b.sync.syncNow();
-    expect(told).toBe(0);
-    await a.add('News');
+    await a.add('Not sent yet');
+    cloud.calls.length = 0;
+    await a.sync.check();
+    expect(cloud.calls).toEqual(['pull']);
+    expect(a.ready().pending).toBeGreaterThan(0);
     await a.sync.syncNow();
-    await b.sync.syncNow();
+    expect(a.ready().pending).toBe(0);
+  });
+
+  it('says how many changes arrived and from what', async () => {
+    const cloud = fakeCloud();
+    const phone = await device(cloud, 1, 'phone');
+    const pc = await device(cloud, 2);
+    await phone.join('merge');
+    await pc.join('merge');
+    let told = 0;
+    pc.sync.onRemoteRows(() => (told += 1));
+    await pc.sync.check();
+    expect(told).toBe(0);
+    expect(pc.ready().note).toBeNull();
+    await phone.add('News');
+    await phone.sync.syncNow();
+    await pc.sync.check();
     expect(told).toBe(1);
+    expect(pc.ready().note).toMatch(/^Updated from Drive: \d+ changes? from your phone$/);
+    pc.sync.dismissNote();
+    expect(pc.ready().note).toBeNull();
   });
 
   it('"use Google Drive data" saves a local copy first, then replaces', async () => {
@@ -199,7 +247,7 @@ describe('cloud sync', () => {
     await a.join('merge');
     await b.add('Local');
     await b.join('use_other');
-    expect(cloud.calls).toEqual(['backup']);
+    expect(cloud.calls).toContain('backup');
     expect(b.titles()).toEqual(['Cloud']);
   });
 
@@ -224,7 +272,8 @@ describe('cloud sync', () => {
     await a.add('Offline work');
     cloud.failNextPush('offline', 'No internet connection.');
     expect(await a.sync.syncNow()).toMatchObject({ ok: false, code: 'offline' });
-    expect(a.sync.view()).toMatchObject({ state: 'ready', error: { code: 'offline' } });
+    expect(a.ready()).toMatchObject({ error: { code: 'offline' } });
+    expect(a.ready().pending).toBeGreaterThan(0);
     expect(await a.sync.syncNow()).toEqual({ ok: true });
     const b = await device(cloud, 2);
     await b.join('merge');
@@ -244,16 +293,33 @@ describe('cloud sync', () => {
     expect(b.titles()).toEqual(['Readable']);
   });
 
-  it('schedules a sync 30 s after a local change, only when connected', async () => {
+  it('does not upload by itself until Auto-sync is switched on', async () => {
     const a = await device(fakeCloud(), 1);
+    await a.join('merge');
     a.sync.noteLocalChange();
     expect(a.timer()).toBeNull();
-    await a.join('merge');
+    a.sync.setAutoSync(true);
     a.sync.noteLocalChange();
     expect(a.timer()?.ms).toBe(30_000);
     await a.sync.disconnect();
     expect(a.timer()).toBeNull();
     expect(a.sync.view().state).toBe('disconnected');
+  });
+
+  it('a profile that came over Wi-Fi waits for its own sign-in, then merges', async () => {
+    const cloud = fakeCloud();
+    const pc = await device(cloud, 1);
+    await pc.add('From PC');
+    await pc.join('merge');
+    cloud.calls.length = 0;
+    const phone = await device(cloud, 2, 'phone', 'joined');
+    expect(phone.sync.view()).toEqual({ state: 'signin_needed', account: 'me@example.test' });
+    await phone.sync.check();
+    expect(await phone.sync.syncNow()).toMatchObject({ ok: false, code: 'not_ready' });
+    expect(cloud.calls).toEqual([]);
+    expect(await phone.sync.connect()).toEqual({ ok: true });
+    expect(phone.sync.view().state).toBe('ready');
+    expect(phone.titles()).toEqual(['From PC']);
   });
 
   it('a database that no longer knows its cloud device goes back to setup', async () => {

@@ -89,20 +89,21 @@ impl<R: Runtime> AzuNative<R> {
     /// A short-lived Google access token for `drive.appdata` from Play services. With
     /// `interactive` it may show the account picker and consent; otherwise it fails when those
     /// would be needed. The error is a code: offline, timeout, cancelled or unauthorized.
-    pub fn drive_token(&self, interactive: bool) -> Result<String, String> {
+    pub fn drive_token(&self, interactive: bool, account: Option<&str>) -> Result<String, String> {
         use tauri::plugin::mobile::PluginInvokeError;
         #[derive(Deserialize)]
         struct Granted {
             token: String,
         }
         let handle = self.handle.clone();
+        let account = account.map(str::to_owned);
         let (tx, rx) = std::sync::mpsc::channel();
         // Waited on with a deadline, so a Play services call that never answers cannot hold
         // the sync forever. An interactive call waits for a person.
         std::thread::spawn(move || {
             let _ = tx.send(handle.run_mobile_plugin::<Granted>(
                 "driveToken",
-                serde_json::json!({ "interactive": interactive }),
+                serde_json::json!({ "interactive": interactive, "account": account }),
             ));
         });
         let wait = std::time::Duration::from_secs(if interactive { 300 } else { 15 });

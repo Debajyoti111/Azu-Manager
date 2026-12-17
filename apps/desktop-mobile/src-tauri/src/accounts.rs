@@ -940,6 +940,7 @@ const ROOT_ACCOUNT_FILES: &[&str] = &[
     "backup-folder",
     crate::cloud::ACCOUNT_FILE,
     crate::cloud::KEY_FILE,
+    crate::cloud::JOIN_FILE,
 ];
 
 /// Deletes the open account: its files, then its entry in the list. Needs `DELETE` typed and,
@@ -1058,6 +1059,7 @@ pub(crate) fn sync_identity<R: Runtime>(
 pub(crate) struct CloudProfile {
     pub account_id: String,
     pub profile_id: String,
+    pub username: String,
     pub dir: PathBuf,
     has_password: bool,
     has_recovery_key: bool,
@@ -1100,11 +1102,59 @@ pub(crate) fn cloud_profile<R: Runtime>(app: &AppHandle<R>) -> Result<CloudProfi
         .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
     Ok(CloudProfile {
         profile_id: a.profile_id.clone(),
+        username: a.username.clone(),
         has_password: a.password_hash.is_some(),
         has_recovery_key: a.recovery_hash.is_some(),
         account_id: id,
         dir,
     })
+}
+
+/// Gives a local profile the id of the profile it joined in the cloud, so both devices are
+/// the same profile from then on. The list as it was is kept beside the new one.
+pub(crate) fn adopt_profile_id<R: Runtime>(
+    app: &AppHandle<R>,
+    account_id: &str,
+    profile_id: &str,
+) -> Result<(), AccountError> {
+    let root = data_dir(app)?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+    let mut reg = load(&root)?;
+    adopt(&root, &mut reg, account_id, profile_id)
+}
+
+fn adopt(
+    root: &Path,
+    reg: &mut Registry,
+    account_id: &str,
+    profile_id: &str,
+) -> Result<(), AccountError> {
+    if !is_hex_id(profile_id) {
+        return Err(AccountError::new(
+            "invalid",
+            "That profile id is not valid.",
+        ));
+    }
+    if reg
+        .accounts
+        .iter()
+        .any(|a| a.id != account_id && a.profile_id == profile_id)
+    {
+        return Err(AccountError::new(
+            "similar_exists",
+            "This profile is already on this device, under another account.",
+        ));
+    }
+    let a = reg
+        .accounts
+        .iter_mut()
+        .find(|a| a.id == account_id)
+        .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
+    let file = root.join(REGISTRY);
+    std::fs::copy(&file, file.with_extension("json.before-cloud-join")).map_err(io)?;
+    a.profile_id = profile_id.to_owned();
+    save(root, reg)
 }
 
 /// Checks an already normalised recovery key against the open profile's, under the same
@@ -1339,6 +1389,31 @@ mod tests {
         delete_account(root, &mut reg, 0).unwrap();
         assert!(!root.join(&second.dir).exists());
         assert!(load(root).unwrap().accounts.is_empty());
+    }
+
+    #[test]
+    fn a_joined_profile_takes_the_cloud_id_and_keeps_the_old_list() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut other = account(None);
+        other.id = "abcdefabcdefabcdefabcdefabcdefab".into();
+        other.profile_id = "1".repeat(32);
+        let mine = account(None);
+        let (id, old) = (mine.id.clone(), mine.profile_id.clone());
+        let mut reg = Registry {
+            version: REGISTRY_VERSION,
+            last_used: None,
+            accounts: vec![mine, other],
+        };
+        save(tmp.path(), &reg).unwrap();
+        let e = adopt(tmp.path(), &mut reg, &id, &"1".repeat(32)).unwrap_err();
+        assert_eq!(e.code, "similar_exists");
+        adopt(tmp.path(), &mut reg, &id, &"2".repeat(32)).unwrap();
+        assert_eq!(
+            load(tmp.path()).unwrap().accounts[0].profile_id,
+            "2".repeat(32)
+        );
+        let kept = std::fs::read_to_string(tmp.path().join("accounts.json.before-cloud-join"));
+        assert!(kept.unwrap().contains(&old));
     }
 
     #[test]

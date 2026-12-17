@@ -1,16 +1,30 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { consentPlan } from '@azu/core';
-import type { AccountResult, CloudSyncApi, SyncChoice, SyncCounts } from '../api.js';
+import type {
+  AccountResult,
+  CloudDeviceCode,
+  CloudSyncApi,
+  SyncChoice,
+  SyncCounts,
+} from '../api.js';
 import { useApp } from '../context.js';
-import { ConsentPanel } from './parts.js';
+import { pendingText, useCloudView } from './cloud-view.js';
+import { ConsentPanel, PasswordAsk } from './parts.js';
 
 type Step =
   | { readonly kind: 'idle' }
   | { readonly kind: 'signing' }
-  | { readonly kind: 'key' }
-  | { readonly kind: 'choose'; readonly mine: SyncCounts; readonly theirs: SyncCounts }
+  | { readonly kind: 'key'; readonly found: boolean }
+  | {
+      readonly kind: 'choose';
+      readonly mine: SyncCounts;
+      readonly theirs: SyncCounts;
+      readonly canReplace: boolean;
+    }
   | { readonly kind: 'confirm'; readonly items: number }
   | { readonly kind: 'leave' }
+  | { readonly kind: 'add' }
+  | { readonly kind: 'code'; readonly code: CloudDeviceCode }
   | { readonly kind: 'working'; readonly text: string };
 
 const WARNINGS = {
@@ -20,7 +34,7 @@ const WARNINGS = {
     "Replace everything in Google Drive with this device's data? What is in Google Drive now is deleted, and your other devices will ask what to keep.",
 };
 
-/** Settings → Sync → Google Drive (DESIGN.md §9.3). Hidden where cloud sync does not exist. */
+/** Settings → Google Drive sync (DESIGN.md §9.3). Hidden where cloud sync does not exist. */
 export function CloudSection() {
   const { api } = useApp();
   return api.cloud ? <CloudPanel cloud={api.cloud} /> : null;
@@ -28,12 +42,10 @@ export function CloudSection() {
 
 function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
   const { api, refresh } = useApp();
-  const view = useSyncExternalStore(
-    (l) => cloud.subscribe(l),
-    () => cloud.view(),
-  );
+  const view = useCloudView(cloud);
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -46,11 +58,18 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
 
   const profile = api.profile();
   const blocked = !profile.hasPassword
-    ? 'Set a password for this profile first, in Account above. Only profiles with a password can sync.'
+    ? 'First set a password for this profile, in Account.'
     : !profile.hasRecoveryKey
-      ? 'Make a recovery key first, with "Set up sync" above. It is what unlocks your data in Google Drive.'
+      ? 'First make a recovery key, with "Set up sync" above.'
       : null;
 
+  const go = (next: Step) => {
+    setError(null);
+    setStep(next);
+  };
+  const idle = () => {
+    go({ kind: 'idle' });
+  };
   const settle = (r: AccountResult) => {
     refresh();
     if (!live.current) return;
@@ -59,8 +78,7 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
     setError(r.ok || r.code === 'cancelled' || cloud.view().state === 'ready' ? null : r.message);
   };
   const run = (next: Step, action: () => Promise<AccountResult>) => {
-    setError(null);
-    setStep(next);
+    go(next);
     void action().then(settle);
   };
   const connect = () => {
@@ -69,149 +87,133 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
   const finish = (choice: SyncChoice) => {
     run({ kind: 'working', text: 'Syncing…' }, () => cloud.finish(choice));
   };
-  const unlock = (recoveryKey: string) => {
-    setError(null);
-    setStep({ kind: 'working', text: 'Checking what is in Google Drive…' });
-    void cloud.unlock(recoveryKey).then((r) => {
+  const look = () => {
+    go({ kind: 'working', text: 'Checking Google Drive…' });
+    void cloud.lookup().then((r) => {
+      if (!live.current) return;
+      if (r.ok) go({ kind: 'key', found: r.value });
+      else settle(r);
+    });
+  };
+  const unlock = (secret: string, found: boolean) => {
+    go({ kind: 'working', text: 'Checking…' });
+    void cloud.unlock(secret).then((r) => {
       if (!live.current) return;
       if (!r.ok) {
-        setStep({ kind: 'key' });
+        setStep({ kind: 'key', found });
         setError(r.message);
         return;
       }
-      const { mine, theirs } = r.value;
+      const { mine, theirs, canReplace } = r.value;
       const plan = consentPlan(mine, theirs);
-      if (plan.kind === 'choose') setStep({ kind: 'choose', mine, theirs });
+      if (plan.kind === 'choose') go({ kind: 'choose', mine, theirs, canReplace });
       else if (plan.kind === 'confirm_send')
-        setStep({ kind: 'confirm', items: mine.projects + mine.tasks + mine.notes });
+        go({ kind: 'confirm', items: mine.projects + mine.tasks + mine.notes });
       // Nothing here can be lost, so there is nothing to ask.
       else finish('merge');
     });
   };
-  const idle = () => {
+  const makeCode = (password: string) => {
+    setBusy(true);
     setError(null);
-    setStep({ kind: 'idle' });
+    void cloud.addDeviceCode(password).then((r) => {
+      if (!live.current) return;
+      setBusy(false);
+      if (r.ok) go({ kind: 'code', code: r.value });
+      else setError(r.message);
+    });
   };
 
+  const more = (items: ReactNode) => (
+    <details className="azu-more">
+      <summary>More</summary>
+      <div className="azu-form">{items}</div>
+    </details>
+  );
+  const disconnect = (
+    <button
+      type="button"
+      className="azu-text-button"
+      onClick={() => {
+        go({ kind: 'leave' });
+      }}
+    >
+      Disconnect
+    </button>
+  );
+
   return (
-    <section className="azu-group" aria-labelledby="azu-cloud">
+    <section className="azu-group azu-cloud" aria-labelledby="azu-cloud">
       <h2 id="azu-cloud" className="azu-group-title">
-        Sync with Google Drive
+        Google Drive sync
       </h2>
-      {view.state === 'disconnected' && step.kind === 'idle' && (
+
+      {step.kind === 'idle' && view.state === 'disconnected' && (
         <>
-          <p className="azu-lead">
-            Keep this profile the same on your phone and PC, on any network. Your data is encrypted
-            before it leaves this device; Google cannot read it.
-          </p>
+          <p className="azu-lead">Keep your phone and PC the same. Encrypted before it leaves.</p>
+          <div className="azu-form">
+            <button type="button" className="azu-button" onClick={connect}>
+              Sign in with Google
+            </button>
+          </div>
+        </>
+      )}
+
+      {step.kind === 'idle' && view.state === 'signin_needed' && (
+        <>
+          <p className="azu-lead">Sign in with Google to keep syncing.</p>
+          <p className="azu-muted azu-cloud-account">Use {view.account}</p>
+          <div className="azu-form">
+            <button type="button" className="azu-button" onClick={connect}>
+              Sign in with Google
+            </button>
+          </div>
+          {more(disconnect)}
+        </>
+      )}
+
+      {step.kind === 'idle' && view.state === 'setup' && (
+        <>
+          <p className="azu-lead">One more step to start syncing.</p>
+          <p className="azu-muted azu-cloud-account">Signed in as {view.account}</p>
           {blocked ? (
             <p className="azu-callout" role="note">
               {blocked}
             </p>
           ) : (
             <div className="azu-form">
-              <button type="button" className="azu-button" onClick={connect}>
-                Connect Google Drive
+              <button type="button" className="azu-button" onClick={look}>
+                Finish setup
               </button>
             </div>
           )}
+          {more(disconnect)}
         </>
       )}
-      {step.kind === 'signing' && (
-        <div className="azu-form">
-          <p role="status">Waiting for you to sign in to Google…</p>
-          <button type="button" className="azu-text-button" onClick={() => void cloud.cancel()}>
-            Cancel
-          </button>
-        </div>
-      )}
-      {view.state === 'setup' && step.kind === 'idle' && (
+
+      {step.kind === 'idle' && view.state === 'ready' && (
         <>
-          <p className="azu-lead">Signed in as {view.account}. Sync has not started yet.</p>
-          {blocked ? (
-            <p className="azu-callout" role="note">
-              {blocked}
-            </p>
-          ) : null}
-          <div className="azu-form">
-            {!blocked && (
-              <button
-                type="button"
-                className="azu-button"
-                onClick={() => {
-                  setError(null);
-                  setStep({ kind: 'key' });
-                }}
-              >
-                Finish setup
-              </button>
-            )}
-            <button
-              type="button"
-              className="azu-text-button"
-              onClick={() => {
-                setStep({ kind: 'leave' });
-              }}
-            >
-              Disconnect
-            </button>
-          </div>
-        </>
-      )}
-      {step.kind === 'key' && <RecoveryKeyAsk onSubmit={unlock} onCancel={idle} />}
-      {step.kind === 'choose' && (
-        <ConsentPanel
-          mine={step.mine}
-          theirs={step.theirs}
-          otherName="Google Drive"
-          title="This device and Google Drive both have data"
-          warnings={WARNINGS}
-          onChoose={(c) => {
-            if (c) finish(c);
-            else idle();
-          }}
-        />
-      )}
-      {step.kind === 'confirm' && (
-        <div className="azu-form" role="alertdialog" aria-labelledby="azu-cloud-upload">
-          <p id="azu-cloud-upload">
-            Google Drive has no data for this profile yet. Upload {String(step.items)}{' '}
-            {step.items === 1 ? 'item' : 'items'}, encrypted?
-          </p>
-          <div className="azu-actions">
-            <button type="button" className="azu-text-button" onClick={idle}>
-              Not now
-            </button>
-            <button
-              type="button"
-              className="azu-button"
-              onClick={() => {
-                finish('merge');
-              }}
-            >
-              Upload
-            </button>
-          </div>
-        </div>
-      )}
-      {view.state === 'ready' && step.kind === 'idle' && (
-        <>
-          <p className="azu-lead">Syncing as {view.account}.</p>
+          <p className="azu-muted azu-cloud-account">{view.account}</p>
           {view.error ? (
             <p className="azu-error" role="alert">
               {view.error.message}
             </p>
           ) : (
-            <p className="azu-muted" role="status">
+            <p className="azu-lead" role="status">
               {view.syncing
                 ? 'Syncing…'
-                : view.lastSyncedUtc === null
-                  ? 'Not synced yet since the app opened.'
-                  : `Last synced ${new Date(view.lastSyncedUtc).toLocaleTimeString()}.`}
+                : view.pending > 0
+                  ? pendingText(view.pending)
+                  : view.lastSyncedUtc === null
+                    ? 'Nothing to upload.'
+                    : 'Everything is synced.'}
             </p>
           )}
+          {view.lastSyncedUtc !== null && (
+            <p className="azu-muted">Last sync {whenText(view.lastSyncedUtc)}</p>
+          )}
           <div className="azu-form">
-            {view.error?.code === 'unauthorized' ? (
+            {view.error?.code === 'unauthorized' || view.error?.code === 'wrong_account' ? (
               <button type="button" className="azu-button" onClick={connect}>
                 Sign in again
               </button>
@@ -222,43 +224,129 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
                 disabled={view.syncing}
                 onClick={() => void cloud.syncNow()}
               >
-                Sync now
+                Sync with Drive
               </button>
             )}
-            <button
-              type="button"
-              className="azu-text-button"
-              onClick={() => {
-                setStep({ kind: 'leave' });
-              }}
-            >
-              Disconnect
-            </button>
           </div>
+          <label className="azu-toggle-row">
+            <span>
+              Auto-sync
+              <small className="azu-muted">Uploads 30 seconds after a change</small>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={view.autoSync}
+              onChange={(e) => {
+                cloud.setAutoSync(e.target.checked);
+              }}
+            />
+          </label>
+          {more(
+            <>
+              <button
+                type="button"
+                className="azu-outline-button"
+                onClick={() => {
+                  go({ kind: 'add' });
+                }}
+              >
+                Add a device
+              </button>
+              {disconnect}
+            </>,
+          )}
         </>
       )}
+
+      {step.kind === 'signing' && (
+        <div className="azu-form">
+          <p role="status">Waiting for you to sign in to Google…</p>
+          <button type="button" className="azu-text-button" onClick={() => void cloud.cancel()}>
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {step.kind === 'key' && (
+        <SecretAsk
+          found={step.found}
+          onSubmit={(s) => {
+            unlock(s, step.found);
+          }}
+          onCancel={idle}
+        />
+      )}
+
+      {step.kind === 'choose' && (
+        <ConsentPanel
+          mine={step.mine}
+          theirs={step.theirs}
+          otherName="Google Drive"
+          title="Both have data"
+          warnings={WARNINGS}
+          canKeepThis={step.canReplace}
+          onChoose={(c) => {
+            if (c) finish(c);
+            else idle();
+          }}
+        />
+      )}
+
+      {step.kind === 'confirm' && (
+        <div className="azu-form" role="alertdialog" aria-labelledby="azu-cloud-upload">
+          <p id="azu-cloud-upload">
+            Upload {String(step.items)} {step.items === 1 ? 'item' : 'items'} to Google Drive,
+            encrypted?
+          </p>
+          <button
+            type="button"
+            className="azu-button"
+            onClick={() => {
+              finish('merge');
+            }}
+          >
+            Upload
+          </button>
+          <button type="button" className="azu-text-button" onClick={idle}>
+            Not now
+          </button>
+        </div>
+      )}
+
+      {step.kind === 'add' && (
+        <PasswordAsk
+          label="Your password"
+          action="Show code"
+          busy={busy}
+          error={null}
+          onSubmit={makeCode}
+          onCancel={idle}
+        />
+      )}
+
+      {step.kind === 'code' && <CodeCard code={step.code} onDone={idle} />}
+
       {step.kind === 'leave' && (
         <div className="azu-form" role="alertdialog" aria-labelledby="azu-cloud-leave">
           <p id="azu-cloud-leave">
-            Stop syncing this profile with Google Drive? Your data stays on this device, and the
-            encrypted copy stays in Google Drive.
+            Stop syncing with Google Drive? Your data stays on this device and in Google Drive.
           </p>
-          <div className="azu-actions">
-            <button type="button" className="azu-text-button" onClick={idle}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="azu-button"
-              onClick={() => {
-                run({ kind: 'working', text: 'Disconnecting…' }, () => cloud.disconnect());
-              }}
-            >
-              Disconnect
-            </button>
-          </div>
+          <button
+            type="button"
+            className="azu-button"
+            onClick={() => {
+              run({ kind: 'working', text: 'Disconnecting…' }, () => cloud.disconnect());
+            }}
+          >
+            Disconnect
+          </button>
+          <button type="button" className="azu-text-button" onClick={idle}>
+            Cancel
+          </button>
         </div>
       )}
+
       {step.kind === 'working' && <p role="status">{step.text}</p>}
       {error && (
         <p className="azu-error" role="alert">
@@ -269,46 +357,95 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
   );
 }
 
-function RecoveryKeyAsk({
+function whenText(utc: number): string {
+  const d = new Date(utc);
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? `today, ${time}`
+    : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`;
+}
+
+function SecretAsk({
+  found,
   onSubmit,
   onCancel,
 }: {
-  readonly onSubmit: (key: string) => void;
+  readonly found: boolean;
+  readonly onSubmit: (secret: string) => void;
   readonly onCancel: () => void;
 }) {
-  const [key, setKey] = useState('');
+  const [secret, setSecret] = useState('');
   const submit = (e: SyntheticEvent) => {
     e.preventDefault();
-    if (key.trim() !== '') onSubmit(key);
+    if (secret.trim() !== '') onSubmit(secret);
   };
   return (
     <form className="azu-form" onSubmit={submit}>
       <label className="azu-field">
-        <span>Your recovery key</span>
+        <span>{found ? 'Code from your other device' : 'Your recovery key'}</span>
         <input
           autoFocus
           className="azu-input azu-mono"
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}
-          value={key}
+          value={secret}
           onChange={(e) => {
-            setKey(e.target.value);
+            setSecret(e.target.value);
           }}
         />
       </label>
       <p className="azu-muted">
-        It locks your data in Google Drive. If another device turned sync on, enter that
-        device&apos;s recovery key. Without it, the copy in Google Drive cannot be read.
+        {found
+          ? 'There, open Google Drive sync, More, Add a device. No other device? Enter the recovery key.'
+          : 'It locks your data in Google Drive, so only you can read it.'}
       </p>
-      <div className="azu-actions">
-        <button type="button" className="azu-text-button" onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="submit" className="azu-button" disabled={key.trim() === ''}>
-          Continue
-        </button>
-      </div>
+      <button type="submit" className="azu-button" disabled={secret.trim() === ''}>
+        Continue
+      </button>
+      <button type="button" className="azu-text-button" onClick={onCancel}>
+        Cancel
+      </button>
     </form>
+  );
+}
+
+function CodeCard({
+  code,
+  onDone,
+}: {
+  readonly code: CloudDeviceCode;
+  readonly onDone: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="azu-form" role="group" aria-labelledby="azu-cloud-code">
+      <p id="azu-cloud-code">Type this on your new device within 10 minutes.</p>
+      <p
+        className="azu-recovery-key azu-mono azu-cloud-code"
+        aria-label={code.code.split('').join(' ')}
+      >
+        {code.code}
+      </p>
+      <button
+        type="button"
+        className="azu-button"
+        onClick={() => {
+          void navigator.clipboard.writeText(code.code).then(
+            () => {
+              setCopied(true);
+            },
+            () => {
+              setCopied(false);
+            },
+          );
+        }}
+      >
+        {copied ? 'Copied' : 'Copy code'}
+      </button>
+      <button type="button" className="azu-text-button" onClick={onDone}>
+        Done
+      </button>
+    </div>
   );
 }

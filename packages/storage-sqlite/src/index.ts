@@ -56,6 +56,7 @@ export {
   cloudBatchSent,
   cloudCursors,
   cloudDeviceId,
+  cloudPendingCount,
   nextCloudBatch,
   parseCloudPayload,
   requestCloudFullUpload,

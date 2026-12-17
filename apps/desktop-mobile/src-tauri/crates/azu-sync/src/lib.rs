@@ -207,6 +207,10 @@ pub struct Hello {
     /// It then has no `profile_id` or `username` to send.
     #[serde(default)]
     pub import: bool,
+    /// This build sends, and expects, one more frame after an import's copy: the profile's
+    /// cloud sync link. Older builds leave it out, and then neither side uses the frame.
+    #[serde(default)]
+    pub cloud_link: bool,
 }
 
 impl Hello {
@@ -217,6 +221,7 @@ impl Hello {
             username,
             device_name,
             import: false,
+            cloud_link: true,
         }
     }
 
@@ -227,6 +232,7 @@ impl Hello {
             username: String::new(),
             device_name,
             import: true,
+            cloud_link: true,
         }
     }
 

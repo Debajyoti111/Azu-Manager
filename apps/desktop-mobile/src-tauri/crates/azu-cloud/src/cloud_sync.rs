@@ -15,6 +15,7 @@ const MAX_PULL: usize = 256 << 20;
 const MAX_DEVICES: usize = 64;
 const PAGE: usize = 50;
 const MAX_KEYSLOTS_PER_DEVICE: usize = 16;
+const MAX_PROFILES: usize = 16;
 
 /// Ops sequence numbers start here; a device's blobs are contiguous from it.
 pub const FIRST_SEQ: u64 = 1;
@@ -117,10 +118,12 @@ pub struct Pulled {
     pub problems: Vec<Problem>,
 }
 
-/// A stored key slot: opaque to this crate. The app wraps and unwraps it.
+/// A stored wrapped key (a key slot or an invite): opaque to this crate. The app wraps and
+/// unwraps it.
 #[derive(Debug)]
 pub struct StoredSlot {
     pub device_id: String,
+    pub seq: u64,
     pub body: Vec<u8>,
 }
 
@@ -233,25 +236,72 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
         Ok(out)
     }
 
-    pub fn key_slots(&self) -> Result<Vec<StoredSlot>, CloudError> {
+    fn wrapped(&self, kind: Kind, after: Option<u64>) -> Result<Vec<StoredSlot>, CloudError> {
         let mut out = Vec::new();
         for device in self.devices()? {
             let slots = self.retry.run(self.cancel, || {
                 self.store.list_after(
                     self.profile_id,
                     &device,
-                    Kind::KeySlot,
-                    None,
+                    kind,
+                    after,
                     MAX_KEYSLOTS_PER_DEVICE,
                     self.cancel,
                 )
             })?;
-            out.extend(slots.into_iter().map(|(_, body)| StoredSlot {
+            out.extend(slots.into_iter().map(|(id, body)| StoredSlot {
                 device_id: device.clone(),
+                seq: id.seq,
                 body,
             }));
         }
         Ok(out)
+    }
+
+    pub fn key_slots(&self) -> Result<Vec<StoredSlot>, CloudError> {
+        self.wrapped(Kind::KeySlot, None)
+    }
+
+    /// "Add a device" invites that have not expired at `now_ms`.
+    pub fn invites(&self, now_ms: u64) -> Result<Vec<StoredSlot>, CloudError> {
+        self.wrapped(Kind::Invite, Some(now_ms))
+    }
+
+    pub fn put_invite(
+        &self,
+        device_id: &str,
+        expires_ms: u64,
+        body: &[u8],
+    ) -> Result<(), CloudError> {
+        let id = self.id(device_id, Kind::Invite, expires_ms)?;
+        self.retry
+            .run(self.cancel, || self.store.put(&id, body, self.cancel))
+    }
+
+    /// Removes a device's invites that expire at or before `upto_ms`.
+    pub fn delete_invites(&self, device_id: &str, upto_ms: u64) -> Result<(), CloudError> {
+        let id = self.id(device_id, Kind::Invite, upto_ms)?;
+        self.retry
+            .run(self.cancel, || self.store.delete_upto(&id, self.cancel))
+    }
+
+    pub fn register(&self, username: &str) -> Result<(), CloudError> {
+        self.retry.run(self.cancel, || {
+            self.store
+                .register_profile(self.profile_id, username, self.cancel)
+        })
+    }
+
+    /// Other profile ids stored under `username`.
+    pub fn profiles_named(&self, username: &str) -> Result<Vec<String>, CloudError> {
+        let mut all = self.retry.run(self.cancel, || {
+            self.store.find_profiles(username, self.cancel)
+        })?;
+        all.retain(|p| is_id(p) && p != self.profile_id);
+        all.sort();
+        all.dedup();
+        all.truncate(MAX_PROFILES);
+        Ok(all)
     }
 
     /// Publishes a wrapped sync key. A device writes one slot, at seq 0.
@@ -265,7 +315,13 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
     /// first: if this stops halfway, other devices already see that their key is retired.
     pub fn wipe(&self) -> Result<(), CloudError> {
         let devices = self.devices()?;
-        for kind in [Kind::KeySlot, Kind::Ops, Kind::Snapshot, Kind::Device] {
+        for kind in [
+            Kind::KeySlot,
+            Kind::Invite,
+            Kind::Ops,
+            Kind::Snapshot,
+            Kind::Device,
+        ] {
             for device in &devices {
                 let id = self.id(device, kind, u64::MAX)?;
                 self.retry
@@ -519,6 +575,32 @@ mod tests {
         assert_eq!(slots[0].body, b"slot");
         with(&store, |s| s.wipe()).unwrap();
         assert!(store.is_empty());
+    }
+
+    #[test]
+    fn expired_invites_are_not_offered() {
+        let store = MemoryStore::default();
+        with(&store, |s| s.put_invite(A, 1_000, b"old")).unwrap();
+        with(&store, |s| s.put_invite(A, 5_000, b"new")).unwrap();
+        let live = with(&store, |s| s.invites(2_000)).unwrap();
+        assert_eq!(live.len(), 1);
+        assert_eq!((live[0].seq, live[0].body.as_slice()), (5_000, &b"new"[..]));
+        with(&store, |s| s.delete_invites(A, 5_000)).unwrap();
+        assert!(store.is_empty());
+    }
+
+    #[test]
+    fn profiles_are_found_by_username() {
+        let store = MemoryStore::default();
+        with(&store, |s| s.register("alex")).unwrap();
+        let other = Session {
+            store: &store,
+            profile_id: A,
+            cancel: &Cancel::default(),
+            retry: &retry(),
+        };
+        assert_eq!(other.profiles_named("alex").unwrap(), [P]);
+        assert!(other.profiles_named("sam").unwrap().is_empty());
     }
 
     #[test]

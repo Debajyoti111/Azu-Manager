@@ -8,6 +8,9 @@ pub enum Kind {
     Snapshot,
     Device,
     KeySlot,
+    /// A sync key wrapped under a short-lived "Add a device" code. Its `seq` is the time the
+    /// code expires, in milliseconds since the epoch.
+    Invite,
 }
 
 impl Kind {
@@ -17,13 +20,20 @@ impl Kind {
             Kind::Snapshot => "snapshot",
             Kind::Device => "device",
             Kind::KeySlot => "keyslot",
+            Kind::Invite => "invite",
         }
     }
 
     pub fn parse(s: &str) -> Option<Kind> {
-        [Kind::Ops, Kind::Snapshot, Kind::Device, Kind::KeySlot]
-            .into_iter()
-            .find(|k| k.as_str() == s)
+        [
+            Kind::Ops,
+            Kind::Snapshot,
+            Kind::Device,
+            Kind::KeySlot,
+            Kind::Invite,
+        ]
+        .into_iter()
+        .find(|k| k.as_str() == s)
     }
 }
 
@@ -114,6 +124,18 @@ pub trait CloudStore {
         limit: usize,
         cancel: &Cancel,
     ) -> Result<Vec<(BlobId, Vec<u8>)>, CloudError>;
+
+    /// Makes the profile findable by its username, for a device that does not know the
+    /// profile id yet. Idempotent. A backend with folders puts the profile's blobs in one.
+    fn register_profile(
+        &self,
+        profile_id: &str,
+        username: &str,
+        cancel: &Cancel,
+    ) -> Result<(), CloudError>;
+
+    /// Ids of the profiles registered under `username`.
+    fn find_profiles(&self, username: &str, cancel: &Cancel) -> Result<Vec<String>, CloudError>;
 
     /// Every device that has stored anything for this profile.
     fn devices(&self, profile_id: &str, cancel: &Cancel) -> Result<Vec<String>, CloudError>;

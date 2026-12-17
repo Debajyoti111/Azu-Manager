@@ -112,7 +112,14 @@ function parseTheme(raw: string | null): ThemePref {
 export function createAzuApi(deps: ApiDeps): AzuApi {
   const { clock } = deps;
   const cloud = deps.cloud
-    ? createCloudSync({ wire: deps.cloud, db: deps.db, nowUtc: () => clock.nowUtcMs() })
+    ? createCloudSync({
+        wire: deps.cloud,
+        db: deps.db,
+        nowUtc: () => clock.nowUtcMs(),
+        prefs: deps.prefs ?? memoryPrefs(),
+        profileKey: deps.account?.profile.id ?? 'local',
+        deviceLabel: deps.device ? 'phone' : 'PC',
+      })
     : undefined;
   // Cloud sync writes through `deps.db`; only the app's own writes schedule an upload.
   const db = cloud

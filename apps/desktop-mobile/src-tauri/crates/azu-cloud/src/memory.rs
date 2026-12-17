@@ -10,6 +10,8 @@ type Key = (String, String, Kind, u64);
 #[derive(Default)]
 struct Inner {
     blobs: BTreeMap<Key, Vec<u8>>,
+    /// Profile id to username.
+    profiles: BTreeMap<String, String>,
     /// Each call takes the next entry; `Some` fails that call.
     failures: VecDeque<Option<CloudError>>,
     /// Each `put` takes the next entry; `Some` stores the blob and then fails, as when the
@@ -111,6 +113,28 @@ impl CloudStore for MemoryStore {
                 };
                 (id, body.clone())
             })
+            .collect())
+    }
+
+    fn register_profile(
+        &self,
+        profile_id: &str,
+        username: &str,
+        cancel: &Cancel,
+    ) -> Result<(), CloudError> {
+        let mut s = self.call(cancel)?;
+        s.profiles
+            .entry(profile_id.to_owned())
+            .or_insert_with(|| username.to_owned());
+        Ok(())
+    }
+
+    fn find_profiles(&self, username: &str, cancel: &Cancel) -> Result<Vec<String>, CloudError> {
+        let s = self.call(cancel)?;
+        Ok(s.profiles
+            .iter()
+            .filter(|(_, u)| *u == username)
+            .map(|(p, _)| p.clone())
             .collect())
     }
 

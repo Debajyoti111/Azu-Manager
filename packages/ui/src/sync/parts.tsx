@@ -220,6 +220,7 @@ export function ConsentPanel({
     use_other: `Replace everything on this device with ${otherName}'s data? This device's data is saved on it first.`,
     keep_this: `Replace everything on ${otherName} with this device's data? Its data is saved on it first.`,
   },
+  canKeepThis = true,
   onChoose,
 }: {
   readonly mine: SyncCounts;
@@ -228,6 +229,8 @@ export function ConsentPanel({
   readonly title?: string;
   /** What each replacing choice asks before it is taken. */
   readonly warnings?: Readonly<Record<'use_other' | 'keep_this', string>>;
+  /** False where this device cannot replace the other side's data. */
+  readonly canKeepThis?: boolean;
   readonly onChoose: (c: SyncChoice | null) => void;
 }) {
   const [warn, setWarn] = useState<'use_other' | 'keep_this' | null>(null);
@@ -308,15 +311,17 @@ export function ConsentPanel({
           >
             Use {otherName}&apos;s data
           </button>
-          <button
-            type="button"
-            className="azu-outline-button"
-            onClick={() => {
-              setWarn('keep_this');
-            }}
-          >
-            Keep this device&apos;s data
-          </button>
+          {canKeepThis && (
+            <button
+              type="button"
+              className="azu-outline-button"
+              onClick={() => {
+                setWarn('keep_this');
+              }}
+            >
+              Keep this device&apos;s data
+            </button>
+          )}
           <button
             type="button"
             className="azu-text-button"

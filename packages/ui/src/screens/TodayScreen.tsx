@@ -19,6 +19,7 @@ import { Celebration, useCelebration } from '../components/Celebration.js';
 import { Avatar, useAvatar } from '../components/Avatar.js';
 import { AccountMenu } from '../components/AccountMenu.js';
 import { daysSince, lastBackupText } from './BackupSection.js';
+import { CloudNotice } from '../sync/CloudNotice.js';
 import { DayRail, QuestMap } from '../components/DayPicker.js';
 import { ALL, Lens, matchesLens, type LensValue } from '../components/Lens.js';
 
@@ -175,6 +176,7 @@ export function TodayScreen() {
   return (
     <>
       <Celebration reward={celebration.reward} />
+      <CloudNotice />
       <header className="azu-header azu-today-head">
         <h1>
           <button

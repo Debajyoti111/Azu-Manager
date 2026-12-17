@@ -2,7 +2,7 @@
 //! `appDataFolder`, scope `drive.appdata` only. A file is named after its blob id and tagged
 //! with the same id in `appProperties`, which is what listings filter on.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -77,6 +77,25 @@ struct FileList {
 struct FileEntry {
     id: String,
     name: String,
+    #[serde(default, rename = "appProperties")]
+    properties: HashMap<String, String>,
+}
+
+/// Who is signed in. `id` is Drive's stable id for the person; `email` is for display.
+#[derive(Debug, PartialEq)]
+pub struct Account {
+    pub id: String,
+    pub email: String,
+}
+
+/// Usernames go into file names and queries; this is the alphabet the app allows for them.
+fn checked_username(name: &str) -> Result<&str, CloudError> {
+    let ok = (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.'));
+    ok.then_some(name)
+        .ok_or_else(|| CloudError::Protocol("bad username".into()))
 }
 
 fn file_name(id: &BlobId) -> String {
@@ -174,6 +193,23 @@ impl<T: TokenSource> DriveStore<T> {
     }
 
     fn files(&self, query: &str, cancel: &Cancel) -> Result<Vec<(String, BlobId)>, CloudError> {
+        Ok(self
+            .entries(query, cancel)?
+            .into_iter()
+            .filter_map(|f| parse_name(&f.name).map(|id| (f.id, id)))
+            .collect())
+    }
+
+    /// The profile's folder, if it has been registered. The oldest one if there are two.
+    fn folder_of(&self, profile_id: &str, cancel: &Cancel) -> Result<Option<String>, CloudError> {
+        let q = [has("azuF", "1"), has("azuP", profile_id)].join(" and ");
+        match self.entries(&q, cancel)?.into_iter().next() {
+            Some(f) => Ok(Some(checked_file_id(&f.id)?.to_owned())),
+            None => Ok(None),
+        }
+    }
+
+    fn entries(&self, query: &str, cancel: &Cancel) -> Result<Vec<FileEntry>, CloudError> {
         let q = format!("{query} and trashed = false");
         let url = format!("{}/files", self.api);
         let mut out = Vec::new();
@@ -188,18 +224,14 @@ impl<T: TokenSource> DriveStore<T> {
                     // Oldest first: if a name ever exists twice, every device picks the same file.
                     .query("orderBy", "createdTime")
                     .query("pageSize", "1000")
-                    .query("fields", "nextPageToken,files(id,name)");
+                    .query("fields", "nextPageToken,files(id,name,appProperties)");
                 if let Some(p) = &page {
                     r = r.query("pageToken", p);
                 }
                 r.call()
             })?;
             let list: FileList = Self::json(res)?;
-            out.extend(
-                list.files
-                    .into_iter()
-                    .filter_map(|f| parse_name(&f.name).map(|id| (f.id, id))),
-            );
+            out.extend(list.files);
             match list.next {
                 Some(n) => page = Some(n),
                 None => return Ok(out),
@@ -232,8 +264,8 @@ impl<T: TokenSource> DriveStore<T> {
         Ok(files)
     }
 
-    /// The signed-in account's address, to show in Settings.
-    pub fn account_label(&self, cancel: &Cancel) -> Result<String, CloudError> {
+    /// The signed-in person, as Drive knows them.
+    pub fn account(&self, cancel: &Cancel) -> Result<Account, CloudError> {
         #[derive(Deserialize)]
         struct About {
             user: User,
@@ -242,17 +274,25 @@ impl<T: TokenSource> DriveStore<T> {
         struct User {
             #[serde(rename = "emailAddress")]
             email: String,
+            #[serde(rename = "permissionId")]
+            id: String,
         }
         let url = format!("{}/about", self.api);
         let res = self.send(cancel, |agent, auth| {
             agent
                 .get(&url)
                 .header("Authorization", auth)
-                .query("fields", "user(emailAddress)")
+                .query("fields", "user(emailAddress,permissionId)")
                 .call()
         })?;
         let about: About = Self::json(res)?;
-        Ok(about.user.email.chars().take(254).collect())
+        if about.user.id.is_empty() || about.user.id.len() > 128 {
+            return Err(CloudError::Protocol("no account id".into()));
+        }
+        Ok(Account {
+            id: about.user.id,
+            email: about.user.email.chars().take(254).collect(),
+        })
     }
 }
 
@@ -314,9 +354,12 @@ impl<T: TokenSource> CloudStore for DriveStore<T> {
         if existing.iter().any(|(_, have)| have == id) {
             return Ok(());
         }
+        let parent = self
+            .folder_of(&id.profile_id, cancel)?
+            .unwrap_or_else(|| "appDataFolder".into());
         let metadata = serde_json::json!({
             "name": file_name(id),
-            "parents": ["appDataFolder"],
+            "parents": [parent],
             "appProperties": {
                 "azuP": id.profile_id,
                 "azuD": id.device_id,
@@ -379,6 +422,49 @@ impl<T: TokenSource> CloudStore for DriveStore<T> {
             out.push((id, bytes));
         }
         Ok(out)
+    }
+
+    fn register_profile(
+        &self,
+        profile_id: &str,
+        username: &str,
+        cancel: &Cancel,
+    ) -> Result<(), CloudError> {
+        if !is_id(profile_id) {
+            return Err(CloudError::Protocol("bad profile id".into()));
+        }
+        let username = checked_username(username)?;
+        if self.folder_of(profile_id, cancel)?.is_some() {
+            return Ok(());
+        }
+        // Named for the person, found by id: a rename would not lose the folder.
+        let metadata = serde_json::json!({
+            "name": username,
+            "mimeType": "application/vnd.google-apps.folder",
+            "parents": ["appDataFolder"],
+            "appProperties": { "azuF": "1", "azuP": profile_id, "azuU": username },
+        })
+        .to_string();
+        let url = format!("{}/files", self.api);
+        self.send(cancel, |agent, auth| {
+            agent
+                .post(&url)
+                .header("Authorization", auth)
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .query("fields", "id")
+                .send(metadata.as_str())
+        })?;
+        Ok(())
+    }
+
+    fn find_profiles(&self, username: &str, cancel: &Cancel) -> Result<Vec<String>, CloudError> {
+        let q = [has("azuF", "1"), has("azuU", checked_username(username)?)].join(" and ");
+        Ok(self
+            .entries(&q, cancel)?
+            .into_iter()
+            .filter_map(|f| f.properties.get("azuP").cloned())
+            .filter(|p| is_id(p))
+            .collect())
     }
 
     fn devices(&self, profile_id: &str, cancel: &Cancel) -> Result<Vec<String>, CloudError> {
@@ -475,14 +561,28 @@ mod tests {
                         .files
                         .iter()
                         .filter(|(_, meta, _)| {
-                            ["azuP", "azuD", "azuK"].iter().all(|k| {
-                                let v = meta["appProperties"][k].as_str().unwrap();
-                                !q.contains(&format!("key='{k}'")) || q.contains(&has(k, v))
+                            ["azuP", "azuD", "azuK", "azuF", "azuU"].iter().all(|k| {
+                                let v = meta["appProperties"][k].as_str();
+                                !q.contains(&format!("key='{k}'"))
+                                    || v.is_some_and(|v| q.contains(&has(k, v)))
                             })
                         })
-                        .map(|(id, meta, _)| serde_json::json!({ "id": id, "name": meta["name"] }))
+                        .map(|(id, meta, _)| {
+                            serde_json::json!({
+                                "id": id,
+                                "name": meta["name"],
+                                "appProperties": meta["appProperties"],
+                            })
+                        })
                         .collect();
                     Reply::json(200, serde_json::json!({ "files": files }))
+                }
+                ("POST", "/drive/v3/files") => {
+                    let meta: serde_json::Value = serde_json::from_slice(&req.body).unwrap();
+                    assert_eq!(meta["mimeType"], "application/vnd.google-apps.folder");
+                    let id = format!("folder{}", d.files.len());
+                    d.files.push((id.clone(), meta, Vec::new()));
+                    Reply::json(200, serde_json::json!({ "id": id }))
                 }
                 ("POST", "/upload/drive/v3/files") => {
                     let ct = &req.headers["content-type"];
@@ -501,7 +601,6 @@ mod tests {
                     let data_end = find(data_start, format!("\r\n{sep}--").as_bytes());
                     let meta: serde_json::Value =
                         serde_json::from_slice(&text[meta_start..meta_end]).unwrap();
-                    assert_eq!(meta["parents"][0], "appDataFolder");
                     d.uploads += 1;
                     let id = format!("f{}", d.uploads);
                     d.files
@@ -584,12 +683,42 @@ mod tests {
     }
 
     #[test]
+    fn each_username_gets_a_folder_bound_to_its_profile_id() {
+        let (origin, state) = fake_drive();
+        let store = DriveStore::at(Tokens::new(&["t"]), &origin);
+        let cancel = Cancel::default();
+        let other = "f".repeat(32);
+        store.register_profile(P, "alex", &cancel).unwrap();
+        store.register_profile(P, "alex", &cancel).unwrap();
+        store.register_profile(&other, "sam", &cancel).unwrap();
+        assert_eq!(state.lock().unwrap().files.len(), 2);
+        assert_eq!(store.find_profiles("alex", &cancel).unwrap(), [P]);
+        assert_eq!(store.find_profiles("sam", &cancel).unwrap(), [other]);
+        store.put(&id(1), b"x", &cancel).unwrap();
+        let d = state.lock().unwrap();
+        let folder = d.files[0].0.clone();
+        assert_eq!(d.files[0].1["name"], "alex");
+        assert_eq!(d.files[2].1["parents"][0], folder);
+    }
+
+    #[test]
+    fn a_username_that_could_change_the_query_is_refused() {
+        let store = DriveStore::at(Tokens::new(&["t"]), "http://127.0.0.1:1");
+        for bad in ["a' or '1", "a b", ""] {
+            let e = store.find_profiles(bad, &Cancel::default()).unwrap_err();
+            assert_eq!(e.code(), "protocol");
+        }
+    }
+
+    #[test]
     fn a_refused_token_is_replaced_once() {
         let origin = serve(|req: &Request| {
             if req.headers["authorization"] == "Bearer fresh" {
                 Reply::json(
                     200,
-                    serde_json::json!({ "user": { "emailAddress": "me@example.test" } }),
+                    serde_json::json!({
+                        "user": { "emailAddress": "me@example.test", "permissionId": "123" }
+                    }),
                 )
             } else {
                 Reply::json(401, serde_json::json!({}))
@@ -597,12 +726,15 @@ mod tests {
         });
         let store = DriveStore::at(Tokens::new(&["stale", "fresh"]), &origin);
         assert_eq!(
-            store.account_label(&Cancel::default()).unwrap(),
-            "me@example.test"
+            store.account(&Cancel::default()).unwrap(),
+            Account {
+                id: "123".into(),
+                email: "me@example.test".into()
+            }
         );
         let store = DriveStore::at(Tokens::new(&["a", "b", "c"]), &origin);
         assert_eq!(
-            store.account_label(&Cancel::default()),
+            store.account(&Cancel::default()),
             Err(CloudError::Unauthorized)
         );
     }
