@@ -31,6 +31,11 @@ jobs:
       - run: npm ci
       - run: npx tauri build --bundles nsis
         working-directory: apps/desktop-mobile
+        # Google Drive sync. The client id is public; Google treats a desktop client secret as
+        # not confidential, but it stays a repository secret. Without it Drive sync is hidden.
+        env:
+          AZU_GOOGLE_DESKTOP_CLIENT_ID: 602712182425-b579l4kgjbesnv04f3c4apgr2msd57ls.apps.googleusercontent.com
+          AZU_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
       - name: Stable asset name
         shell: bash
         run: |
@@ -102,6 +107,8 @@ jobs:
           AZU_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           AZU_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           AZU_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Google matches the Android client by package and signing key; the id turns Drive on.
+          AZU_GOOGLE_ANDROID_CLIENT_ID: 602712182425-61nmhe8th23sj7ttu8be50qdj0oto394.apps.googleusercontent.com
       - name: Verify signature and stable asset name
         run: |
           apk="$(find apps/desktop-mobile/src-tauri/gen/android/app/build/outputs/apk -name '*universal*release*.apk' ! -name '*unsigned*' | head -1)"
