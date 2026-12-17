@@ -53,6 +53,7 @@ export {
 } from './sync.js';
 export {
   applyCloudBatches,
+  cloudBatchCount,
   cloudBatchSent,
   cloudCursors,
   cloudDeviceId,

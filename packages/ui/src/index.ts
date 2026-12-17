@@ -31,6 +31,7 @@ export {
   type LanSyncApi,
   type SyncSessionApi,
   type CloudSyncApi,
+  type CloudActivity,
   type CloudDeviceCode,
   type CloudUnlocked,
   type CloudView,

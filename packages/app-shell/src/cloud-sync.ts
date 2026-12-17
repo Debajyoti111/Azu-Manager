@@ -1,5 +1,6 @@
 import {
   applyCloudBatches,
+  cloudBatchCount,
   cloudBatchSent,
   cloudCursors,
   cloudDeviceId,
@@ -224,6 +225,7 @@ export function createCloudSync(deps: {
         state: 'ready',
         account: s.account,
         syncing: false,
+        activity: null,
         lastSyncedUtc: lastSynced(),
         error: null,
         note: null,
@@ -238,6 +240,7 @@ export function createCloudSync(deps: {
   }
 
   async function download(): Promise<void> {
+    patch({ activity: { phase: 'download' } });
     const r = await wire.pull(await cloudCursors(db));
     if (r.batches.length) {
       const batches = decode(r.batches);
@@ -252,10 +255,15 @@ export function createCloudSync(deps: {
 
   async function upload(): Promise<void> {
     await stageCloudOutbox(db, deps.nowUtc());
+    const total = await cloudBatchCount(db);
+    let done = 0;
+    if (total > 0) patch({ activity: { phase: 'upload', done, total } });
     for (let b = await nextCloudBatch(db); b; b = await nextCloudBatch(db)) {
       // Deterministic, so a retry of this batch is byte for byte the same content.
       await wire.push(b.seq, `{"from":"${deps.deviceLabel}","changes":${b.payload}}`);
       await cloudBatchSent(db, b.seq);
+      done += 1;
+      patch({ activity: { phase: 'upload', done, total } });
     }
   }
 
@@ -271,6 +279,7 @@ export function createCloudSync(deps: {
         prefs.set(lastKey, String(now));
         patch({
           syncing: false,
+          activity: null,
           lastSyncedUtc: now,
           error: null,
           pending: await cloudPendingCount(db),
@@ -284,6 +293,7 @@ export function createCloudSync(deps: {
         }
         patch({
           syncing: false,
+          activity: null,
           error: { code: f.code, message: f.message },
           pending: await cloudPendingCount(db),
         });

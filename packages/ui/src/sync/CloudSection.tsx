@@ -9,6 +9,7 @@ import type {
 } from '../api.js';
 import { useApp } from '../context.js';
 import { pendingText, useCloudView } from './cloud-view.js';
+import { SyncProgress, useShownActivity } from './SyncProgress.js';
 import { ConsentPanel, PasswordAsk } from './parts.js';
 
 type Step =
@@ -25,7 +26,7 @@ type Step =
   | { readonly kind: 'leave' }
   | { readonly kind: 'add' }
   | { readonly kind: 'code'; readonly code: CloudDeviceCode }
-  | { readonly kind: 'working'; readonly text: string };
+  | { readonly kind: 'working'; readonly text: string; readonly moving?: 'download' | 'upload' };
 
 const WARNINGS = {
   use_other:
@@ -43,6 +44,7 @@ export function CloudSection() {
 function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
   const { api, refresh } = useApp();
   const view = useCloudView(cloud);
+  const activity = useShownActivity(view.state === 'ready' ? view.activity : null);
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -85,10 +87,10 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
     run({ kind: 'signing' }, () => cloud.connect());
   };
   const finish = (choice: SyncChoice) => {
-    run({ kind: 'working', text: 'Syncing…' }, () => cloud.finish(choice));
+    run({ kind: 'working', text: 'Syncing…', moving: 'upload' }, () => cloud.finish(choice));
   };
   const look = () => {
-    go({ kind: 'working', text: 'Checking Google Drive…' });
+    go({ kind: 'working', text: 'Checking Google Drive…', moving: 'download' });
     void cloud.lookup().then((r) => {
       if (!live.current) return;
       if (r.ok) go({ kind: 'key', found: r.value });
@@ -96,7 +98,7 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
     });
   };
   const unlock = (secret: string, found: boolean) => {
-    go({ kind: 'working', text: 'Checking…' });
+    go({ kind: 'working', text: 'Checking…', moving: 'download' });
     void cloud.unlock(secret).then((r) => {
       if (!live.current) return;
       if (!r.ok) {
@@ -194,7 +196,9 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
       {step.kind === 'idle' && view.state === 'ready' && (
         <>
           <p className="azu-muted azu-cloud-account">{view.account}</p>
-          {view.error ? (
+          {activity ? (
+            <SyncProgress activity={activity} />
+          ) : view.error ? (
             <p className="azu-error" role="alert">
               {view.error.message}
             </p>
@@ -347,7 +351,19 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
         </div>
       )}
 
-      {step.kind === 'working' && <p role="status">{step.text}</p>}
+      {step.kind === 'working' &&
+        (step.moving ? (
+          <SyncProgress
+            activity={
+              activity ??
+              (step.moving === 'upload'
+                ? { phase: 'upload', done: 0, total: 1 }
+                : { phase: 'download' })
+            }
+          />
+        ) : (
+          <p role="status">{step.text}</p>
+        ))}
       {error && (
         <p className="azu-error" role="alert">
           {error}

@@ -249,6 +249,12 @@ export async function cloudPendingCount(db: SqlRunner): Promise<number> {
   return n;
 }
 
+/** How many batches are waiting for the store, for upload progress. */
+export async function cloudBatchCount(db: SqlRunner): Promise<number> {
+  const [r] = await db.query('SELECT count(*) AS n FROM cloud_outbox');
+  return Number(r?.['n'] ?? 0);
+}
+
 /** The oldest batch the store has not confirmed yet. */
 export async function nextCloudBatch(
   db: SqlRunner,

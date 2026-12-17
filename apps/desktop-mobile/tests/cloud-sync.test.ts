@@ -219,6 +219,34 @@ describe('cloud sync', () => {
     expect(a.ready().pending).toBe(0);
   });
 
+  it('reports uploading, then downloading, then nothing', async () => {
+    const a = await device(fakeCloud(), 1);
+    await a.join('merge');
+    await a.add('Watch me go');
+    const seen: string[] = [];
+    a.sync.subscribe(() => {
+      const act = a.ready().activity;
+      const label = !act
+        ? 'idle'
+        : act.phase === 'download'
+          ? 'download'
+          : `upload ${String(act.done)}/${String(act.total)}`;
+      if (seen.at(-1) !== label) seen.push(label);
+    });
+    await a.sync.syncNow();
+    expect(seen).toEqual(['idle', 'upload 0/1', 'upload 1/1', 'download', 'idle']);
+  });
+
+  it('stops reporting progress when an upload fails', async () => {
+    const cloud = fakeCloud();
+    const a = await device(cloud, 1);
+    await a.join('merge');
+    await a.add('Nope');
+    cloud.failNextPush('offline', 'No internet connection.');
+    await a.sync.syncNow();
+    expect(a.ready().activity).toBeNull();
+  });
+
   it('says how many changes arrived and from what', async () => {
     const cloud = fakeCloud();
     const phone = await device(cloud, 1, 'phone');

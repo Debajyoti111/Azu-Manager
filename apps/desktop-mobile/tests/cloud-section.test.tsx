@@ -68,6 +68,7 @@ const ready = (over: Partial<Extract<CloudView, { state: 'ready' }>> = {}): Clou
   state: 'ready',
   account: 'me@example.test',
   syncing: false,
+  activity: null,
   lastSyncedUtc: null,
   error: null,
   pending: 0,
@@ -190,6 +191,20 @@ describe('CloudSection', () => {
     expect(screen.getByText('3 changes not synced')).toBeTruthy();
     click('Sync with Drive');
     expect(calls).toEqual(['syncNow']);
+  });
+
+  it('shows upload progress while batches go out', async () => {
+    const activity = { phase: 'upload', done: 2, total: 5 } as const;
+    await show(fake(ready({ syncing: true, activity })).cloud);
+    const bar = screen.getByRole('progressbar', { name: 'Uploading' });
+    expect(bar.getAttribute('aria-valuenow')).toBe('2');
+    expect(screen.getByText('2 of 5')).toBeTruthy();
+  });
+
+  it('shows an open-ended bar while downloading', async () => {
+    await show(fake(ready({ syncing: true, activity: { phase: 'download' } })).cloud);
+    const bar = screen.getByRole('progressbar', { name: 'Downloading' });
+    expect(bar.getAttribute('aria-valuenow')).toBeNull();
   });
 
   it('has Auto-sync off until it is switched on', async () => {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../context.js';
 import { pendingText, useCloudView } from './cloud-view.js';
+import { SyncProgress, useShownActivity } from './SyncProgress.js';
 
 /**
  * One quiet line on Today about cloud sync: sign in to keep syncing, changes that just
@@ -10,9 +11,16 @@ export function CloudNotice() {
   const { api, refresh } = useApp();
   const cloud = api.cloud;
   const view = useCloudView(cloud);
+  const activity = useShownActivity(view.state === 'ready' ? view.activity : null);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (!cloud) return null;
+  if (activity)
+    return (
+      <div className="azu-cloud-notice is-moving">
+        <SyncProgress activity={activity} />
+      </div>
+    );
 
   let id: string;
   let text: string;

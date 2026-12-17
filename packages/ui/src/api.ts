@@ -226,6 +226,11 @@ export interface SyncSessionApi {
   sendProfile(): Promise<AccountResult>;
 }
 
+/** Data moving between this device and the cloud, whichever backend it is. */
+export type CloudActivity =
+  | { readonly phase: 'download' }
+  | { readonly phase: 'upload'; readonly done: number; readonly total: number };
+
 /** What cloud sync is doing for the open profile. */
 export type CloudView =
   /** Still asking the platform, or this build has no cloud sync. */
@@ -241,6 +246,8 @@ export type CloudView =
       readonly state: 'ready';
       readonly account: string;
       readonly syncing: boolean;
+      /** Set while something is being uploaded or downloaded. */
+      readonly activity: CloudActivity | null;
       readonly lastSyncedUtc: number | null;
       /** Why the last sync did not finish. `code` is stable: offline, unauthorized, quota… */
       readonly error: { readonly code: string; readonly message: string } | null;
