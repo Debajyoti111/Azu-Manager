@@ -138,6 +138,51 @@ fn authorizer_denies_escape_hatches() {
     assert!(db.query("PRAGMA integrity_check", &[], None).is_ok());
 }
 
+/// The statements `applyRemoteChanges` (packages/storage-sqlite/src/sync.ts) needs from a
+/// transaction. Its own tests run on node:sqlite, which has no authorizer.
+#[test]
+fn a_merge_of_remote_rows_runs_under_the_authorizer() {
+    let dir = TempDir::new().unwrap();
+    let db = open(&dir);
+    let tx = db.tx_begin().unwrap();
+    let h = Some(tx);
+    db.exec("PRAGMA defer_foreign_keys = ON", &[], h).unwrap();
+    let cols = db
+        .query("PRAGMA table_info(\"projects\")", &[], h)
+        .unwrap();
+    assert!(cols.iter().any(|c| c["name"] == json!("title")));
+    insert_project(&db, "p1", h);
+    // A row that breaks a CHECK fails alone: the merge catches it and carries on.
+    let err = db
+        .exec("UPDATE projects SET status = 'nonsense' WHERE id = 'p1'", &[], h)
+        .unwrap_err();
+    assert_eq!(err.code(), "constraint");
+    let broken = db
+        .query("SELECT count(*) AS n FROM pragma_foreign_key_check", &[], h)
+        .unwrap();
+    assert_eq!(broken[0]["n"], json!(0));
+    db.tx_commit(tx).unwrap();
+    assert_eq!(count_projects(&db), 1);
+}
+
+#[test]
+fn only_the_needed_pragma_forms_are_opened() {
+    let dir = TempDir::new().unwrap();
+    let db = open(&dir);
+    let tx = db.tx_begin().unwrap();
+    let h = Some(tx);
+    for sql in [
+        "PRAGMA foreign_keys = OFF",
+        "PRAGMA ignore_check_constraints = ON",
+        "PRAGMA writable_schema = ON",
+        "PRAGMA user_version = 99",
+        "PRAGMA integrity_check = 1",
+    ] {
+        assert!(denied(db.exec(sql, &[], h)), "{sql}");
+    }
+    db.tx_rollback(tx).unwrap();
+}
+
 #[test]
 fn rejects_multiple_statements() {
     let dir = TempDir::new().unwrap();

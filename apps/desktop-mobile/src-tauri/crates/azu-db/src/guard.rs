@@ -54,7 +54,17 @@ fn decide(ctx: &AuthContext<'_>) -> Authorization {
             pragma_value,
         } => {
             let name = pragma_name.to_ascii_lowercase();
-            if pragma_value.is_none() && READABLE_PRAGMAS.contains(&name.as_str()) {
+            let allowed = match pragma_value {
+                None => READABLE_PRAGMAS.contains(&name.as_str()),
+                // The argument is a table name and the pragma only describes it. The sync
+                // merge checks incoming column names against it.
+                Some(_) if name == "table_info" => true,
+                // Postpones foreign key checks to COMMIT and resets itself there. The sync
+                // merge needs it, because rows arrive before their parents.
+                Some(v) if name == "defer_foreign_keys" => v.eq_ignore_ascii_case("on"),
+                Some(_) => false,
+            };
+            if allowed {
                 Authorization::Allow
             } else {
                 Authorization::Deny

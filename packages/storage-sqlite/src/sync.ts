@@ -201,13 +201,11 @@ export async function applyRemoteChanges(
         merged['hlc'] = c.hlc > currentHlc ? c.hlc : currentHlc;
         // Columns tied by a CHECK (a reminder's trigger and its time) can disagree once mixed.
         // Then the whole row follows its newer side instead.
-        await tx.exec('SAVEPOINT field_merge');
+        // No savepoint (the app's database refuses them): a statement that fails a
+        // constraint is rolled back by SQLite on its own and the transaction goes on.
         try {
           await upsertRow(tx, table, pk, merged);
-          await tx.exec('RELEASE field_merge');
         } catch {
-          await tx.exec('ROLLBACK TO field_merge');
-          await tx.exec('RELEASE field_merge');
           if (c.hlc <= currentHlc) continue;
           await upsertRow(tx, table, pk, c.row);
           taken = names;
