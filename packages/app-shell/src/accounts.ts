@@ -14,6 +14,11 @@ import type { PrefsPort } from './create-api.js';
 
 const KEY = 'azu.accounts';
 const MAX_ACCOUNTS = 20;
+/** Database files of deleted accounts, removed by the worker before it opens the next one. */
+const DROP_KEY = 'azu.drop-files';
+/** Set once the first account's "/azu.sqlite" is deleted, so no new account adopts that name. */
+const ROOT_GONE_KEY = 'azu.root-gone';
+const FILE = /^\/azu(-[0-9a-f]{32})?\.sqlite$/;
 
 interface Stored {
   readonly profile: AccountProfile;
@@ -85,6 +90,20 @@ function newId(): string {
 export interface BrowserAccounts extends AccountsApi {
   /** The open account and its database file, once `create` or `open` succeeded. */
   current(): Stored | null;
+  /** Files of deleted accounts still to remove; the worker drops them before it opens. */
+  pendingDrops(): string[];
+  dropsDone(files: readonly string[]): void;
+}
+
+function readDrops(store: PrefsPort): string[] {
+  try {
+    const v: unknown = JSON.parse(store.get(DROP_KEY) ?? '[]');
+    return Array.isArray(v)
+      ? v.filter((f): f is string => typeof f === 'string' && FILE.test(f))
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -97,9 +116,15 @@ export function browserAccounts(
   opts: { readonly hasEarlierData: boolean; readonly restart: (id?: string) => void },
 ): BrowserAccounts {
   let open: Stored | null = null;
+  const rootGone = () => store.get(ROOT_GONE_KEY) === '1';
   return {
     passwords: false,
     current: () => open,
+    pendingDrops: () => readDrops(store),
+    dropsDone(files) {
+      const left = readDrops(store).filter((f) => !files.includes(f));
+      store.set(DROP_KEY, JSON.stringify(left));
+    },
     state(): Promise<AccountsState> {
       try {
         const reg = load(store);
@@ -107,7 +132,7 @@ export function browserAccounts(
           accounts: reg.accounts.map((a) => a.profile),
           current: open?.profile.id ?? null,
           lastUsed: reg.lastUsed,
-          hasEarlierData: reg.accounts.length === 0 && opts.hasEarlierData,
+          hasEarlierData: reg.accounts.length === 0 && opts.hasEarlierData && !rootGone(),
         });
       } catch (e) {
         return Promise.reject(e instanceof Error ? e : new Error(String(e)));
@@ -126,7 +151,7 @@ export function browserAccounts(
         return Promise.resolve(fail('invalid', 'This device has too many accounts.'));
       const id = newId();
       const stored: Stored = {
-        file: reg.accounts.length === 0 ? '/azu.sqlite' : `/azu-${id}.sqlite`,
+        file: reg.accounts.length === 0 && !rootGone() ? '/azu.sqlite' : `/azu-${id}.sqlite`,
         profile: {
           id,
           username,
@@ -178,6 +203,23 @@ export function browserAccounts(
     },
     setPassword: () =>
       Promise.resolve(fail('invalid', 'Passwords are for the Android and Windows apps.')),
+    deleteAccount(confirm) {
+      if (confirm !== 'DELETE') return Promise.resolve(fail('invalid', 'Type DELETE to confirm.'));
+      if (!open) return Promise.resolve(fail('locked', 'No account is open.'));
+      const id = open.profile.id;
+      const reg = load(store);
+      const found = reg.accounts.find((a) => a.profile.id === id);
+      if (!found) return Promise.resolve(fail('not_found', 'That account no longer exists.'));
+      // The file is still open in this tab's worker, so it is queued and removed at the next
+      // start, before any database opens. The root name is retired first so it is never reused.
+      store.set(DROP_KEY, JSON.stringify([...new Set([...readDrops(store), found.file])]));
+      if (found.file === '/azu.sqlite') store.set(ROOT_GONE_KEY, '1');
+      reg.accounts = reg.accounts.filter((a) => a.profile.id !== id);
+      if (reg.lastUsed === id) reg.lastUsed = null;
+      save(store, reg);
+      open = null;
+      return Promise.resolve({ ok: true });
+    },
     switchAccount: opts.restart,
   };
 }

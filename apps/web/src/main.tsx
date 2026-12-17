@@ -113,14 +113,17 @@ async function boot(): Promise<void> {
   if (!account) throw new Error('No account is open.');
   const worker = new Worker(new URL('./db/worker.ts', import.meta.url), { type: 'module' });
   const send = workerSend(worker);
+  const drop = accounts.pendingDrops();
   const opened = await send({
     id: 0,
     kind: 'open',
     file: account.file,
     migrations: await migrationFiles(),
     nowUtc: Date.now(),
+    drop,
   });
   if (!opened.ok) throw new Error(opened.message);
+  accounts.dropsDone(drop);
   const db = workerExecutor(send);
   await ensureDeviceState(db, cryptoIds, systemClock);
   const reminders = createReminderSync({

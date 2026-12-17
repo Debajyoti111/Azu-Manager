@@ -145,6 +145,7 @@ pub fn run() {
             accounts::account_set_password,
             accounts::account_create_recovery_key,
             accounts::account_reset_password,
+            accounts::account_delete,
             sync::sync_show_code,
             sync::sync_connect,
             sync::sync_status,

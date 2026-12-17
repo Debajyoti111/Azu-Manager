@@ -2808,3 +2808,35 @@ body {
     scroll-behavior: smooth;
   }
 }
+
+/* Delete profile. */
+.azu-danger-zone {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid color-mix(in srgb, var(--azu-danger) 40%, var(--azu-border));
+}
+.azu-outline-danger {
+  border-color: var(--azu-danger);
+  color: var(--azu-danger);
+}
+.azu-delete-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.azu-delete-dialog h2,
+.azu-delete-dialog p {
+  margin: 0;
+}
+.azu-delete-dialog strong {
+  color: var(--azu-danger);
+  letter-spacing: 0.08em;
+}
+.azu-delete-word {
+  font-family: ui-monospace, monospace;
+  letter-spacing: 0.12em;
+}
+.azu-button-danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

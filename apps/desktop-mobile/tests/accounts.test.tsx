@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { browserAccounts, memoryPrefs } from '@azu/app-shell';
 import {
@@ -193,6 +193,76 @@ describe('account menu', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
     expect(await screen.findByRole('heading', { name: 'Appearance' })).toBeTruthy();
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+});
+
+describe('delete profile', () => {
+  it('needs DELETE typed and the password, then restarts at the list', async () => {
+    const env = await testApi();
+    const calls: [string, string | null][] = [];
+    const switched: (string | undefined)[] = [];
+    const accounts: AccountsApi = {
+      ...fakeAccounts([], []),
+      deleteAccount: (confirm, password) => {
+        calls.push([confirm, password]);
+        return Promise.resolve(
+          password === 'right-one'
+            ? { ok: true }
+            : { ok: false, code: 'wrong_password', message: 'That password is not right.' },
+        );
+      },
+      switchAccount: (id) => {
+        switched.push(id);
+      },
+    };
+    const api = {
+      ...env.api,
+      accounts,
+      profile: () => ({ ...env.api.profile(), hasPassword: true }),
+    };
+    render(<AzuApp api={api} appVersion="t" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Profiles and settings/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete profile' }));
+
+    const dialog = await screen.findByRole('alertdialog');
+    const go = within(dialog).getByRole('button', { name: 'Delete profile' });
+    const word = within(dialog).getByLabelText(/to confirm/);
+    const password = within(dialog).getByLabelText('Password');
+    fireEvent.change(word, { target: { value: 'delete' } });
+    fireEvent.change(password, { target: { value: 'wrong' } });
+    expect((go as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(word, { target: { value: 'DELETE' } });
+    expect((go as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(go);
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(switched).toEqual([]);
+
+    fireEvent.change(password, { target: { value: 'right-one' } });
+    fireEvent.click(go);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls).toEqual([
+      ['DELETE', 'wrong'],
+      ['DELETE', 'right-one'],
+    ]);
+    expect(switched).toEqual([undefined]);
+  });
+
+  it('retires a deleted browser profile and queues its file for removal', async () => {
+    const prefs = memoryPrefs();
+    const accounts = browserAccounts(prefs, { hasEarlierData: true, restart: () => undefined });
+    await accounts.create(newAccount());
+    expect((await accounts.deleteAccount?.('delete', null))?.ok).toBe(false);
+    expect(await accounts.deleteAccount?.('DELETE', null)).toEqual({ ok: true });
+    expect((await accounts.state()).accounts).toEqual([]);
+    expect(accounts.pendingDrops()).toEqual(['/azu.sqlite']);
+    // The old file's name is never handed out again, so nothing adopts its data.
+    expect((await accounts.state()).hasEarlierData).toBe(false);
+    await accounts.create(newAccount({ username: 'trin' }));
+    expect(accounts.current()?.file).toMatch(/^\/azu-[0-9a-f]{32}\.sqlite$/);
+    accounts.dropsDone(['/azu.sqlite']);
+    expect(accounts.pendingDrops()).toEqual([]);
   });
 });
 

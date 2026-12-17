@@ -144,6 +144,11 @@ export interface AccountsApi {
   createRecoveryKey?(password: string): Promise<ValueResult<string>>;
   /** Sets a new password on a locked profile from the sign-in screen. */
   resetPassword?(id: string, recoveryKey: string, next: string): Promise<AccountResult>;
+  /**
+   * Deletes the open profile and all its data on this device. `confirm` must be "DELETE";
+   * a locked profile also needs its password. The app then restarts at the account list.
+   */
+  deleteAccount?(confirm: string, password: string | null): Promise<AccountResult>;
   /** Wi-Fi sync (DESIGN.md §9.3.1); absent on the web build, which has file backup only. */
   readonly lan?: LanSyncApi | undefined;
 }

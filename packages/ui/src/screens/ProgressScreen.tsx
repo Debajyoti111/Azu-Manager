@@ -10,6 +10,7 @@ import { AppearanceSection } from './AppearanceSection.js';
 import { BackupSection } from './BackupSection.js';
 import { SyncSection } from '../sync/SyncSection.js';
 import { RecoveryKeySetup } from '../sync/parts.js';
+import { DeleteProfile } from '../components/DeleteProfile.js';
 import { RemindersHelp, TesterReport } from './HelpSections.js';
 
 /**
@@ -161,6 +162,7 @@ function AccountSection() {
           Switch account
         </button>
       )}
+      <DeleteProfile />
     </section>
   );
 }

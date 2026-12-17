@@ -81,6 +81,8 @@ export const tauriAccounts: AccountsApi = {
   },
   resetPassword: (id, recoveryKey, next) =>
     attempt(() => invoke('account_reset_password', { id, recoveryKey, next })),
+  deleteAccount: (confirm, password) =>
+    attempt(() => invoke('account_delete', { confirm, password })),
   lan: tauriLanSync(/Android/i.test(navigator.userAgent)).lan,
   switchAccount(id) {
     void invoke('account_close').finally(() => {

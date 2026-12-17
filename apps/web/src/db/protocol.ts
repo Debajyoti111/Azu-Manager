@@ -16,6 +16,8 @@ export type DbRequest =
       readonly file: string;
       readonly migrations: readonly MigrationFile[];
       readonly nowUtc: number;
+      /** Files of deleted accounts, removed before `file` opens. */
+      readonly drop?: readonly string[];
     }
   | {
       readonly id: number;

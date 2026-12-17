@@ -923,6 +923,101 @@ fn reset_password(
     save(root, reg)
 }
 
+/// What a person types to confirm a delete; checked here too, not only in the webview.
+const DELETE_WORD: &str = "DELETE";
+
+/// The adopted first account shares the data folder with the account list and the device's
+/// sync key, so only these entries of that folder are its own.
+const ROOT_ACCOUNT_FILES: &[&str] = &[
+    "azu.sqlite",
+    "azu.sqlite-wal",
+    "azu.sqlite-shm",
+    "azu.sqlite-journal",
+    "snapshots",
+    "pre-restore",
+    "last-backup-utc",
+    "last-backup-version",
+    "backup-folder",
+];
+
+/// Deletes the open account: its files, then its entry in the list. Needs `DELETE` typed and,
+/// for a locked profile, its password, which counts toward the same wrong-guess lockout.
+#[tauri::command]
+pub async fn account_delete<R: Runtime>(
+    app: AppHandle<R>,
+    confirm: String,
+    password: Option<String>,
+) -> Result<(), AccountError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if confirm != DELETE_WORD {
+            return Err(AccountError::new("invalid", "Type DELETE to confirm."));
+        }
+        let id = current_id(&app)?;
+        let root = data_dir(&app)?;
+        let lock = app.state::<RegistryLock>();
+        let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+        let mut reg = load(&root)?;
+        let idx = reg
+            .accounts
+            .iter()
+            .position(|a| a.id == id)
+            .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
+        check_password(&root, &mut reg, idx, password.as_deref())?;
+        // Close the database first: Windows can not delete a file that is still open.
+        *app.state::<DbState>().lock() = None;
+        delete_account(&root, &mut reg, idx)
+    })
+    .await
+    .map_err(|e| AccountError::new("internal", e.to_string()))?
+}
+
+fn delete_account(root: &Path, reg: &mut Registry, idx: usize) -> Result<(), AccountError> {
+    let rel = checked_dir(&reg.accounts[idx])?.to_string();
+    if rel.is_empty() {
+        // These must go before the entry does: left behind, the next first account on this
+        // device would adopt them as "earlier data".
+        for name in ROOT_ACCOUNT_FILES {
+            remove_path(&root.join(name)).map_err(|e| {
+                AccountError::new(
+                    "busy",
+                    format!("Could not delete this profile's files ({e}). Restart the app and try again."),
+                )
+            })?;
+        }
+    }
+    let id = reg.accounts.remove(idx).id;
+    if reg.last_used.as_deref() == Some(id.as_str()) {
+        reg.last_used = None;
+    }
+    save(root, reg)?;
+    if !rel.is_empty() {
+        // No longer listed, so a folder that will not go only wastes space.
+        let _ = remove_path(&root.join(rel));
+    }
+    Ok(())
+}
+
+/// A file or folder, gone when this returns Ok. Retries briefly: a command that started before
+/// the close may still hold the database for a moment.
+fn remove_path(path: &Path) -> std::io::Result<()> {
+    let mut last = Ok(());
+    for _ in 0..20 {
+        let r = match std::fs::symlink_metadata(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => Err(e),
+            Ok(m) if m.is_dir() => std::fs::remove_dir_all(path),
+            Ok(_) => std::fs::remove_file(path),
+        };
+        match r {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => last = Err(e),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    last
+}
+
 /// Who this device is in a sync session, after the open profile's password. Fails closed:
 /// a profile without a password or recovery key cannot show or scan a sync code.
 pub(crate) fn sync_identity<R: Runtime>(
@@ -1111,6 +1206,52 @@ mod tests {
             accounts: vec![a],
         };
         assert!(migrate(&mut reg).is_err());
+    }
+
+    #[test]
+    fn deleting_the_first_account_removes_only_its_own_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for f in [
+            "azu.sqlite",
+            "azu.sqlite-wal",
+            "last-backup-utc",
+            "sync-device.key",
+        ] {
+            std::fs::write(root.join(f), b"x").unwrap();
+        }
+        std::fs::create_dir_all(root.join("snapshots")).unwrap();
+        let mut second = account(None);
+        second.id = "abcdefabcdefabcdefabcdefabcdefab".into();
+        second.dir = format!("accounts/{}", second.id);
+        std::fs::create_dir_all(root.join(&second.dir)).unwrap();
+        std::fs::write(root.join(&second.dir).join("azu.sqlite"), b"y").unwrap();
+        let first = account(None);
+        let first_id = first.id.clone();
+        let mut reg = Registry {
+            version: REGISTRY_VERSION,
+            last_used: Some(first_id.clone()),
+            accounts: vec![first, second.clone()],
+        };
+        save(root, &reg).unwrap();
+
+        delete_account(root, &mut reg, 0).unwrap();
+        assert!(!root.join("azu.sqlite").exists());
+        assert!(!root.join("azu.sqlite-wal").exists());
+        assert!(!root.join("snapshots").exists());
+        assert!(!root.join("last-backup-utc").exists());
+        // The device's sync key, the list and the other profile stay.
+        assert!(root.join("sync-device.key").exists());
+        assert!(root.join(&second.dir).join("azu.sqlite").exists());
+        let saved = load(root).unwrap();
+        assert_eq!(saved.accounts.len(), 1);
+        assert_eq!(saved.accounts[0].id, second.id);
+        assert_eq!(saved.last_used, None);
+
+        let mut reg = saved;
+        delete_account(root, &mut reg, 0).unwrap();
+        assert!(!root.join(&second.dir).exists());
+        assert!(load(root).unwrap().accounts.is_empty());
     }
 
     #[test]

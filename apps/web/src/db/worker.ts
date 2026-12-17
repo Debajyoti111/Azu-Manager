@@ -12,10 +12,12 @@ declare const self: DedicatedWorkerGlobalScope;
 /** One file per account: "/azu.sqlite" (the first) or "/azu-<32 hex>.sqlite". */
 const FILE = /^\/azu(-[0-9a-f]{32})?\.sqlite$/;
 
-async function openEngine(file: string): Promise<Engine> {
+async function openEngine(file: string, drop: readonly string[]): Promise<Engine> {
   if (!FILE.test(file)) throw new Error('not an account database');
   const sqlite3 = await sqlite3InitModule();
   const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'azu' });
+  // Deleted accounts: nothing has them open yet in this worker, so they can go now.
+  for (const f of drop) if (FILE.test(f) && f !== file) pool.unlink(f);
   const db = new pool.OpfsSAHPoolDb(file);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF;');
   const bind = (params: readonly SqlValue[]) => (params.length ? [...params] : undefined);
@@ -39,7 +41,7 @@ self.addEventListener('message', (e: MessageEvent<DbRequest>) => {
   const req = e.data;
   ready ??=
     req.kind === 'open'
-      ? openEngine(req.file).then(createHandler)
+      ? openEngine(req.file, req.drop ?? []).then(createHandler)
       : Promise.reject(new Error('the database is not open'));
   ready.then(
     (handle) => {
