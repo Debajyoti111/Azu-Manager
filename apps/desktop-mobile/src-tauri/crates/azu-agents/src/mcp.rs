@@ -212,7 +212,10 @@ fn route(line: &str) -> Action {
                 id,
                 modern,
                 tool: name.to_string(),
-                args: params.get("arguments").cloned().unwrap_or_else(|| json!({})),
+                args: params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({})),
             }
         }
         _ => Action::Send(failure(id, -32601, "Method not found", None)),
@@ -228,9 +231,8 @@ pub async fn serve<B: Backend>(
     let slots = Arc::new(Semaphore::new(PARALLEL));
     let running: Arc<Mutex<HashMap<String, AbortHandle>>> = Arc::default();
     let mut tasks = JoinSet::new();
-    let lock = |m: &Mutex<HashMap<String, AbortHandle>>| {
-        m.lock().unwrap_or_else(|p| p.into_inner()).len()
-    };
+    let lock =
+        |m: &Mutex<HashMap<String, AbortHandle>>| m.lock().unwrap_or_else(|p| p.into_inner()).len();
     while let Some(next) = input.recv().await {
         while tasks.try_join_next().is_some() {}
         let action = match next {

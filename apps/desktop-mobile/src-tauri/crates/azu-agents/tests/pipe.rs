@@ -63,7 +63,12 @@ async fn a_call_goes_through_and_bad_input_does_not() {
     tokio::spawn(async move {
         while let Some(id) = notified.recv().await {
             if let Some(c) = b.claim(h.as_ref(), id) {
-                b.finish(id, Reply::Ok { data: json!({ "did": c.tool }) });
+                b.finish(
+                    id,
+                    Reply::Ok {
+                        data: json!({ "did": c.tool }),
+                    },
+                );
             }
         }
     });
@@ -74,7 +79,12 @@ async fn a_call_goes_through_and_bad_input_does_not() {
         args: json!({ "title": "Buy milk" }),
     };
     let ok = call(&name, &request(&token), Duration::from_secs(5)).await;
-    assert_eq!(ok, Reply::Ok { data: json!({ "did": "create_task" }) });
+    assert_eq!(
+        ok,
+        Reply::Ok {
+            data: json!({ "did": "create_task" })
+        }
+    );
     let bad = call(&name, &request("qlt_no"), Duration::from_secs(5)).await;
     assert_eq!(code(&bad), "unauthorized");
 

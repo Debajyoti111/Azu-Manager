@@ -225,7 +225,13 @@ mod tests {
     #[test]
     fn arguments_are_checked_strictly() {
         let create = find("create_task").unwrap();
-        assert!(validate(create, &json!({ "title": "Buy milk", "date": "2026-12-24" })).is_ok());
+        assert!(
+            validate(
+                create,
+                &json!({ "title": "Buy milk", "date": "2026-12-24" })
+            )
+            .is_ok()
+        );
         for bad in [
             json!({}),
             json!({ "title": 3 }),

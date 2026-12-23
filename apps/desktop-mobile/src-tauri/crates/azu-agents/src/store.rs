@@ -72,7 +72,12 @@ impl AccessFile {
     }
 
     /// Returns the new connection's token, which is shown once and not kept.
-    pub fn add(&mut self, name: &str, level: Level, now_ms: i64) -> Result<(String, String), String> {
+    pub fn add(
+        &mut self,
+        name: &str,
+        level: Level,
+        now_ms: i64,
+    ) -> Result<(String, String), String> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > 40 || name.chars().any(char::is_control) {
             return Err("A connection name has 1 to 40 characters.".into());

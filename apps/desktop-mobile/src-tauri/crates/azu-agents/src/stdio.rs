@@ -32,7 +32,10 @@ impl Backend for App {
             );
         };
         let Some(name) = &self.pipe else {
-            return Reply::error("unavailable", "The connection to Questline could not be set up.");
+            return Reply::error(
+                "unavailable",
+                "The connection to Questline could not be set up.",
+            );
         };
         pipe::call(name, &Request { token, tool, args }, CALL_TIMEOUT).await
     }
@@ -42,7 +45,13 @@ impl Backend for App {
 fn read_line(input: &mut impl BufRead) -> Option<Input> {
     let mut line = Vec::new();
     let limit = MAX_LINE_BYTES as u64 + 1;
-    if input.by_ref().take(limit).read_until(b'\n', &mut line).ok()? == 0 {
+    if input
+        .by_ref()
+        .take(limit)
+        .read_until(b'\n', &mut line)
+        .ok()?
+        == 0
+    {
         return None;
     }
     if line.len() as u64 == limit && line.last() != Some(&b'\n') {
@@ -64,7 +73,9 @@ fn read_line(input: &mut impl BufRead) -> Option<Input> {
         }
         return Some(Input::TooLong);
     }
-    Some(Input::Line(String::from_utf8_lossy(&line).trim_end().to_string()))
+    Some(Input::Line(
+        String::from_utf8_lossy(&line).trim_end().to_string(),
+    ))
 }
 
 /// Serves standard input until it closes. `identifier` is the app's, which names the pipe.
@@ -93,7 +104,10 @@ pub fn run(identifier: &str) {
     let writer = std::thread::spawn(move || {
         let mut out = std::io::stdout().lock();
         while let Some(message) = out_rx.blocking_recv() {
-            if writeln!(out, "{message}").and_then(|()| out.flush()).is_err() {
+            if writeln!(out, "{message}")
+                .and_then(|()| out.flush())
+                .is_err()
+            {
                 break;
             }
         }

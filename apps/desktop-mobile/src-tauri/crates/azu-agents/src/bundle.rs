@@ -109,8 +109,14 @@ mod tests {
         assert!(!text.contains("qlt_"));
         let m: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(m["user_config"]["token"]["sensitive"], true);
-        assert_eq!(m["server"]["mcp_config"]["env"]["QUESTLINE_TOKEN"], "${user_config.token}");
-        assert_eq!(m["user_config"]["app_path"]["default"], r"C:\Apps\azu-manager.exe");
+        assert_eq!(
+            m["server"]["mcp_config"]["env"]["QUESTLINE_TOKEN"],
+            "${user_config.token}"
+        );
+        assert_eq!(
+            m["user_config"]["app_path"]["default"],
+            r"C:\Apps\azu-manager.exe"
+        );
         assert!(zip.by_name("server/index.js").is_ok());
     }
 }

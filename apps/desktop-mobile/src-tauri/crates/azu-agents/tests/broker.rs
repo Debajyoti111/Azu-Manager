@@ -151,7 +151,11 @@ async fn levels_and_arguments_are_enforced() {
         (&read, "create_task", &make),
         (&read, "trash_task", &trash),
         (&edit, "trash_task", &trash),
-        (&edit, "remove_reminder", &json!({ "task_id": id, "reminder_id": id })),
+        (
+            &edit,
+            "remove_reminder",
+            &json!({ "task_id": id, "reminder_id": id }),
+        ),
     ] {
         let reply = r.send(token, tool, args.clone()).await.unwrap();
         assert_eq!(code(&reply), "forbidden", "{tool}");
@@ -193,10 +197,20 @@ async fn a_claimed_request_that_overruns_says_it_may_have_been_applied() {
     // A retry while it runs does not start a second one.
     let again = r.send(&token, "create_task", args.clone()).await.unwrap();
     assert_eq!(code(&again), "in_progress");
-    r.broker.finish(id, Reply::Ok { data: json!({ "n": 1 }) });
+    r.broker.finish(
+        id,
+        Reply::Ok {
+            data: json!({ "n": 1 }),
+        },
+    );
     // Afterwards the same id returns the first result without running again.
     let retry = r.send(&token, "create_task", args).await.unwrap();
-    assert_eq!(retry, Reply::Ok { data: json!({ "n": 1 }) });
+    assert_eq!(
+        retry,
+        Reply::Ok {
+            data: json!({ "n": 1 })
+        }
+    );
     assert!(r.notified.try_recv().is_err());
 }
 
@@ -217,8 +231,17 @@ async fn request_ids_dedupe_per_connection_and_failures_can_be_retried() {
     // Another connection's same id is its own.
     let other = r.send(&b, "create_task", args.clone());
     r.answer(json!({ "n": 3 })).await;
-    assert_eq!(other.await.unwrap(), Reply::Ok { data: json!({ "n": 3 }) });
-    let changed = r.send(&a, "create_task", json!({ "title": "y", "request_id": "r1" }));
+    assert_eq!(
+        other.await.unwrap(),
+        Reply::Ok {
+            data: json!({ "n": 3 })
+        }
+    );
+    let changed = r.send(
+        &a,
+        "create_task",
+        json!({ "title": "y", "request_id": "r1" }),
+    );
     assert_eq!(code(&changed.await.unwrap()), "invalid");
 }
 
@@ -228,9 +251,7 @@ async fn revoking_cuts_waiting_requests_at_once() {
     let (conn, token) = r.add("Claude", Level::Edit);
     let call = r.send(&token, "create_task", json!({ "title": "x" }));
     let id = r.notified.recv().await.unwrap();
-    r.broker
-        .revoke(&r.host.profile().unwrap(), &conn)
-        .unwrap();
+    r.broker.revoke(&r.host.profile().unwrap(), &conn).unwrap();
     let reply = call.await.unwrap();
     assert_eq!(code(&reply), "revoked");
     assert!(message(&reply).contains("Nothing was changed"));

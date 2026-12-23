@@ -941,6 +941,8 @@ const ROOT_ACCOUNT_FILES: &[&str] = &[
     crate::cloud::ACCOUNT_FILE,
     crate::cloud::KEY_FILE,
     crate::cloud::JOIN_FILE,
+    #[cfg(windows)]
+    azu_agents::store::FILE,
 ];
 
 /// Deletes the open account: its files, then its entry in the list. Needs `DELETE` typed and,
@@ -1053,6 +1055,26 @@ pub(crate) fn sync_identity<R: Runtime>(
     check_password(&root, &mut reg, idx, Some(password))?;
     let a = &reg.accounts[idx];
     Ok((a.profile_id.clone(), a.username.clone()))
+}
+
+/// The open profile's password, before assistant access is turned on or widened. A profile
+/// without a password has nothing to ask.
+#[cfg(windows)]
+pub(crate) fn confirm_password<R: Runtime>(
+    app: &AppHandle<R>,
+    password: Option<&str>,
+) -> Result<(), AccountError> {
+    let id = current_id(app)?;
+    let root = data_dir(app)?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+    let mut reg = load(&root)?;
+    let idx = reg
+        .accounts
+        .iter()
+        .position(|a| a.id == id)
+        .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
+    check_password(&root, &mut reg, idx, password)
 }
 
 /// The open profile as cloud sync sees it.

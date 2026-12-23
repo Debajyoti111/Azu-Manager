@@ -130,7 +130,8 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-const LOCKED: &str = "Questline has no unlocked profile. Open Questline, unlock your profile, then try again.";
+const LOCKED: &str =
+    "Questline has no unlocked profile. Open Questline, unlock your profile, then try again.";
 const NOT_APPLIED: &str = "Questline did not answer in time. Nothing was changed. Check that the app is open and responding, then try again.";
 const UNKNOWN: &str = "Questline started on this but did not answer in time. It may have been applied: list the items before trying again.";
 const REVOKED: &str = "Access for this connection was turned off in Questline.";
@@ -216,8 +217,7 @@ impl Broker {
             calls.pop_front();
         }
         if calls.len() >= self.limits.per_minute
-            || (writes
-                && calls.iter().filter(|(_, w)| *w).count() >= self.limits.writes_per_minute)
+            || (writes && calls.iter().filter(|(_, w)| *w).count() >= self.limits.writes_per_minute)
         {
             return Err(Reply::error(
                 "rate_limited",
@@ -265,9 +265,9 @@ impl Broker {
             )));
         }
 
-        state
-            .pending
-            .retain(|_, p| !p.abandoned || now.duration_since(p.claim_by) < Duration::from_secs(600));
+        state.pending.retain(|_, p| {
+            !p.abandoned || now.duration_since(p.claim_by) < Duration::from_secs(600)
+        });
         if state.pending.values().filter(|p| !p.abandoned).count() >= self.limits.in_flight {
             return Err(Reply::error(
                 "busy",
@@ -335,7 +335,13 @@ impl Broker {
         } else {
             match tokio::time::timeout(self.limits.claim, &mut rx).await {
                 Ok(r) => r.unwrap_or_else(|_| lost()),
-                Err(_) if self.state().pending.get(&ticket.id).is_some_and(|p| p.claimed) => {
+                Err(_)
+                    if self
+                        .state()
+                        .pending
+                        .get(&ticket.id)
+                        .is_some_and(|p| p.claimed) =>
+                {
                     let rest = self.limits.total.saturating_sub(self.limits.claim);
                     match tokio::time::timeout(rest, &mut rx).await {
                         Ok(r) => r.unwrap_or_else(|_| lost()),
@@ -508,9 +514,7 @@ impl Broker {
             c.level = level;
             Ok(())
         })?;
-        self.cut(|p| {
-            p.connection == id && tools::find(p.tool).is_some_and(|t| t.level > level)
-        });
+        self.cut(|p| p.connection == id && tools::find(p.tool).is_some_and(|t| t.level > level));
         Ok(())
     }
 

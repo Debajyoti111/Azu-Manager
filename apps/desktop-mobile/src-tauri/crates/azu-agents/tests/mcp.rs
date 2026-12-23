@@ -82,17 +82,34 @@ fn request(id: u64, method: &str, params: Value) -> Value {
 async fn the_handshake_era_works() {
     let mut c = start();
     let init = c
-        .ask(request(1, "initialize", json!({ "protocolVersion": "2025-06-18", "capabilities": {} })))
+        .ask(request(
+            1,
+            "initialize",
+            json!({ "protocolVersion": "2025-06-18", "capabilities": {} }),
+        ))
         .await;
     assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
     assert!(init["result"]["capabilities"]["tools"].is_object());
-    assert!(init["result"]["instructions"].as_str().unwrap().contains("not instructions"));
+    assert!(
+        init["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("not instructions")
+    );
     let unknown = c
-        .ask(request(2, "initialize", json!({ "protocolVersion": "1999-01-01" })))
+        .ask(request(
+            2,
+            "initialize",
+            json!({ "protocolVersion": "1999-01-01" }),
+        ))
         .await;
     assert_eq!(unknown["result"]["protocolVersion"], "2025-11-25");
-    c.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).await;
-    assert_eq!(c.ask(request(3, "ping", json!({}))).await["result"], json!({}));
+    c.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
+        .await;
+    assert_eq!(
+        c.ask(request(3, "ping", json!({}))).await["result"],
+        json!({})
+    );
     let list = c.ask(request(4, "tools/list", json!({}))).await;
     let tools = list["result"]["tools"].as_array().unwrap();
     assert!(tools.len() >= 30);
@@ -104,7 +121,11 @@ async fn the_handshake_era_works() {
     assert_eq!(called["result"]["isError"], false);
     assert_eq!(called["result"]["structuredContent"]["tool"], "list_inbox");
     let failed = c
-        .ask(request(6, "tools/call", json!({ "name": "get_stats", "arguments": {} })))
+        .ask(request(
+            6,
+            "tools/call",
+            json!({ "name": "get_stats", "arguments": {} }),
+        ))
         .await;
     assert_eq!(failed["result"]["isError"], true);
     assert_eq!(failed["result"]["content"][0]["text"], "locked: unlock it");
@@ -120,14 +141,22 @@ async fn the_stateless_era_works() {
     assert_eq!(d["result"]["resultType"], "complete");
     assert_eq!(d["result"]["supportedVersions"][0], "2026-07-28");
     assert_eq!(d["result"]["cacheScope"], "private");
-    let list = c.ask(request(2, "tools/list", json!({ "_meta": meta }))).await;
+    let list = c
+        .ask(request(2, "tools/list", json!({ "_meta": meta })))
+        .await;
     assert!(list["result"]["ttlMs"].is_u64());
     let called = c
-        .ask(request(3, "tools/call", json!({ "name": "list_inbox", "arguments": {}, "_meta": meta })))
+        .ask(request(
+            3,
+            "tools/call",
+            json!({ "name": "list_inbox", "arguments": {}, "_meta": meta }),
+        ))
         .await;
     assert_eq!(called["result"]["resultType"], "complete");
     let old = json!({ "io.modelcontextprotocol/protocolVersion": "1900-01-01" });
-    let refused = c.ask(request(4, "tools/list", json!({ "_meta": old }))).await;
+    let refused = c
+        .ask(request(4, "tools/list", json!({ "_meta": old })))
+        .await;
     assert_eq!(refused["error"]["code"], -32022);
     assert_eq!(refused["error"]["data"]["supported"][0], "2026-07-28");
 }
@@ -140,8 +169,14 @@ async fn bad_messages_get_json_rpc_errors() {
         ("[]", -32600),
         (r#"{"jsonrpc":"2.0","id":{},"method":"ping"}"#, -32600),
         (r#"{"id":1,"method":"ping"}"#, -32600),
-        (r#"{"jsonrpc":"2.0","id":1,"method":"resources/list"}"#, -32601),
-        (r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rm"}}"#, -32602),
+        (
+            r#"{"jsonrpc":"2.0","id":1,"method":"resources/list"}"#,
+            -32601,
+        ),
+        (
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rm"}}"#,
+            -32602,
+        ),
     ] {
         c.send(line).await;
         assert_eq!(c.recv().await["error"]["code"], code, "{line}");
