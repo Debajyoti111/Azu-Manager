@@ -15,7 +15,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:rust": "cargo test --manifest-path apps/desktop-mobile/src-tauri/Cargo.toml -p azu-cloud -p azu-db -p azu-sync",
+    "test:rust": "cargo test --manifest-path apps/desktop-mobile/src-tauri/Cargo.toml -p azu-agents -p azu-cloud -p azu-db -p azu-sync",
     "android:build": "npm run tauri --workspace apps/desktop-mobile -- android build --apk --debug",
     "check": "npm run typecheck && npm run lint && npm run test",
     "android:build:spike": "npm run tauri --workspace apps/desktop-mobile -- android build --apk --debug --config src-tauri/tauri.spike.conf.json",

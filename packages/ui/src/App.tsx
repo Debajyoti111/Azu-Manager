@@ -102,6 +102,7 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
   const { api, refresh } = useApp();
   useSavedTheme();
   useEffect(() => api.cloud?.onRemoteRows(refresh), [api, refresh]);
+  useEffect(() => api.agents?.onChanged(refresh), [api, refresh]);
   const [onboarding, setOnboarding] = useState(false);
   useEffect(() => {
     let live = true;

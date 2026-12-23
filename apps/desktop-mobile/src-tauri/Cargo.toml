@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/azu-cloud", "crates/azu-db", "crates/azu-sync", "crates/tauri-plugin-azu-native"]
+members = [".", "crates/azu-agents", "crates/azu-cloud", "crates/azu-db", "crates/azu-sync", "crates/tauri-plugin-azu-native"]
 resolver = "3"
 
 [package]
@@ -42,6 +42,8 @@ strip = true
 tauri-plugin-dialog = "2"
 
 [target.'cfg(windows)'.dependencies]
+# Assistant access (docs/AGENT_ACCESS.md) is a Windows feature.
+azu-agents = { path = "crates/azu-agents" }
 # Scheduled toasts for reminders (DESIGN.md §8.1, Phase 2) and the AUMID registration they need.
 windows = { version = "0.62", features = [
   "Data_Xml_Dom",

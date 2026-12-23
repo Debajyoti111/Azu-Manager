@@ -753,8 +753,10 @@ pub async fn account_open<R: Runtime>(
 
 /// Closes the open account (switching or locking). Its database closes with the last handle.
 #[tauri::command]
-pub fn account_close(state: tauri::State<'_, DbState>) {
-    *state.lock() = None;
+pub fn account_close<R: Runtime>(app: AppHandle<R>) {
+    *app.state::<DbState>().lock() = None;
+    #[cfg(windows)]
+    crate::agents::profile_closed(&app);
 }
 
 #[derive(Deserialize)]
@@ -974,6 +976,8 @@ const ROOT_ACCOUNT_FILES: &[&str] = &[
     crate::cloud::ACCOUNT_FILE,
     crate::cloud::KEY_FILE,
     crate::cloud::JOIN_FILE,
+    #[cfg(windows)]
+    azu_agents::store::FILE,
 ];
 
 /// Deletes the open account: its files, then its entry in the list. Needs `DELETE` typed and,
@@ -1000,8 +1004,17 @@ pub async fn account_delete<R: Runtime>(
             .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
         check_password(&root, &mut reg, idx, password.as_deref())?;
         // Close the database first: Windows can not delete a file that is still open.
-        *app.state::<DbState>().lock() = None;
-        delete_account(&root, &mut reg, idx)
+        let delete = || {
+            *app.state::<DbState>().lock() = None;
+            delete_account(&root, &mut reg, idx)
+        };
+        #[cfg(windows)]
+        return crate::agents::delete_account(&app, &id, delete);
+        #[cfg(not(windows))]
+        {
+            let mut delete = delete;
+            delete()
+        }
     })
     .await
     .map_err(|e| AccountError::new("internal", e.to_string()))?
@@ -1086,6 +1099,27 @@ pub(crate) fn sync_identity<R: Runtime>(
     check_password(&root, &mut reg, idx, Some(password))?;
     let a = &reg.accounts[idx];
     Ok((a.profile_id.clone(), a.username.clone()))
+}
+
+/// The open profile's password, before assistant access is turned on or widened. A profile
+/// without a password has nothing to ask.
+#[cfg(windows)]
+pub(crate) fn confirm_password<R: Runtime>(
+    app: &AppHandle<R>,
+    password: Option<&str>,
+) -> Result<String, AccountError> {
+    let id = current_id(app)?;
+    let root = data_dir(app)?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+    let mut reg = load(&root)?;
+    let idx = reg
+        .accounts
+        .iter()
+        .position(|a| a.id == id)
+        .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
+    check_password(&root, &mut reg, idx, password)?;
+    Ok(id)
 }
 
 /// The open profile as cloud sync sees it.
