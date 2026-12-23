@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { EntityId } from '@azu/core';
+import { motionAllowed } from './effects.js';
 
 export type Tab = 'today' | 'habits' | 'projects' | 'notes' | 'profile';
 
@@ -29,13 +30,24 @@ export type Overlay =
   | { readonly kind: 'newMilestone'; readonly projectId: EntityId }
   | { readonly kind: 'search' };
 
+/** An open overlay. The id keeps one overlay's state apart from the next in the same place. */
+export interface OpenOverlay {
+  readonly id: number;
+  readonly overlay: Overlay;
+}
+
 interface Nav {
   readonly tab: Tab;
-  readonly stack: readonly Overlay[];
+  readonly stack: readonly OpenOverlay[];
+  /** The overlay that has just closed, still shown while it moves away. It takes no input. */
+  readonly leaving: OpenOverlay | null;
   readonly setTab: (t: Tab) => void;
   readonly open: (o: Overlay) => void;
   readonly close: () => void;
 }
+
+/** A little longer than the exit motion in azu.css, which ends on its last frame. */
+const LEAVE_MS = 220;
 
 const NavContext = createContext<Nav | null>(null);
 
@@ -46,13 +58,29 @@ const NavContext = createContext<Nav | null>(null);
  */
 export function NavigationProvider({ children }: { children: ReactNode }) {
   const [tab, setTabState] = useState<Tab>('today');
-  const [stack, setStack] = useState<readonly Overlay[]>([]);
+  const [stack, setStack] = useState<readonly OpenOverlay[]>([]);
+  const [leaving, setLeaving] = useState<OpenOverlay | null>(null);
   const depth = useRef(0);
+  const nextId = useRef(0);
+  const top = useRef<OpenOverlay | undefined>(undefined);
+  useEffect(() => {
+    top.current = stack.at(-1);
+  }, [stack]);
+  useEffect(() => {
+    if (!leaving) return;
+    const t = setTimeout(() => {
+      setLeaving(null);
+    }, LEAVE_MS);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [leaving]);
 
   useEffect(() => {
     const onPop = () => {
       if (depth.current > 0) {
         depth.current--;
+        if (top.current && motionAllowed()) setLeaving(top.current);
         setStack((s) => s.slice(0, -1));
       } else {
         setTabState('today');
@@ -67,7 +95,9 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   const open = useCallback((o: Overlay) => {
     depth.current++;
     window.history.pushState({ azu: depth.current }, '');
-    setStack((s) => [...s, o]);
+    const id = nextId.current++;
+    setLeaving(null);
+    setStack((s) => [...s, { id, overlay: o }]);
   }, []);
 
   const close = useCallback(() => {
@@ -86,7 +116,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <NavContext.Provider value={{ tab, stack, setTab, open, close }}>
+    <NavContext.Provider value={{ tab, stack, leaving, setTab, open, close }}>
       {children}
     </NavContext.Provider>
   );

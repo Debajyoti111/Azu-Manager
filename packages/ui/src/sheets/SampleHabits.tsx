@@ -30,7 +30,7 @@ export function SampleHabits({
     <div className="azu-form">
       <ul className="azu-list" aria-label="Sample habits">
         {SAMPLE_HABITS.map((h, i) => (
-          <li key={h.title} className="azu-check-item">
+          <li key={h.title} className={`azu-pick${picked.has(i) ? ' is-done' : ''}`}>
             <label>
               <input
                 type="checkbox"
@@ -41,8 +41,12 @@ export function SampleHabits({
                   else next.delete(i);
                   setPicked(next);
                 }}
-              />{' '}
-              {h.title} <span className="azu-muted">· {h.days}</span>
+              />
+              <span className="azu-pick-text">
+                <span className="azu-row-title">{h.title}</span>
+                <span className="azu-row-detail">{h.days}</span>
+              </span>
+              <span className="azu-check-mark" aria-hidden="true" />
             </label>
           </li>
         ))}

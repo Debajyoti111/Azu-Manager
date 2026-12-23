@@ -1,6 +1,8 @@
 import { useData } from '../context.js';
 import { useNav } from '../navigation.js';
+import { Icon } from '../components/Icon.js';
 import { Empty, Loading } from '../components/Screen.js';
+import { TabHeader } from '../components/TabHeader.js';
 
 const preview = (body: string) => body.replace(/\s+/g, ' ').trim().slice(0, 140);
 
@@ -8,26 +10,19 @@ const preview = (body: string) => body.replace(/\s+/g, ' ').trim().slice(0, 140)
 export function NotesScreen() {
   const nav = useNav();
   const data = useData((a) => a.notes(), 'notes');
+  const count = data.state === 'ready' ? data.data.length : 0;
   return (
     <>
-      <header className="azu-header">
-        <h1>Notes</h1>
-        <button
-          type="button"
-          className="azu-outline-button"
-          onClick={() => {
-            nav.open({ kind: 'note' });
-          }}
-        >
-          New note
-        </button>
-      </header>
+      <TabHeader
+        title="Notes"
+        subtitle={count > 0 ? `${String(count)} ${count === 1 ? 'note' : 'notes'}` : undefined}
+      />
       <div className="azu-content">
         {data.state === 'loading' && <Loading />}
         {data.state === 'error' && <p role="alert">{data.error}</p>}
         {data.state === 'ready' &&
           (data.data.length === 0 ? (
-            <Empty title="Keep ideas next to your tasks">
+            <Empty icon="notes" title="Keep ideas next to your tasks">
               <p className="azu-muted">
                 Notes stay on this device, like everything else in Questline.
               </p>
@@ -44,7 +39,11 @@ export function NotesScreen() {
                     }}
                   >
                     <strong>
-                      {n.pinned && <span aria-label="Pinned">📌 </span>}
+                      {n.pinned && (
+                        <span className="azu-pin" role="img" aria-label="Pinned">
+                          <Icon name="pin" />
+                        </span>
+                      )}
                       {n.title}
                     </strong>
                     {n.body && <span className="azu-muted">{preview(n.body)}</span>}

@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { Icon, type IconName } from './Icon.js';
+import { QuestPath } from './QuestPath.js';
 
 /** A full-height screen above the tabs, with a back button for users without the gesture. */
 export function Screen({
@@ -14,9 +16,9 @@ export function Screen({
 }) {
   return (
     <div className="azu-screen-layer" role="region" aria-label={title}>
-      <header className="azu-header">
-        <button type="button" className="azu-text-button" onClick={onBack} aria-label="Back">
-          ‹ Back
+      <header className="azu-header azu-screen-head">
+        <button type="button" className="azu-icon-button" onClick={onBack} aria-label="Back">
+          <Icon name="back" />
         </button>
         <h1>{title}</h1>
         {actions}
@@ -28,24 +30,31 @@ export function Screen({
 
 export function Empty({
   title,
+  icon,
   children,
 }: {
   readonly title: string;
+  readonly icon?: IconName;
   readonly children?: ReactNode;
 }) {
   return (
     <div className="azu-empty">
+      {icon && <QuestPath icon={icon} />}
       <p className="azu-empty-title">{title}</p>
       {children}
     </div>
   );
 }
 
+/** Row shapes while data loads. They fade in late, so a fast load shows nothing at all. */
 export function Loading() {
   return (
-    <p className="azu-muted" role="status">
-      Loading…
-    </p>
+    <div className="azu-loading" role="status">
+      <span className="azu-sr">Loading…</span>
+      <span className="azu-bone" />
+      <span className="azu-bone" />
+      <span className="azu-bone" />
+    </div>
   );
 }
 
@@ -60,7 +69,7 @@ export function ProgressBar({ value, label }: { readonly value: number; readonly
       aria-valuemax={100}
       aria-valuenow={pct}
     >
-      {/* Slid, not resized, so the segments keep their size and nothing relays out. */}
+      {/* Slid, not resized, so nothing relays out. */}
       <div
         className="azu-progress-fill"
         style={{ transform: `translateX(${String(pct - 100)}%)` }}

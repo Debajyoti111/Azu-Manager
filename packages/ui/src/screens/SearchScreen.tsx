@@ -46,7 +46,7 @@ export function SearchScreen() {
         />
       </label>
       <div aria-live="polite">
-        {results && results.length === 0 && <Empty title="Nothing found" />}
+        {results && results.length === 0 && <Empty icon="search" title="Nothing found" />}
         {results && results.length > 0 && (
           <ul className="azu-list">
             {results.map((t) => (

@@ -4,20 +4,38 @@ import { sparkBurst } from '../effects.js';
 interface TaskRowProps {
   readonly title: string;
   readonly detail?: string | undefined;
+  /** Start time, set apart from the detail so times line up down the list. */
+  readonly time?: string | undefined;
   readonly done: boolean;
+  /** The one to do now; at most one row in a list. */
+  readonly next?: boolean | undefined;
+  /** Done and about to leave its list. */
+  readonly leaving?: boolean | undefined;
   readonly onToggle?: (() => void) | undefined;
   readonly onOpen: () => void;
   readonly trailing?: ReactNode;
 }
 
 /**
- * A task or habit row. The check target is the whole left edge of the row, not a small box
- * (§11.2); the rest of the row opens the editor.
+ * One stop on the quest line. The check target is the whole left edge of the row, not a small
+ * box (§11.2); the rest of the row opens the editor.
  */
-export function TaskRow({ title, detail, done, onToggle, onOpen, trailing }: TaskRowProps) {
+export function TaskRow({
+  title,
+  detail,
+  time,
+  done,
+  next = false,
+  leaving = false,
+  onToggle,
+  onOpen,
+  trailing,
+}: TaskRowProps) {
   return (
-    <li className={`azu-row${done ? ' is-done' : ''}`}>
-      {onToggle && (
+    <li
+      className={`azu-row azu-quest${done ? ' is-done' : ''}${next ? ' is-next' : ''}${leaving ? ' is-leaving' : ''}`}
+    >
+      {onToggle ? (
         <button
           type="button"
           className="azu-row-check"
@@ -30,10 +48,21 @@ export function TaskRow({ title, detail, done, onToggle, onOpen, trailing }: Tas
         >
           <span className="azu-check-mark" aria-hidden="true" />
         </button>
+      ) : (
+        <span className="azu-row-check" aria-hidden="true">
+          <span className="azu-row-dot" />
+        </span>
       )}
       <button type="button" className="azu-row-body" onClick={onOpen}>
-        <span className="azu-row-title">{title}</span>
-        {detail && <span className="azu-row-detail">{detail}</span>}
+        <span className="azu-row-text">
+          <span className="azu-row-title">
+            <span className="azu-strike">{title}</span>
+          </span>
+          {detail && <span className="azu-row-detail">{detail}</span>}
+          {/* After the title so the row is named by its task; drawn above it. */}
+          {next && <span className="azu-row-next">Up next</span>}
+        </span>
+        {time && <span className="azu-row-time">{time}</span>}
       </button>
       {trailing}
     </li>

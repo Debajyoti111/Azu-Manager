@@ -65,6 +65,17 @@ function LoadDots({ load }: { readonly load: DayLoad | undefined }) {
   );
 }
 
+/** How much of the day is done, as one line that fills; gold once all of it is. */
+function LoadBar({ load }: { readonly load: DayLoad | undefined }) {
+  if (!load || load.due === 0) return <span className="azu-rail-bar is-empty" aria-hidden="true" />;
+  const share = load.done / load.due;
+  return (
+    <span className={`azu-rail-bar${share === 1 ? ' is-swept' : ''}`} aria-hidden="true">
+      <span style={{ transform: `scaleX(${String(share)})` }} />
+    </span>
+  );
+}
+
 function loadLabel(load: DayLoad | undefined): string {
   if (!load || load.due === 0) return 'nothing planned';
   if (load.done === load.due) return `all ${String(load.due)} done`;
@@ -133,8 +144,7 @@ export function DayRail({
           >
             <span className="azu-rail-wd">{WEEKDAYS[weekdayOf(d)]}</span>
             <span className="azu-rail-n">{civilDateParts(d).day}</span>
-            <LoadDots load={load} />
-            {swept(load, past) && <Star />}
+            <LoadBar load={load} />
           </button>
         );
       })}

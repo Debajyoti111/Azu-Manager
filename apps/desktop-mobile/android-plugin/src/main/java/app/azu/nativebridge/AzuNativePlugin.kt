@@ -42,6 +42,9 @@ private const val PREFS = "azu_native"
 private const val PREF_FOLDER = "backup_folder_tree_uri"
 private const val DRIVE_APPDATA = "https://www.googleapis.com/auth/drive.appdata"
 
+private const val INSET_TRIES = 200
+private const val INSET_RETRY_MS = 50L
+
 // Bounds on what the app may hand over; anything outside them is a bug in the caller.
 private const val MAX_WINDOW = 100
 private const val MAX_TITLE = 200
@@ -109,6 +112,7 @@ class OpenDocumentArgs {
 )
 class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
   private val ctx: Context get() = activity.applicationContext
+  private var insetsJs: String? = null
 
   override fun load(webView: WebView) {
     super.load(webView)
@@ -131,11 +135,26 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
         "s.setProperty('--azu-inset-right','${css(bars.right)}');" +
         "s.setProperty('--azu-inset-bottom','${css(bottom)}');" +
         "s.setProperty('--azu-inset-left','${css(bars.left)}');" +
-        "s.setProperty('--azu-keyboard','${css(ime.bottom)}');})(document.documentElement.style)"
-      webView.post { webView.evaluateJavascript(js, null) }
+        "s.setProperty('--azu-keyboard','${css(ime.bottom)}');})(document.documentElement.style);location.protocol"
+      insetsJs = js
+      webView.post { applyInsets(webView, js, INSET_TRIES) }
       insets
     }
     webView.post { ViewCompat.requestApplyInsets(webView) }
+  }
+
+  /**
+   * On a cold start the insets arrive while the WebView still shows about:blank, and values set
+   * there are lost when the app's page replaces it. Try again until the real page has them.
+   */
+  private fun applyInsets(webView: WebView, js: String, triesLeft: Int) {
+    webView.evaluateJavascript(js) { protocol ->
+      val onBlankPage = protocol == null || protocol == "null" || protocol == "\"about:\""
+      // Newer insets have their own tries, so an older one must not overwrite them.
+      if (onBlankPage && triesLeft > 0 && insetsJs === js) {
+        webView.postDelayed({ applyInsets(webView, js, triesLeft - 1) }, INSET_RETRY_MS)
+      }
+    }
   }
 
   // ---- Reminders ----

@@ -1221,6 +1221,15 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 
 **[v1.6 CHANGED] Neon is the only style.** The app has one look, Neon, in a dark and a light variant that follow the system theme (Settings can force either): cyan and magenta accents, cut corners, and two bundled fonts: Orbitron for headings, Oxanium for everything else (SIL OFL, `packages/ui/src/fonts`). The accent picker is removed, and accent colours are no longer a level unlock. *Why:* owner decision, 14 December 2026.
 
+**[v1.7 CHANGED] The quest line (beta 9).** Where this block and the table above differ, this block is current. The mockups are in the [Questline app redesign](https://claude.ai/artifact/JzMv5XyPUvzQgsQk4X2jn1) canvas.
+- **Signature.** Tasks are stops on a vertical line. Finishing one lights its node and its stretch of the line. The first open item of the day is the raised "Up next" row. Finished items stay where they were, so the list never jumps; there is no separate "Done today" group.
+- **Navigation.** The bottom bar is Today, Habits, a raised **+**, Projects, Notes. **+** adds what the open tab lists. A lit shape slides to the chosen tab. Wide screens show the same bar as a sidebar, with the level at its foot. Every tab shows the level ring at the top right on phones; it opens the account menu.
+- **Today.** A dial with one part per task, the level bar and today's XP. From 1100 px wide these move to a side panel with the activity heatmap. Inbox is a chip beside the filters.
+- **Habits.** One tap on a card's large tick finishes today's habit. The week is a line of seven stops; a rest day is a small diamond, so it never looks missed.
+- **Colour roles.** Cyan is progress and the main action, magenta is XP, level and **+**, gold (`--azu-gold`) is only for a finished day and for goals.
+- **Motion.** XP rises from the tick that earned it and shows the real change in the total. Tabs slide from the side their button is on, screens come from the right, sheets from below, and each leaves the way it came in about 200 ms. A sheet can be pulled down by its head. Nothing loops while the app is idle, and nothing blurs what is behind it. Level-up and Daily Sweep are the only full-screen moments, last 2.6 seconds and never take input.
+- *Why:* owner request, 23 December 2026: more engaging and easier to use on both platforms.
+
 **Android rules inside the WebView.**
 - Edge-to-edge with safe-area insets (§8.1.1 build rules); content never sits under the status or navigation bar.
 - Touch targets at least 48 × 48 dp; the checkbox on a task row is the whole left edge of the row, not the 20 dp box.

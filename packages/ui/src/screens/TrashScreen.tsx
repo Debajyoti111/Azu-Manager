@@ -18,7 +18,7 @@ export function TrashScreen() {
       {data.state === 'error' && <p role="alert">{data.error}</p>}
       {data.state === 'ready' &&
         (data.data.length === 0 ? (
-          <Empty title="Trash is empty">
+          <Empty icon="trash" title="Trash is empty">
             <p className="azu-muted">
               Deleted tasks wait here for 30 days before they go for good.
             </p>

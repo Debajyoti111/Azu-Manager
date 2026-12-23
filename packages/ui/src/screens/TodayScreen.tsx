@@ -9,15 +9,16 @@ import {
 } from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
-import { useCountUp } from '../effects.js';
+import { useCountUp, useWide } from '../effects.js';
 import { tick } from '../haptics.js';
 import { useNav } from '../navigation.js';
+import { Dial } from '../components/Dial.js';
+import { Heatmap } from '../components/Heatmap.js';
+import { Icon } from '../components/Icon.js';
 import { Empty, Loading, ProgressBar } from '../components/Screen.js';
+import { TabHeader } from '../components/TabHeader.js';
 import { TaskRow } from '../components/TaskRow.js';
 import { useToast } from '../components/UndoToast.js';
-import { Celebration, useCelebration } from '../components/Celebration.js';
-import { Avatar, useAvatar } from '../components/Avatar.js';
-import { AccountMenu } from '../components/AccountMenu.js';
 import { daysSince, lastBackupText } from './BackupSection.js';
 import { CloudNotice } from '../sync/CloudNotice.js';
 import { DayRail, QuestMap } from '../components/DayPicker.js';
@@ -60,7 +61,6 @@ function Group({
 export function TodayScreen() {
   const { api, refresh, now } = useApp();
   const nav = useNav();
-  const avatar = useAvatar();
   const toast = useToast();
   // null = follow the real today, so the screen rolls over at midnight by itself.
   const [picked, setPicked] = useState<CivilDate | null>(null);
@@ -97,16 +97,10 @@ export function TodayScreen() {
   }, [picked, realToday, mapOpen]);
   const backup = useData((a) => a.backups?.status() ?? Promise.resolve(null), 'backup-status');
   const ready = data.state === 'ready' ? data.data : null;
-  const dueCount = ready
-    ? ready.view.timed.length + ready.view.anytime.length + ready.view.done.length
-    : 0;
-  // A sweep counts only on the real today; flipping to an all-done past day is no win.
-  const onToday = ready !== null && ready.view.date === ready.today;
-  const celebration = useCelebration(
-    ready ? ready.stats.level : null,
-    ready && onToday
-      ? dueCount > 0 && ready.view.done.length === dueCount && ready.view.overdue.length === 0
-      : null,
+  const wide = useWide();
+  const projects = useData((a) => a.projects(), 'projects');
+  const projectNames = new Map(
+    projects.state === 'ready' ? projects.data.map((p) => [p.project.id, p.project.title]) : [],
   );
   const xpToday = useCountUp(ready ? ready.stats.xpToday : null);
 
@@ -141,20 +135,38 @@ export function TodayScreen() {
         else toast({ message: errorText(r.error) });
       });
   };
-  const row = (item: TodayItem, done: boolean) => (
-    <TaskRow
-      key={item.task.id}
-      title={item.task.title}
-      detail={item.startTime ?? (item.task.schedule.kind === 'recurring' ? 'Habit' : undefined)}
-      done={done}
-      onToggle={() => {
-        toggle(item, !done);
-      }}
-      onOpen={() => {
-        nav.open({ kind: 'editor', taskId: item.task.id });
-      }}
-    />
+  // Done items keep their place, so the line lights up where the work was and nothing jumps.
+  const isDone = new Set(view.done.map((i) => i.task.id));
+  const scheduled = [...view.timed, ...view.done.filter((i) => i.startTime)].sort(
+    (a, b) =>
+      (a.startTime ?? '').localeCompare(b.startTime ?? '') ||
+      a.task.title.localeCompare(b.task.title),
   );
+  const anytime = [...view.anytime, ...view.done.filter((i) => !i.startTime)].sort(
+    (a, b) =>
+      a.task.sortKey.localeCompare(b.task.sortKey) || a.task.title.localeCompare(b.task.title),
+  );
+  const next = isToday ? [...scheduled, ...anytime].find((i) => !isDone.has(i.task.id)) : undefined;
+  const row = (item: TodayItem) => {
+    const done = isDone.has(item.task.id);
+    const project = item.task.projectId ? projectNames.get(item.task.projectId) : undefined;
+    return (
+      <TaskRow
+        key={item.task.id}
+        title={item.task.title}
+        detail={project ?? (item.task.schedule.kind === 'recurring' ? 'Habit' : undefined)}
+        time={item.startTime ?? undefined}
+        done={done}
+        next={item === next}
+        onToggle={() => {
+          toggle(item, !done);
+        }}
+        onOpen={() => {
+          nav.open({ kind: 'editor', taskId: item.task.id });
+        }}
+      />
+    );
+  };
   const overdueRow = (t: Task) => (
     <TaskRow
       key={t.id}
@@ -174,174 +186,198 @@ export function TodayScreen() {
   const nothingDue = due === 0 && view.overdue.length === 0;
 
   return (
-    <>
-      <Celebration reward={celebration.reward} />
-      <header className="azu-header azu-today-head">
-        <h1>
-          <button
-            type="button"
-            className="azu-date-button"
-            aria-haspopup="dialog"
-            aria-label={`${isToday ? 'Today, ' : ''}${describeDate(view.date)}`}
-            title="Open the calendar"
-            onClick={() => {
-              setMapOpen(true);
-            }}
-          >
-            <span className="azu-date-main">{isToday ? 'Today' : describeDate(view.date)}</span>
-            {isToday && <span className="azu-date-sub">{describeDate(view.date)}</span>}
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="3" y="5" width="18" height="16" rx="2" />
-              <path d="M3 10h18M8 3v4M16 3v4" />
-            </svg>
-          </button>
-        </h1>
-        <button
-          type="button"
-          className="azu-icon-button"
-          aria-label="Search"
-          title="Search (Ctrl+F)"
-          onClick={() => {
-            nav.open({ kind: 'search' });
-          }}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-        </button>
-        <AccountMenu
-          className="azu-badge"
-          placement="down"
-          label={`Level ${String(stats.level)}, ${String(stats.totalXp)} XP. Profiles and settings`}
-          onSettings={() => {
-            nav.open({ kind: 'progress' });
-          }}
-        >
-          {avatar.kind !== 'none' && <Avatar pref={avatar} size="sm" />}
-          Lv {stats.level}
-        </AccountMenu>
-      </header>
-      <CloudNotice />
-      <div className="azu-rail-wrap">
-        {!isToday && (
-          <button
-            type="button"
-            className="azu-chip azu-back-today"
-            aria-label="Back to today"
-            onClick={() => {
-              setPicked(null);
-            }}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" />
-            </svg>
-            Today
-          </button>
-        )}
-        <DayRail selected={view.date} today={today} onPick={pick} />
-      </div>
-      <Lens value={lens} onChange={setLens} />
-      {mapOpen && (
-        <QuestMap
-          selected={view.date}
-          today={today}
-          onPick={pick}
-          onClose={() => {
-            setMapOpen(false);
-          }}
+    <div className="azu-today">
+      <div className="azu-today-top">
+        <TabHeader
+          title={
+            <button
+              type="button"
+              className="azu-date-button"
+              aria-haspopup="dialog"
+              aria-label={`${isToday ? 'Today, ' : ''}${describeDate(view.date)}`}
+              title="Open the calendar"
+              onClick={() => {
+                setMapOpen(true);
+              }}
+            >
+              <span className="azu-date-main">{isToday ? 'Today' : describeDate(view.date)}</span>
+              <span className="azu-date-sub">
+                {isToday ? describeDate(view.date) : 'Open the calendar'}
+                <Icon name="down" />
+              </span>
+            </button>
+          }
+          actions={
+            <button
+              type="button"
+              className="azu-icon-button"
+              aria-label="Search"
+              title="Search (Ctrl+F)"
+              onClick={() => {
+                nav.open({ kind: 'search' });
+              }}
+            >
+              <Icon name="search" />
+            </button>
+          }
         />
-      )}
-      <div className="azu-content azu-day-swap" key={`${view.date}-${lensKey(lens)}`}>
-        {backup.state === 'ready' &&
-          backup.data !== null &&
-          (() => {
-            const days = daysSince(backup.data.lastBackupUtc, now());
-            // After 7 days, or once there is something worth keeping and no backup yet (§11.1).
-            const due = days === null ? stats.totalXp > 0 : days >= 7;
-            return due ? (
-              <div className="azu-banner" role="note">
-                <span>{lastBackupText(days)}</span>
-                <button
-                  type="button"
-                  className="azu-text-button"
-                  onClick={() => {
-                    nav.open({ kind: 'progress' });
-                  }}
-                >
-                  Back up
-                </button>
-              </div>
-            ) : null;
-          })()}
-        {isToday && (
+        <CloudNotice />
+        <div className="azu-rail-wrap">
+          {!isToday && (
+            <button
+              type="button"
+              className="azu-chip azu-back-today"
+              aria-label="Back to today"
+              onClick={() => {
+                setPicked(null);
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" />
+              </svg>
+              Today
+            </button>
+          )}
+          <DayRail selected={view.date} today={today} onPick={pick} />
+        </div>
+      </div>
+      <aside className="azu-today-side" aria-label={isToday ? "Today's progress" : 'Progress'}>
+        {due > 0 && (
+          <section className="azu-hero azu-day-hero">
+            <Dial done={view.done.length} total={due} label="Done today">
+              <strong aria-hidden="true">
+                {view.done.length}/{due}
+              </strong>
+              <small aria-hidden="true">done</small>
+            </Dial>
+            <div className="azu-day-hero-text">
+              <p className="azu-sr">
+                {view.done.length} of {due} done
+              </p>
+              <p className="azu-hero-line">
+                {view.done.length === due ? (
+                  'Everything is done'
+                ) : isToday && view.overdue.length === 0 ? (
+                  <>
+                    {due - view.done.length} to go for a <em>daily sweep</em>
+                  </>
+                ) : (
+                  `${String(due - view.done.length)} to go`
+                )}
+              </p>
+              {isToday && (
+                <>
+                  <p className="azu-day-hero-xp azu-muted">
+                    <span>Level {stats.level}</span>
+                    <span>+{xpToday} XP today</span>
+                  </p>
+                  <ProgressBar
+                    value={stats.xpIntoLevel / stats.xpForNextLevel}
+                    label={`Level ${String(stats.level)} progress`}
+                  />
+                </>
+              )}
+            </div>
+          </section>
+        )}
+        {wide && <Activity />}
+      </aside>
+      <div className="azu-today-rest">
+        <Lens value={lens} onChange={setLens}>
           <button
             type="button"
-            className="azu-link-row"
+            className="azu-chip"
             onClick={() => {
               nav.open({ kind: 'inbox' });
             }}
           >
-            Inbox{inboxCount > 0 ? ` · ${String(inboxCount)}` : ''}
+            <Icon name="inbox" />
+            Inbox{inboxCount > 0 ? ` ${String(inboxCount)}` : ''}
           </button>
+        </Lens>
+        {mapOpen && (
+          <QuestMap
+            selected={view.date}
+            today={today}
+            onPick={pick}
+            onClose={() => {
+              setMapOpen(false);
+            }}
+          />
         )}
-        {due > 0 && (
-          <section className="azu-hero" aria-label={isToday ? "Today's progress" : 'Progress'}>
-            <p className="azu-hero-line">
-              {view.done.length} of {due} done
-            </p>
-            <ProgressBar value={view.done.length / due} label="Done today" />
-            {isToday && <p className="azu-muted">+{xpToday} XP today</p>}
-            {isToday && view.done.length < due && view.overdue.length === 0 && (
-              <p className="azu-muted">{due - view.done.length} to go for a daily sweep</p>
-            )}
-          </section>
-        )}
-        {nothingDue ? (
-          <Empty
-            title={
-              lens.kind !== 'all'
-                ? `Nothing here for ${isToday ? 'today' : describeDate(view.date)}`
-                : isToday
-                  ? 'Nothing due today'
-                  : `Nothing planned for ${describeDate(view.date)}`
-            }
-          >
-            <button
-              type="button"
-              className="azu-button"
-              onClick={() => {
-                nav.open({ kind: 'quickAdd' });
-              }}
+        <div className="azu-content azu-day-swap" key={`${view.date}-${lensKey(lens)}`}>
+          {backup.state === 'ready' &&
+            backup.data !== null &&
+            (() => {
+              const days = daysSince(backup.data.lastBackupUtc, now());
+              // After 7 days, or once there is something worth keeping and no backup yet (§11.1).
+              const due = days === null ? stats.totalXp > 0 : days >= 7;
+              return due ? (
+                <div className="azu-banner" role="note">
+                  <span>{lastBackupText(days)}</span>
+                  <button
+                    type="button"
+                    className="azu-text-button"
+                    onClick={() => {
+                      nav.open({ kind: 'progress' });
+                    }}
+                  >
+                    Back up
+                  </button>
+                </div>
+              ) : null;
+            })()}
+          {nothingDue ? (
+            <Empty
+              icon="today"
+              title={
+                lens.kind !== 'all'
+                  ? `Nothing here for ${isToday ? 'today' : describeDate(view.date)}`
+                  : isToday
+                    ? 'Nothing due today'
+                    : `Nothing planned for ${describeDate(view.date)}`
+              }
             >
-              Add a task or habit
-            </button>
-          </Empty>
-        ) : (
-          <>
-            <Group title="Overdue" count={view.overdue.length} collapsible>
-              {view.overdue.map(overdueRow)}
-            </Group>
-            <Group title="Scheduled" count={view.timed.length}>
-              {view.timed.map((i) => row(i, false))}
-            </Group>
-            <Group title="Anytime" count={view.anytime.length}>
-              {view.anytime.map((i) => row(i, false))}
-            </Group>
-            <Group title={isToday ? 'Done today' : 'Done'} count={view.done.length} collapsible>
-              {view.done.map((i) => row(i, true))}
-            </Group>
-          </>
-        )}
+              <button
+                type="button"
+                className="azu-button"
+                onClick={() => {
+                  nav.open({ kind: 'quickAdd' });
+                }}
+              >
+                Add a task or habit
+              </button>
+            </Empty>
+          ) : (
+            <>
+              <Group title="Overdue" count={view.overdue.length} collapsible>
+                {view.overdue.map(overdueRow)}
+              </Group>
+              <Group title="Scheduled" count={scheduled.length}>
+                {scheduled.map(row)}
+              </Group>
+              <Group title="Anytime" count={anytime.length}>
+                {anytime.map(row)}
+              </Group>
+            </>
+          )}
+        </div>
       </div>
-    </>
+    </div>
+  );
+}
+
+const ACTIVITY_DAYS = 98;
+
+/** The last 14 weeks at a glance, beside the day where there is room. */
+function Activity() {
+  const history = useData((a) => a.xpHistory(), 'xpHistory');
+  if (history.state !== 'ready') return null;
+  return (
+    <section className="azu-side-card">
+      <h2 className="azu-group-title">Last 14 weeks</h2>
+      <Heatmap days={history.data.slice(-ACTIVITY_DAYS)} />
+    </section>
   );
 }
 

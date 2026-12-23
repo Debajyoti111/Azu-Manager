@@ -1,10 +1,68 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** True where motion is wanted. Without matchMedia (tests) nothing moves. */
-function motionAllowed(): boolean {
+export function motionAllowed(): boolean {
   return (
     typeof matchMedia === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches
   );
+}
+
+/** Where the last check-off happened, so the XP it earns can rise from there. */
+let lastCheck: { readonly x: number; readonly y: number; readonly at: number } | null = null;
+const CHECK_FRESH_MS = 1500;
+
+/**
+ * Shows the XP a check-off really earned, rising from the check. Core decides the amount: this
+ * only shows the growth of the total, so a write from elsewhere (sync) floats nothing.
+ */
+export function useXpFloat(totalXp: number | null): void {
+  const before = useRef(totalXp);
+  useEffect(() => {
+    const was = before.current;
+    before.current = totalXp;
+    if (was === null || totalXp === null || totalXp <= was) return;
+    const from = lastCheck;
+    lastCheck = null;
+    if (!from || performance.now() - from.at > CHECK_FRESH_MS || !motionAllowed()) return;
+    const label = document.createElement('span');
+    label.className = 'azu-xp-float';
+    label.setAttribute('aria-hidden', 'true');
+    label.textContent = `+${String(totalXp - was)} XP`;
+    label.style.left = `${String(from.x)}px`;
+    label.style.top = `${String(from.y)}px`;
+    document.body.append(label);
+    const rise = label.animate(
+      [
+        { opacity: 0, transform: 'translate(-30%, 0) scale(0.7)' },
+        { opacity: 1, transform: 'translate(-30%, -1.25rem) scale(1.1)', offset: 0.25 },
+        { opacity: 1, transform: 'translate(-30%, -1.75rem) scale(1)', offset: 0.65 },
+        { opacity: 0, transform: 'translate(-30%, -2.75rem) scale(1)' },
+      ],
+      { duration: 900, easing: 'ease-out' },
+    );
+    rise.onfinish = rise.oncancel = () => {
+      label.remove();
+    };
+  }, [totalXp]);
+}
+
+/** True where Today has room for its side panel (same width as azu.css uses). */
+export function useWide(): boolean {
+  const query = typeof matchMedia === 'function' ? matchMedia('(min-width: 1100px)') : null;
+  const [wide, setWide] = useState(query?.matches ?? false);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const q = matchMedia('(min-width: 1100px)');
+    const on = () => {
+      setWide(q.matches);
+    };
+    on();
+    q.addEventListener('change', on);
+    return () => {
+      q.removeEventListener('change', on);
+    };
+  }, []);
+  return wide;
 }
 
 const SPARKS = [
@@ -23,6 +81,7 @@ const SPARKS = [
 export function sparkBurst(origin: Element): void {
   if (!motionAllowed()) return;
   const box = origin.getBoundingClientRect();
+  lastCheck = { x: box.left + box.width / 2, y: box.top, at: performance.now() };
   for (const [x, y] of SPARKS) {
     const spark = document.createElement('span');
     spark.className = 'azu-spark';

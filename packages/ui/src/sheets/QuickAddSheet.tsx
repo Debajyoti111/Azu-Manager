@@ -2,6 +2,7 @@ import { useState, type SyntheticEvent } from 'react';
 import { describeSchedule, parseQuickAdd, type EntityId, type ReminderDelivery } from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
+import { Icon } from '../components/Icon.js';
 import { Sheet } from '../components/Sheet.js';
 import {
   emptyWhen,
@@ -135,9 +136,9 @@ export function QuickAddSheet({
 
   return (
     <Sheet title={when.habit ? 'New habit' : 'New task'} onClose={onClose}>
-      <form onSubmit={submit} className="azu-form">
-        <label className="azu-field">
-          <span>Title</span>
+      <form onSubmit={submit} className="azu-form azu-quick">
+        <label className="azu-field azu-title-field">
+          <span className="azu-sr">Title</span>
           <input
             data-autofocus
             className="azu-input"
@@ -177,7 +178,8 @@ export function QuickAddSheet({
             followTitle &&
             detected && (
               <p className="azu-detected">
-                <span aria-hidden="true">⚡</span> Picked up: {describeSchedule(detected)}
+                <Icon name="today" />
+                {describeSchedule(detected)}
               </p>
             )
           )}
@@ -235,38 +237,41 @@ export function QuickAddSheet({
           )
         )}
 
-        <ProjectFields
-          projectId={target}
-          milestoneId={place.milestoneId}
-          onChange={(next) => {
-            setPlace({ ...next, touched: true });
-          }}
-        />
-
-        <label className="azu-field">
-          <span>Notes (optional)</span>
-          <textarea
-            className="azu-input"
-            rows={2}
-            value={description}
-            onChange={(e) => {
-              setDescription(e.target.value);
+        <div className="azu-rows">
+          <ProjectFields
+            projectId={target}
+            milestoneId={place.milestoneId}
+            onChange={(next) => {
+              setPlace({ ...next, touched: true });
             }}
           />
-        </label>
 
+          <label className="azu-field">
+            <span>Notes (optional)</span>
+            <textarea
+              className="azu-input"
+              rows={2}
+              value={description}
+              onChange={(e) => {
+                setDescription(e.target.value);
+              }}
+            />
+          </label>
+        </div>
         {error && (
           <p className="azu-error" role="alert">
             {error}
           </p>
         )}
-        <button
-          type="submit"
-          className="azu-button"
-          disabled={title === '' || titleError !== null || busy}
-        >
-          Add
-        </button>
+        <div className="azu-submit-bar">
+          <button
+            type="submit"
+            className="azu-button azu-submit"
+            disabled={title === '' || titleError !== null || busy}
+          >
+            Add
+          </button>
+        </div>
       </form>
     </Sheet>
   );

@@ -39,6 +39,27 @@ describe('Phase 1 screens on the real api', () => {
     expect(screen.getByText(/\+\d+ XP today/).textContent).not.toBe('+0 XP today');
   });
 
+  it('keeps a finished task in its place and announces the daily sweep', async () => {
+    await boot();
+    await quickAdd('Water plants today');
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark Water plants done' }));
+    await screen.findByText('Daily sweep!');
+    expect(screen.getByRole('button', { name: 'Mark Water plants not done' })).toBeTruthy();
+  });
+
+  it('ticks a habit off from the Habits tab, and back', async () => {
+    const env = await boot();
+    await quickAdd('Read every day');
+    fireEvent.click(screen.getByRole('button', { name: 'Habits' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark Read done today' }));
+    await screen.findByText('1 of 1 done today');
+    const states = () =>
+      env.raw.prepare('SELECT state AS s FROM task_occurrences WHERE deleted_at_utc IS NULL').all();
+    expect(states()).toEqual([{ s: 'done' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Read not done today' }));
+    await screen.findByText('0 of 1 done today');
+  });
+
   it('fills the fields from the title before creating anything', async () => {
     const env = await boot();
     fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
