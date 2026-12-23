@@ -6,9 +6,13 @@
 pub mod cloud_sync;
 pub mod crypto;
 pub mod drive;
+pub mod firebase;
+pub mod keyslot;
 pub mod memory;
 pub mod oauth;
+pub mod project;
 mod store;
+pub mod supabase;
 #[cfg(test)]
 mod test_http;
 

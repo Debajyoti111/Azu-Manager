@@ -70,6 +70,9 @@ pub enum CloudError {
     Server(String),
     #[error("The cloud sent an unexpected answer ({0}).")]
     Protocol(String),
+    /// Something the person has to fix in their own project; the text says what.
+    #[error("{0}")]
+    Setup(String),
 }
 
 impl CloudError {
@@ -84,6 +87,7 @@ impl CloudError {
             CloudError::Cancelled => "cancelled",
             CloudError::Server(_) => "server",
             CloudError::Protocol(_) => "protocol",
+            CloudError::Setup(_) => "setup",
         }
     }
 }

@@ -43,7 +43,7 @@ impl Default for Retry {
 }
 
 impl Retry {
-    fn run<T>(
+    pub(crate) fn run<T>(
         &self,
         cancel: &Cancel,
         mut f: impl FnMut() -> Result<T, CloudError>,
@@ -304,11 +304,23 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
         Ok(all)
     }
 
-    /// Publishes a wrapped sync key. A device writes one slot, at seq 0.
+    /// Publishes a wrapped data key under a device's own id, at seq 0.
     pub fn put_key_slot(&self, device_id: &str, body: &[u8]) -> Result<(), CloudError> {
-        let id = self.id(device_id, Kind::KeySlot, 0)?;
+        self.put_slot(device_id, 0, body)
+    }
+
+    /// Writes a key slot. An existing one at the same place is kept.
+    pub fn put_slot(&self, device_id: &str, seq: u64, body: &[u8]) -> Result<(), CloudError> {
+        let id = self.id(device_id, Kind::KeySlot, seq)?;
         self.retry
             .run(self.cancel, || self.store.put(&id, body, self.cancel))
+    }
+
+    /// Removes a device id's key slots with `seq <= upto`.
+    pub fn delete_slots(&self, device_id: &str, upto: u64) -> Result<(), CloudError> {
+        let id = self.id(device_id, Kind::KeySlot, upto)?;
+        self.retry
+            .run(self.cancel, || self.store.delete_upto(&id, self.cancel))
     }
 
     /// Deletes everything stored for the profile ("Keep this device's data"). Key slots go

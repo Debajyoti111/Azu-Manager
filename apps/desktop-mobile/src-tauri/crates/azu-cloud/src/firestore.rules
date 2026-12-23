@@ -1,0 +1,40 @@
+rules_version = '2';
+// Questline sync storage. Paste into Firestore Database, Rules, then Publish.
+// Questline encrypts everything before it arrives; these rules keep each account to its own data.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/profiles/{pid} {
+      function mine() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      allow read, delete: if mine();
+      allow create: if mine()
+        && request.resource.data.keys().hasOnly(['username'])
+        && request.resource.data.username is string
+        && request.resource.data.username.size() <= 64;
+
+      match /devices/{did} {
+        allow read, delete: if mine();
+        allow create: if mine() && request.resource.data.keys().size() == 0;
+
+        match /{kind}/{seq} {
+          allow read, delete: if mine();
+          allow create: if mine()
+            && kind in ['ops', 'snapshot', 'device', 'keyslot', 'invite']
+            && request.resource.data.keys().hasOnly(['body', 'parts', 'hash'])
+            && request.resource.data.body is bytes
+            && request.resource.data.body.size() <= 700000;
+
+          match /more/{part} {
+            allow read, delete: if mine();
+            allow create: if mine()
+              && request.resource.data.keys().hasOnly(['body'])
+              && request.resource.data.body is bytes
+              && request.resource.data.body.size() <= 700000;
+          }
+        }
+      }
+    }
+  }
+}

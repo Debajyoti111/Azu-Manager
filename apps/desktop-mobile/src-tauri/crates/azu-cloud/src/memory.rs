@@ -38,6 +38,11 @@ impl MemoryStore {
             .extend(std::iter::repeat_with(|| None).take(calls));
     }
 
+    /// Drops the failures that have not happened yet.
+    pub fn heal(&self) {
+        self.inner().failures.clear();
+    }
+
     pub fn lose_next_ack(&self, error: CloudError) {
         self.inner().lost_acks.push_back(Some(error));
     }
