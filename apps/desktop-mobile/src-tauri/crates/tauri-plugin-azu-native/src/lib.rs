@@ -46,6 +46,13 @@ impl<R: Runtime> AzuNative<R> {
             serde_json::json!({ "name": suggested_name, "mime": mime }),
         )
     }
+    /// Opens a web page in the person's browser. The caller has checked the address.
+    pub fn open_link(&self, url: &str) -> Result<(), Error> {
+        let _: serde_json::Value = self
+            .handle
+            .run_mobile_plugin("openLink", serde_json::json!({ "url": url }))?;
+        Ok(())
+    }
     /// ACTION_OPEN_DOCUMENT, opened for reading.
     pub fn open_document(&self, mime: &str) -> Result<i32, Error> {
         self.fd("openDocument", serde_json::json!({ "mime": mime }))
@@ -134,6 +141,9 @@ impl<R: Runtime> AzuNative<R> {
 
 #[cfg(not(target_os = "android"))]
 impl<R: Runtime> AzuNative<R> {
+    pub fn open_link(&self, _: &str) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
     pub fn create_document(&self, _: &str, _: &str) -> Result<i32, Error> {
         Err(Error::Unsupported)
     }

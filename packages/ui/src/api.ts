@@ -1,4 +1,6 @@
 import type {
+  Attachment,
+  AttachmentOwner,
   CivilDate,
   Milestone,
   MilestoneDraft,
@@ -7,10 +9,15 @@ import type {
   DomainError,
   EntityId,
   HabitView,
+  LinkDraft,
+  LogsView,
   NewReminder,
   NewTask,
   Project,
   ProjectDraft,
+  ProjectEdit,
+  ProjectLink,
+  ProjectPage,
   ProjectView,
   Reminder,
   QuickAddContext,
@@ -21,6 +28,8 @@ import type {
   TaskEdit,
   TesterFacts,
   TodayView,
+  TrashItem,
+  TreeRoot,
 } from '@azu/core';
 
 /** What the device allows for reminders (§8.1.1); absent where the platform has none yet. */
@@ -525,6 +534,17 @@ export interface TaskDetail {
   readonly todayState: 'done' | 'skipped' | null;
 }
 
+/** A file the person picked, read into memory. */
+export interface PickedFile {
+  readonly name: string;
+  readonly mime: string;
+  readonly bytes: Uint8Array;
+  readonly width?: number;
+  readonly height?: number;
+  /** A small `data:` picture for lists. */
+  readonly thumb?: string;
+}
+
 /**
  * Everything the screens need, injected by the app (§2: ui never touches Tauri or storage).
  * Queries read; commands are core TaskService workflows, each one transaction.
@@ -540,8 +560,8 @@ export interface AzuApi {
   projects(): Promise<ProjectView[]>;
   projectTasks(projectId: EntityId): Promise<Task[]>;
   inbox(): Promise<Task[]>;
-  /** Deleted tasks that can still be restored. */
-  trash(): Promise<Task[]>;
+  /** What can still be restored, newest first. */
+  trash(): Promise<TrashItem[]>;
   search(text: string): Promise<Task[]>;
   stats(): Promise<StatsView>;
   /** XP per day, oldest first, ending today. */
@@ -550,30 +570,80 @@ export interface AzuApi {
 
   createTask(input: NewTask): Promise<Result<Task, DomainError>>;
   updateTask(id: EntityId, edit: TaskEdit): Promise<Result<Task, DomainError>>;
-  setCompleted(id: EntityId, completed: boolean): Promise<Result<Task, DomainError>>;
+  /**
+   * A task with open subtasks answers `open_subtasks`, unless `withSubtasks` finishes them too.
+   */
+  setCompleted(
+    id: EntityId,
+    completed: boolean,
+    withSubtasks?: boolean,
+  ): Promise<Result<Task, DomainError>>;
+  /** Moves a one-off task on the board; `completed` follows the same rule as `setCompleted`. */
+  setStage(
+    id: EntityId,
+    stage: 'pending' | 'in_progress' | 'completed',
+    withSubtasks?: boolean,
+  ): Promise<Result<Task, DomainError>>;
   setOccurrence(
     id: EntityId,
     date: CivilDate,
     state: 'done' | 'skipped' | null,
   ): Promise<Result<null, DomainError>>;
   deleteTask(id: EntityId): Promise<Result<null, DomainError>>;
-  restoreTask(id: EntityId): Promise<Result<null, DomainError>>;
   addSubtask(taskId: EntityId, text: string): Promise<Result<Subtask, DomainError>>;
   setSubtaskDone(
     taskId: EntityId,
     subtaskId: EntityId,
     done: boolean,
   ): Promise<Result<null, DomainError>>;
+  renameSubtask(
+    taskId: EntityId,
+    subtaskId: EntityId,
+    text: string,
+  ): Promise<Result<null, DomainError>>;
+  deleteSubtask(taskId: EntityId, subtaskId: EntityId): Promise<Result<null, DomainError>>;
   createProject(draft: ProjectDraft): Promise<Result<Project, DomainError>>;
+  updateProject(id: EntityId, edit: ProjectEdit): Promise<Result<Project, DomainError>>;
+  /** Everything on a project's page; null once it is deleted. */
+  projectPage(id: EntityId): Promise<ProjectPage | null>;
+  removeCover(projectId: EntityId): Promise<Result<null, DomainError>>;
   milestones(projectId: EntityId): Promise<Milestone[]>;
+  updateMilestone(id: EntityId, draft: MilestoneDraft): Promise<Result<Milestone, DomainError>>;
+  setMilestoneDone(id: EntityId, done: boolean): Promise<Result<Milestone, DomainError>>;
+  /** Adds a link to a project, or with `id` changes it. */
+  saveLink(
+    projectId: EntityId,
+    draft: LinkDraft,
+    id?: EntityId,
+  ): Promise<Result<ProjectLink, DomainError>>;
+  /** Moves a project, milestone, log, file or link to the Trash, with what is in it. */
+  remove(root: Exclude<TreeRoot, { type: 'task' }>): Promise<Result<null, DomainError>>;
+  /** Brings anything back from the Trash. */
+  restore(root: TreeRoot): Promise<Result<null, DomainError>>;
+
+  /** The Logs tab, without the texts. */
+  logs(): Promise<LogsView>;
+  note(id: EntityId): Promise<Note | null>;
+  /** A diary's pages with their texts, by day. */
+  pages(diaryId: EntityId): Promise<Note[]>;
+  /** Every log with its whole text. */
   notes(): Promise<Note[]>;
-  /** Creates a note, or with `id` updates it. */
+  /** Creates a note, diary or page, or with `id` changes the fields the draft has. */
   saveNote(draft: NoteDraft, id?: EntityId): Promise<Result<Note, DomainError>>;
-  setNoteDeleted(id: EntityId, deleted: boolean): Promise<Result<null, DomainError>>;
   createMilestone(
     projectId: EntityId,
     draft: MilestoneDraft,
   ): Promise<Result<Milestone, DomainError>>;
+  /** Stores a file with a project, or a picture in a log or on a project. */
+  addFile(owner: AttachmentOwner, file: PickedFile): Promise<Result<Attachment, DomainError>>;
+  /** Bytes used by the files of this profile; the limit is `ATTACHMENT.maxTotal`. */
+  fileUsage(): Promise<number>;
+  /** The picture as a `data:` URL; null when it is gone or has not fully arrived from sync. */
+  picture(id: EntityId): Promise<string | null>;
+  /** Saves a copy where the person picks. `value` is false when they cancel. */
+  saveFile(id: EntityId): Promise<ValueResult<boolean>>;
+  /** Opens a web page in the browser, outside the app. */
+  openLink(url: string): Promise<AccountResult>;
   addReminder(taskId: EntityId, input: NewReminder): Promise<Result<Reminder, DomainError>>;
   deleteReminder(taskId: EntityId, reminderId: EntityId): Promise<Result<null, DomainError>>;
   /** First run on this device with nothing created yet (§11.1 item 8). */
@@ -613,5 +683,7 @@ export function errorText(e: DomainError): string {
       return `That ${e.entity} no longer exists.`;
     case 'range_conflict':
       return e.conflicts.map((c) => c.reason).join(' ');
+    case 'open_subtasks':
+      return 'Finish its open steps first.';
   }
 }

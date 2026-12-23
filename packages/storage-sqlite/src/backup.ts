@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { strFromU8, strToU8, unzipSync, zipSync, type Unzipped } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync, type Unzipped, type Zippable } from 'fflate';
 import type { SqlValue } from './driver.js';
 import type { MigrationTarget } from './migrate.js';
 
@@ -75,7 +75,7 @@ export function schemaVersionOf(db: MigrationTarget): number {
 /** Reads every archived table; the caller holds a read transaction for one snapshot. */
 export function exportBackup(db: MigrationTarget, appVersion: string, nowUtc: number): Uint8Array {
   const files: Manifest['files'] = {};
-  const zip: Record<string, Uint8Array> = {};
+  const zip: Zippable = {};
   for (const table of BACKUP_TABLES) {
     // The clocks table has no rowid.
     const order = table === 'field_clocks' ? 'entity_type, entity_id, field' : 'rowid';
@@ -90,7 +90,8 @@ export function exportBackup(db: MigrationTarget, appVersion: string, nowUtc: nu
     );
     const path = `data/${table}.jsonl`;
     files[path] = { sha256: hex(body), rows: rows.length };
-    zip[path] = body;
+    // Files are mostly compressed already; the reader refuses an entry that shrank too well.
+    zip[path] = table === 'attachment_chunks' ? [body, { level: 0 }] : body;
   }
   const manifest: Manifest = {
     formatVersion: BACKUP_FORMAT_VERSION,

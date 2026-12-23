@@ -30,15 +30,22 @@ export class LogService {
       const old = id === undefined ? null : await uow.getNote(id);
       if (id !== undefined && old?.deletedAtUtc !== null)
         return err({ kind: 'not_found', entity: 'note', id });
-      const fixed = old && {
-        kind: old.kind,
-        ...(old.bookId === null ? {} : { bookId: old.bookId }),
-        ...((draft.pageDate ?? old.pageDate)
-          ? { pageDate: draft.pageDate ?? (old.pageDate as NonNullable<Note['pageDate']>) }
-          : {}),
-      };
-      const { bookId: _, ...rest } = draft;
-      const checked = validateNoteDraft(fixed ? { ...rest, ...fixed } : draft);
+      const pageDate = draft.pageDate ?? old?.pageDate;
+      const checked = validateNoteDraft(
+        old
+          ? {
+              title: draft.title,
+              kind: old.kind,
+              ...(old.bookId === null ? {} : { bookId: old.bookId }),
+              ...(pageDate ? { pageDate } : {}),
+              subtitle: draft.subtitle ?? old.subtitle,
+              body: draft.body ?? old.body,
+              format: draft.format ?? old.format,
+              pinned: draft.pinned ?? old.pinned,
+              projectId: draft.projectId === undefined ? old.projectId : draft.projectId,
+            }
+          : draft,
+      );
       if (!checked.ok) return checked;
       const d = checked.value;
       const kind = d.kind ?? 'note';
@@ -48,7 +55,7 @@ export class LogService {
           return err({ kind: 'not_found', entity: 'diary', id: d.bookId });
       }
       const projectId =
-        kind === 'page' ? null : d.projectId !== undefined ? d.projectId : (old?.projectId ?? null);
+        kind === 'page' ? null : (d.projectId ?? null);
       if (projectId !== null && projectId !== old?.projectId) {
         const p = await uow.getProject(projectId);
         if (p?.deletedAtUtc !== null)
@@ -65,10 +72,10 @@ export class LogService {
         pageDate: d.pageDate ?? null,
         projectId,
         title: d.title,
-        subtitle: (d.subtitle ?? old?.subtitle ?? '').trim(),
-        body: d.body ?? old?.body ?? '',
-        format: d.format ?? old?.format ?? 'plain',
-        pinned: d.pinned ?? old?.pinned ?? false,
+        subtitle: (d.subtitle ?? '').trim(),
+        body: d.body ?? '',
+        format: d.format ?? 'plain',
+        pinned: d.pinned ?? false,
         updatedAtUtc: uow.nowUtcMs,
         hlc,
       };

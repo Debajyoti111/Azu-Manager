@@ -69,6 +69,11 @@ class ClearTokenArgs {
 }
 
 @InvokeArg
+class OpenLinkArgs {
+  var url: String? = null
+}
+
+@InvokeArg
 class ShareArgs {
   var text: String? = null
 }
@@ -292,6 +297,19 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
       activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()))
     }
     invoke.resolve()
+  }
+
+  /** A web page in the browser, outside the app (called from Rust only, which checks it too). */
+  @Command
+  fun openLink(invoke: Invoke) {
+    val uri = Uri.parse(invoke.parseArgs(OpenLinkArgs::class.java).url ?: "")
+    if (uri.scheme != "https" && uri.scheme != "http") return invoke.reject("not a web address", "invalid")
+    try {
+      activity.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+      invoke.resolve()
+    } catch (e: android.content.ActivityNotFoundException) {
+      invoke.reject("no browser is installed", "unsupported")
+    }
   }
 
   // ---- Documents and the backup folder (called from Rust only) ----

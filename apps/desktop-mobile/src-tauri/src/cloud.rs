@@ -458,28 +458,8 @@ mod provider {
     }
 
     fn open_browser(url: &str) -> Result<(), CloudError> {
-        use windows::Win32::UI::Shell::ShellExecuteW;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        use windows::core::{PCWSTR, w};
-        let wide: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
-        // SAFETY: every pointer is null or a NUL-terminated string that outlives the call. The
-        // URL is built by `oauth::Client` from constants and percent-encoded values.
-        let r = unsafe {
-            ShellExecuteW(
-                None,
-                w!("open"),
-                PCWSTR(wide.as_ptr()),
-                PCWSTR::null(),
-                PCWSTR::null(),
-                SW_SHOWNORMAL,
-            )
-        };
-        // ShellExecute reports success as a value above 32.
-        if r.0 as isize > 32 {
-            Ok(())
-        } else {
-            Err(CloudError::Protocol("could not open the browser".into()))
-        }
+        crate::files::open_in_browser(url)
+            .map_err(|_| CloudError::Protocol("could not open the browser".into()))
     }
 
     /// Signs in and returns what to save, plus the first access token.
@@ -1372,11 +1352,12 @@ pub struct PulledBatch {
 pub struct PullResult {
     batches: Vec<PulledBatch>,
     problems: usize,
+    /// Call again from where these batches end.
+    more: bool,
 }
 
 /// Other devices' batches after `cursors`, decrypted and verified. During a connect or a move
-/// (a key is unlocked for that remote but not confirmed) this reads everything, for the
-/// consent screen. `leaving` reads the old remote before a move.
+/// (a key is unlocked for that remote but not confirmed) this device has no id there yet. `leaving` reads the old remote before a move.
 #[tauri::command]
 pub async fn cloud_pull<R: Runtime>(
     app: AppHandle<R>,
@@ -1395,7 +1376,7 @@ pub async fn cloud_pull<R: Runtime>(
             Some(x) if !x.remote_exists || x.needs_key => Default::default(),
             Some(x) => ctx
                 .session(&*store, &x.profile_id)
-                .pull(&x.key, None, &HashMap::new())?,
+                .pull(&x.key, None, &cursors)?,
             None => {
                 let k = ctx.check(&*store, next, leaving)?;
                 ctx.session(&*store, &k.profile_id).pull(
@@ -1408,6 +1389,7 @@ pub async fn cloud_pull<R: Runtime>(
         let mut out = PullResult {
             batches: Vec::with_capacity(pulled.batches.len()),
             problems: pulled.problems.len(),
+            more: pulled.more,
         };
         for b in pulled.batches {
             let payload = String::from_utf8(b.plain).map_err(|_| {

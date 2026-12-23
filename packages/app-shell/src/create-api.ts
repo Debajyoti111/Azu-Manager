@@ -1,9 +1,14 @@
 import {
   addDays,
+  ATTACHMENT,
   diffDays,
   effectiveToday,
+  isPicture,
+  LogService,
+  ProjectService,
   utcToLocal,
   TaskService,
+  webUrl,
   type CivilDate,
   type ClockPort,
   type DateOrder,
@@ -14,6 +19,14 @@ import {
   type WallTime,
 } from '@azu/core';
 import {
+  loadAttachment,
+  loadAttachmentChunks,
+  loadFileUsage,
+  loadLogs,
+  loadNote,
+  loadPages,
+  loadProjectPage,
+  purgeFiles,
   loadHabits,
   loadInbox,
   loadTrash,
@@ -39,11 +52,13 @@ import type {
   AccountProfile,
   AgentLevel,
   AgentsApi,
+  AccountResult,
   AccountsApi,
   LanSyncApi,
   ThemeMode,
   SyncSessionApi,
   ThemePref,
+  ValueResult,
 } from '@azu/ui';
 import { runAgentTool, changesData, type AgentOutcome } from './agent-handler.js';
 import { createCloudSync, watchWrites, type CloudWire } from './cloud-sync.js';
@@ -67,6 +82,42 @@ export function memoryPrefs(initial: Record<string, string> = {}): PrefsPort {
   return { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) };
 }
 
+/** What leaves the app: a web page to the browser, a copy of a file to where the person picks. */
+export interface OutsidePort {
+  /** `url` has passed `webUrl`. Rejects when nothing can open it. */
+  openLink(url: string): Promise<void>;
+  /** False when the person cancels. `parts` reads the bytes, for a platform that needs them. */
+  saveFile(
+    file: { readonly id: EntityId; readonly name: string; readonly mime: string },
+    parts: () => Promise<readonly string[]>,
+  ): Promise<boolean>;
+}
+
+const NOT_ARRIVED = 'Part of this file has not arrived from your other device yet.';
+
+const failed = (e: unknown): Extract<AccountResult, { ok: false }> => {
+  const x = e as { code?: unknown; message?: unknown } | null;
+  return {
+    ok: false,
+    code: typeof x?.code === 'string' ? x.code : 'internal',
+    message: typeof x?.message === 'string' ? x.message : String(e),
+  };
+};
+
+/** Cut so that the parts join into one valid base64 text (`ATTACHMENT.chunkBytes`). */
+function base64Parts(bytes: Uint8Array): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < bytes.length; i += ATTACHMENT.chunkBytes) {
+    const part = bytes.subarray(i, i + ATTACHMENT.chunkBytes);
+    let text = '';
+    // In steps: a call takes only so many arguments.
+    for (let j = 0; j < part.length; j += 8192)
+      text += String.fromCharCode(...part.subarray(j, j + 8192));
+    out.push(btoa(text));
+  }
+  return out;
+}
+
 export interface ApiDeps {
   readonly db: SqliteExecutor;
   readonly clock: ClockPort;
@@ -78,6 +129,7 @@ export interface ApiDeps {
   readonly backups?: BackupsApi;
   readonly device?: DeviceApi;
   readonly prefs?: PrefsPort;
+  readonly outside?: OutsidePort;
   /** Wi-Fi sync (Tauri only); the web build leaves it out and has file backup only. */
   readonly lanSync?: { readonly lan: LanSyncApi; readonly wire: LanWire };
   /** Cloud sync (Tauri only). */
@@ -141,8 +193,12 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
         cloud.noteLocalChange();
       })
     : deps.db;
+  // Before the first download, which stores parts of files ahead of the rows that name them.
+  const purged = purgeFiles(deps.db, clock.nowUtcMs()).catch((e: unknown) => {
+    console.error('old deleted files were not cleared', e);
+  });
   if (cloud) {
-    void cloud.start();
+    void purged.then(() => cloud.start());
     cloud.onRemoteRows(() => {
       deps.onRemindersMayChange?.([]);
     });
@@ -177,8 +233,16 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
   // First-run state belongs to each account: a new account gets the welcome steps too.
   const onboarded = deps.account ? `${ONBOARDED}.${profile.id}` : ONBOARDED;
   const developer = deps.account ? `${DEVELOPER}.${profile.id}` : DEVELOPER;
+  const storage = new SqliteStore(db, clock);
+  const projects = new ProjectService({ storage, clock, ids: deps.ids });
+  const logs = new LogService({ storage, ids: deps.ids });
+  /** What is in a project includes tasks with reminders. */
+  const remindersFollow = <T extends { readonly ok: boolean }>(r: T): T => {
+    if (r.ok) deps.onRemindersMayChange?.([]);
+    return r;
+  };
   const service = new TaskService({
-    storage: new SqliteStore(db, clock),
+    storage,
     clock,
     ids: deps.ids,
     dayStartsAt: deps.dayStartsAt,
@@ -241,18 +305,79 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     task: (id) => loadTaskDetail(db, id, today()),
     createTask: (input) => service.createTask(input),
     updateTask: (id, edit) => service.updateTask(id, edit),
-    setCompleted: (id, completed) => service.setCompleted(id, completed),
+    setCompleted: (id, completed, all) => service.setCompleted(id, completed, all),
+    setStage: (id, stage, all) => service.setStage(id, stage, all),
     setOccurrence: (id, date, state) => service.setOccurrence(id, date, state),
     deleteTask: (id) => service.deleteTask(id),
-    restoreTask: (id) => service.restoreTask(id),
     addSubtask: (taskId, text) => service.addSubtask(taskId, text),
     setSubtaskDone: (taskId, subtaskId, done) => service.setSubtaskDone(taskId, subtaskId, done),
-    createProject: (draft) => service.createProject(draft),
+    renameSubtask: (taskId, subtaskId, text) => service.renameSubtask(taskId, subtaskId, text),
+    deleteSubtask: (taskId, subtaskId) => service.deleteSubtask(taskId, subtaskId),
+    createProject: (draft) => projects.createProject(draft),
+    updateProject: (id, edit) => projects.updateProject(id, edit),
+    projectPage: (id) => loadProjectPage(db, id),
+    removeCover: (id) => projects.removeCover(id),
     milestones: (projectId) => loadMilestones(db, projectId),
+    createMilestone: (projectId, draft) => projects.createMilestone(projectId, draft),
+    updateMilestone: (id, draft) => projects.updateMilestone(id, draft),
+    setMilestoneDone: (id, done) => projects.setMilestoneDone(id, done),
+    saveLink: (projectId, draft, id) => projects.saveLink(projectId, draft, id),
+    remove: async (root) => {
+      const r = await projects.remove(root);
+      return root.type === 'project' ? remindersFollow(r) : r;
+    },
+    restore: async (root) =>
+      root.type === 'task'
+        ? service.restoreTask(root.id)
+        : root.type === 'project'
+          ? remindersFollow(await projects.restore(root))
+          : projects.restore(root),
+    logs: () => loadLogs(db, today()),
+    note: (id) => loadNote(db, id),
+    pages: (id) => loadPages(db, id),
     notes: () => loadNotes(db),
-    saveNote: (draft, id) => service.saveNote(draft, id),
-    setNoteDeleted: (id, deleted) => service.setNoteDeleted(id, deleted),
-    createMilestone: (projectId, draft) => service.createMilestone(projectId, draft),
+    saveNote: (draft, id) => logs.saveNote(draft, id),
+    addFile: (owner, { bytes, ...file }) =>
+      // Refused by its size before the work of encoding it.
+      logs.addAttachment(owner, {
+        ...file,
+        size: bytes.length,
+        chunks: bytes.length > ATTACHMENT.maxFile ? [] : base64Parts(bytes),
+      }),
+    fileUsage: () => loadFileUsage(db),
+    async picture(id) {
+      const a = await loadAttachment(db, id);
+      if (!a || !isPicture(a.mime)) return null;
+      const parts = await loadAttachmentChunks(db, id, a.chunkCount);
+      return parts && `data:${a.mime};base64,${parts.join('')}`;
+    },
+    async saveFile(id): Promise<ValueResult<boolean>> {
+      if (!deps.outside)
+        return { ok: false, code: 'unavailable', message: 'Files cannot be saved here.' };
+      try {
+        const a = await loadAttachment(db, id);
+        if (!a) return { ok: false, code: 'not_found', message: 'That file no longer exists.' };
+        const value = await deps.outside.saveFile(a, async () => {
+          const parts = await loadAttachmentChunks(db, id, a.chunkCount);
+          if (!parts) throw new Error(NOT_ARRIVED);
+          return parts;
+        });
+        return { ok: true, value };
+      } catch (e) {
+        return failed(e);
+      }
+    },
+    async openLink(text) {
+      const url = webUrl(text);
+      if (!url || !deps.outside)
+        return { ok: false, code: 'invalid', message: 'This is not a web address.' };
+      try {
+        await deps.outside.openLink(url);
+        return { ok: true };
+      } catch (e) {
+        return failed(e);
+      }
+    },
     addReminder: (taskId, input) => service.addReminder(taskId, input),
     deleteReminder: (taskId, reminderId) => service.deleteReminder(taskId, reminderId),
     async onboardingNeeded() {

@@ -147,14 +147,16 @@ fn a_merge_of_remote_rows_runs_under_the_authorizer() {
     let tx = db.tx_begin().unwrap();
     let h = Some(tx);
     db.exec("PRAGMA defer_foreign_keys = ON", &[], h).unwrap();
-    let cols = db
-        .query("PRAGMA table_info(\"projects\")", &[], h)
-        .unwrap();
+    let cols = db.query("PRAGMA table_info(\"projects\")", &[], h).unwrap();
     assert!(cols.iter().any(|c| c["name"] == json!("title")));
     insert_project(&db, "p1", h);
     // A row that breaks a CHECK fails alone: the merge catches it and carries on.
     let err = db
-        .exec("UPDATE projects SET status = 'nonsense' WHERE id = 'p1'", &[], h)
+        .exec(
+            "UPDATE projects SET status = 'nonsense' WHERE id = 'p1'",
+            &[],
+            h,
+        )
         .unwrap_err();
     assert_eq!(err.code(), "constraint");
     let broken = db

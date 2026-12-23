@@ -202,6 +202,7 @@ dependencies = [
  "azu-cloud",
  "azu-db",
  "azu-sync",
+ "base64 0.22.1",
  "chacha20poly1305",
  "getrandom 0.4.4",
  "hex",

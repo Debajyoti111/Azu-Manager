@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { FiringEvent } from '@azu/storage-sqlite';
 import type { DeviceApi, DeviceInfo, NotificationsApi } from '@azu/ui';
-import type { MirrorEntry } from '@azu/app-shell';
+import type { MirrorEntry, OutsidePort } from '@azu/app-shell';
 
 export type { MirrorEntry } from '@azu/app-shell';
 
@@ -63,4 +63,12 @@ export const androidDevice: DeviceApi = {
   openAppSettings: async () => {
     await invoke('plugin:azu-native|open_app_settings');
   },
+};
+
+/** Links open in the system browser; Rust reads a stored file itself and shows the picker. */
+export const nativeOutside: OutsidePort = {
+  openLink: async (url) => {
+    await invoke('open_link', { url });
+  },
+  saveFile: ({ id }) => invoke<boolean>('save_attachment', { id }),
 };

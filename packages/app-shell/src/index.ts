@@ -4,6 +4,7 @@ export {
   savedTheme,
   type AgentNative,
   type ApiDeps,
+  type OutsidePort,
   type PrefsPort,
 } from './create-api.js';
 export { runSyncSession, syncSessionApi, type LanWire } from './lan-sync.js';

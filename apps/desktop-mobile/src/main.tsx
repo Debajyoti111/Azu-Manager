@@ -14,7 +14,7 @@ import {
   type PrefsPort,
 } from '@azu/app-shell';
 import { tauriExecutor } from './adapters/tauri-executor.js';
-import { androidDevice, androidNotifications, native } from './adapters/native.js';
+import { androidDevice, androidNotifications, native, nativeOutside } from './adapters/native.js';
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 import { invoke } from '@tauri-apps/api/core';
@@ -115,6 +115,7 @@ async function boot(intro: boolean): Promise<void> {
     dayStartsAt: defaultDayStartsAt,
     onRemindersMayChange: sync,
     prefs: webviewPrefs,
+    outside: nativeOutside,
     account: { profile, accounts: tauriAccounts },
     backups: tauriBackups,
     lanSync: tauriLanSync(android),

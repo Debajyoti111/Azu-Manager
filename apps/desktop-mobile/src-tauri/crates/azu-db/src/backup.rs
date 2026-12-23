@@ -34,6 +34,9 @@ pub const TABLES: &[&str] = &[
     "task_occurrences",
     "reminders",
     "xp_awards",
+    "attachments",
+    CHUNKS,
+    "project_links",
     "sync_changelog",
     CLOCKS,
 ];
@@ -43,7 +46,12 @@ pub const TABLES: &[&str] = &[
 /// and older apps (which refuse a path they do not know) are unaffected otherwise.
 const CLOCKS: &str = "field_clocks";
 
-/// Bounds for one archive. A real Phase 1 backup is a few megabytes at most.
+/// The bytes of files, as base64. Stored without compression: photos do not shrink, and an
+/// empty-looking file would shrink so well that the ratio check refuses the whole backup.
+const CHUNKS: &str = "attachment_chunks";
+
+/// Bounds for one archive. Files are its largest part: a profile keeps at most 120 MB, a third
+/// more as base64.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     pub max_entries: usize,
@@ -59,8 +67,8 @@ impl Default for Limits {
     fn default() -> Self {
         Limits {
             max_entries: TABLES.len() + 1,
-            max_entry_bytes: 64 << 20,
-            max_total_bytes: 256 << 20,
+            max_entry_bytes: 256 << 20,
+            max_total_bytes: 512 << 20,
             max_ratio: 100,
             ratio_floor_bytes: 64 << 10,
             max_rows: 1_000_000,
@@ -150,7 +158,12 @@ pub fn export(
                 rows: count,
             },
         );
-        zip.start_file(path, opts).map_err(zip_err)?;
+        let method = if *table == CHUNKS {
+            opts.compression_method(CompressionMethod::Stored)
+        } else {
+            opts
+        };
+        zip.start_file(path, method).map_err(zip_err)?;
         zip.write_all(&body)?;
     }
 
@@ -414,7 +427,8 @@ fn build_restored(
              UNION ALL SELECT max(hlc) FROM milestones UNION ALL SELECT max(hlc) FROM tasks
              UNION ALL SELECT max(hlc) FROM subtasks UNION ALL SELECT max(hlc) FROM task_occurrences
              UNION ALL SELECT max(hlc) FROM reminders UNION ALL SELECT max(hlc) FROM xp_awards
-             UNION ALL SELECT max(hlc) FROM notes)",
+             UNION ALL SELECT max(hlc) FROM notes UNION ALL SELECT max(hlc) FROM attachments
+             UNION ALL SELECT max(hlc) FROM project_links)",
             [],
             |r| r.get(0),
         )?;

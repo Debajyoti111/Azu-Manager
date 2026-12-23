@@ -15,6 +15,8 @@ import {
   type NewReminder,
   type Note,
   type ReminderTrigger,
+  type TrashItem,
+  type TreeRoot,
   type Result,
   type Task,
   type TaskEdit,
@@ -57,6 +59,11 @@ function unwrap<T>(r: Result<T, DomainError>): T {
       throw new Refused('not_found', `There is no ${e.entity} with id ${e.id}.`);
     case 'range_conflict':
       throw invalid(e.conflicts.map((c) => c.reason).join('; '));
+    case 'open_subtasks':
+      throw new Refused(
+        'open_subtasks',
+        `These subtasks are still open: ${e.subtasks.join('; ')}. Ask the person, then finish them one by one or call again with include_subtasks true.`,
+      );
   }
 }
 
@@ -218,6 +225,7 @@ function taskOut(t: Task, names: Names): Record<string, unknown> {
     title: t.title,
     type: habit ? 'habit' : 'task',
     done: habit ? null : t.status === 'completed',
+    in_progress: t.status === 'in_progress' ? true : null,
     schedule: describeSchedule(t.schedule),
     ...scheduleFields(t.schedule),
     project_id: t.projectId,
@@ -234,7 +242,54 @@ function listOut(key: string, all: readonly unknown[], limit: number): Record<st
 const limitOf = (a: Args): number => a.optInt('limit', 1, 200) ?? 50;
 
 const noteOut = (n: Note, body: string): Record<string, unknown> =>
-  compact({ id: n.id, title: n.title, pinned: n.pinned, project_id: n.projectId, body });
+  compact({
+    id: n.id,
+    kind: n.kind,
+    title: n.title,
+    subtitle: n.subtitle || null,
+    pinned: n.pinned,
+    project_id: n.projectId,
+    diary_id: n.bookId,
+    date: n.pageDate,
+    format: n.format,
+    body,
+  });
+
+/** What a write answers: enough to find the log again, without repeating its text. */
+const savedNote = (n: Note): Record<string, unknown> => ({
+  note: compact({
+    id: n.id,
+    kind: n.kind,
+    title: n.title,
+    pinned: n.pinned,
+    diary_id: n.bookId,
+    date: n.pageDate,
+  }),
+});
+
+const TRASHABLE = {
+  project: 'project',
+  milestone: 'milestone',
+  file: 'attachment',
+  link: 'link',
+} as const satisfies Record<string, TreeRoot['type']>;
+
+/** Tasks and notes have tools of their own. */
+function rootOf(a: Args): { type: (typeof TRASHABLE)[keyof typeof TRASHABLE]; id: EntityId } {
+  const type = a.string('type');
+  const id = a.id('id');
+  if (!Object.hasOwn(TRASHABLE, type)) throw invalid('type is project, milestone, file or link');
+  return { type: TRASHABLE[type as keyof typeof TRASHABLE], id };
+}
+
+const trashOut = (i: TrashItem): Record<string, unknown> =>
+  compact({
+    id: i.root.id,
+    type: i.kind === 'attachment' ? 'file' : i.kind,
+    title: i.title,
+    from: i.from,
+    deleted_at: new Date(i.deletedAtUtc).toISOString(),
+  });
 
 const EXCERPT = 200;
 const excerpt = (text: string): string =>
@@ -251,7 +306,7 @@ async function liveTask(api: AzuApi, id: EntityId) {
 }
 
 async function liveNote(api: AzuApi, id: EntityId): Promise<Note> {
-  const note = (await api.notes()).find((n) => n.id === id);
+  const note = await api.note(id);
   if (!note) throw new Refused('not_found', `There is no note with id ${id}. It may be in Trash.`);
   return note;
 }
@@ -499,8 +554,9 @@ async function updateTask(api: AzuApi, a: Args): Promise<Record<string, unknown>
 
 async function setCompleted(api: AzuApi, a: Args, completed: boolean) {
   const id = a.id('task_id');
+  const all = completed ? (a.optBool('include_subtasks') ?? false) : false;
   a.end();
-  const task = unwrap(await api.setCompleted(id, completed));
+  const task = unwrap(await api.setCompleted(id, completed, all));
   const stats = await bestEffort(api.stats());
   return {
     ...(await savedTask(api, task)),
@@ -628,6 +684,42 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
       return listOut('milestones', milestones, limit);
     },
   },
+  get_project: {
+    level: 'read',
+    async run(api, a) {
+      const id = a.id('project_id');
+      a.end();
+      const page = await api.projectPage(id);
+      if (!page) throw new Refused('not_found', `There is no project with id ${id}.`);
+      const { project, milestones, openTasks, doneTasks, progress, next } = page.view;
+      return {
+        project: compact({
+          id,
+          title: project.title,
+          description: project.description || null,
+          start_date: project.dates.start,
+          end_date: project.dates.end,
+          open_tasks: openTasks,
+          done_tasks: doneTasks,
+          progress_percent: Math.round(progress * 100),
+          next_task: next,
+        }),
+        milestones: milestones.map((m) => ({
+          id: m.milestone.id,
+          short_name: m.milestone.shortName,
+          title: m.milestone.title,
+          start_date: m.milestone.start,
+          end_date: m.milestone.end,
+          open_tasks: m.openTasks,
+          done_tasks: m.doneTasks,
+          done: m.done,
+        })),
+        logs: page.logs.map((l) => ({ id: l.note.id, kind: l.note.kind, title: l.note.title })),
+        files: page.files.map((f) => ({ id: f.id, name: f.name, type: f.mime, bytes: f.size })),
+        links: page.links.map((l) => ({ id: l.id, title: l.title, url: l.url })),
+      };
+    },
+  },
   get_task: {
     level: 'read',
     async run(api, a) {
@@ -665,9 +757,12 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
     async run(api, a) {
       const query = a.optString('query')?.toLowerCase();
       const projectId = a.optId('project_id');
+      const diaryId = a.optId('diary_id');
       const limit = limitOf(a);
       a.end();
-      const notes = (await api.notes())
+      const notes = (diaryId === undefined ? await api.notes() : await api.pages(diaryId))
+        // Pages are listed by their diary, or when a search finds them.
+        .filter((n) => n.kind !== 'page' || diaryId !== undefined || Boolean(query))
         .filter((n) => projectId === undefined || n.projectId === projectId)
         .filter((n) => !query || `${n.title}\n${n.body}`.toLowerCase().includes(query))
         .map((n) => noteOut(n, excerpt(n.body)));
@@ -688,12 +783,7 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
     async run(api, a) {
       const limit = limitOf(a);
       a.end();
-      const names = await projectNames(api);
-      return listOut(
-        'tasks',
-        (await api.trash()).map((t) => taskOut(t, names)),
-        limit,
-      );
+      return listOut('items', (await api.trash()).map(trashOut), limit);
     },
   },
   get_stats: {
@@ -761,6 +851,29 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
       return { task_id: id, subtask_id: subtaskId, done };
     },
   },
+  rename_subtask: {
+    level: 'edit',
+    async run(api, a) {
+      const id = a.id('task_id');
+      const subtaskId = a.id('subtask_id');
+      const text = a.string('text');
+      a.end();
+      await liveTask(api, id);
+      unwrap(await api.renameSubtask(id, subtaskId, text));
+      return { task_id: id, subtask_id: subtaskId, text: text.trim() };
+    },
+  },
+  set_task_stage: {
+    level: 'edit',
+    async run(api, a) {
+      const id = a.id('task_id');
+      const stage = a.string('stage');
+      a.end();
+      if (stage !== 'todo' && stage !== 'doing') throw invalid('stage is todo or doing');
+      const task = unwrap(await api.setStage(id, stage === 'doing' ? 'in_progress' : 'pending'));
+      return savedTask(api, task);
+    },
+  },
   add_reminder: {
     level: 'edit',
     async run(api, a) {
@@ -798,6 +911,61 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
       };
     },
   },
+  update_project: {
+    level: 'edit',
+    async run(api, a) {
+      const id = a.id('project_id');
+      const title = a.optString('title');
+      const description = a.optString('description');
+      const start = a.optDate('start_date');
+      const end = a.patch('end_date', parseCivilDate);
+      a.end();
+      const { dates } = await liveProject(api, id);
+      const moves = start !== undefined || end !== undefined;
+      if (title === undefined && description === undefined && !moves)
+        throw invalid('give at least one field to change');
+      const p = unwrap(
+        await api.updateProject(id, {
+          ...(title === undefined ? {} : { title }),
+          ...(description === undefined ? {} : { description }),
+          ...(moves ? { dates: { start: start ?? dates.start, end: merged(end, dates.end) } } : {}),
+        }),
+      );
+      return {
+        project: compact({
+          id,
+          title: p.title,
+          start_date: p.dates.start,
+          end_date: p.dates.end,
+        }),
+      };
+    },
+  },
+  add_link: {
+    level: 'edit',
+    async run(api, a) {
+      const projectId = a.id('project_id');
+      const url = a.string('url');
+      const title = a.optString('title');
+      a.optString('request_id');
+      a.end();
+      const l = unwrap(
+        await api.saveLink(projectId, { url, ...(title === undefined ? {} : { title }) }),
+      );
+      return { link: { id: l.id, title: l.title, url: l.url, project_id: projectId } };
+    },
+  },
+  set_milestone_done: {
+    level: 'edit',
+    async run(api, a) {
+      const id = a.id('milestone_id');
+      const done = a.optBool('done');
+      a.end();
+      if (done === undefined) throw invalid('done is required');
+      unwrap(await api.setMilestoneDone(id, done));
+      return { milestone_id: id, done };
+    },
+  },
   create_milestone: {
     level: 'edit',
     async run(api, a) {
@@ -824,12 +992,35 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
     level: 'edit',
     async run(api, a) {
       const title = a.string('title');
+      const subtitle = a.optString('subtitle') ?? '';
       const body = a.optString('body') ?? '';
       const pinned = a.optBool('pinned') ?? false;
+      const kind = a.optString('kind') ?? 'note';
+      const projectId = a.optId('project_id') ?? null;
       a.optString('request_id');
       a.end();
-      const note = unwrap(await api.saveNote({ title, body, pinned, projectId: null }));
-      return { note: { id: note.id, title: note.title, pinned: note.pinned } };
+      if (kind !== 'note' && kind !== 'diary') throw invalid('kind is note or diary');
+      return savedNote(
+        unwrap(
+          await api.saveNote({ kind, title, subtitle, body, format: 'markdown', pinned, projectId }),
+        ),
+      );
+    },
+  },
+  add_diary_page: {
+    level: 'edit',
+    async run(api, a) {
+      const bookId = a.id('diary_id');
+      const pageDate = a.optDate('date') ?? api.quickAddContext().today;
+      const title = a.optString('title') ?? '';
+      const body = a.optString('body') ?? '';
+      a.optString('request_id');
+      a.end();
+      return savedNote(
+        unwrap(
+          await api.saveNote({ kind: 'page', bookId, pageDate, title, body, format: 'markdown' }),
+        ),
+      );
     },
   },
   update_note: {
@@ -837,24 +1028,26 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
     async run(api, a) {
       const id = a.id('note_id');
       const title = a.optString('title');
+      const subtitle = a.optString('subtitle');
       const body = a.optString('body');
       const pinned = a.optBool('pinned');
       a.end();
-      if (title === undefined && body === undefined && pinned === undefined)
+      if ([title, subtitle, body, pinned].every((v) => v === undefined))
         throw invalid('give at least one field to change');
       const old = await liveNote(api, id);
-      const note = unwrap(
-        await api.saveNote(
-          {
-            title: title ?? old.title,
-            body: body ?? old.body,
-            pinned: pinned ?? old.pinned,
-            projectId: old.projectId,
-          },
-          id,
+      return savedNote(
+        unwrap(
+          await api.saveNote(
+            {
+              title: title ?? old.title,
+              ...(subtitle === undefined ? {} : { subtitle }),
+              ...(body === undefined ? {} : { body }),
+              ...(pinned === undefined ? {} : { pinned }),
+            },
+            id,
+          ),
         ),
       );
-      return { note: { id: note.id, title: note.title, pinned: note.pinned } };
     },
   },
   restore_task: {
@@ -864,7 +1057,7 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
       a.end();
       const live = await api.task(id);
       if (live) return savedTask(api, live.task);
-      unwrap(await api.restoreTask(id));
+      unwrap(await api.restore({ type: 'task', id }));
       const back = await bestEffort(api.task(id));
       return back ? savedTask(api, back.task) : { task_id: id, restored: true };
     },
@@ -874,14 +1067,21 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
     async run(api, a) {
       const id = a.id('note_id');
       a.end();
-      let note = (await api.notes()).find((n) => n.id === id);
+      let note = await api.note(id);
       if (!note) {
-        unwrap(await api.setNoteDeleted(id, false));
-        note = (await bestEffort(api.notes()))?.find((n) => n.id === id);
+        unwrap(await api.restore({ type: 'note', id }));
+        note = await bestEffort(api.note(id));
       }
-      return note
-        ? { note: { id: note.id, title: note.title, pinned: note.pinned } }
-        : { note_id: id, restored: true };
+      return note ? savedNote(note) : { note_id: id, restored: true };
+    },
+  },
+  restore_item: {
+    level: 'edit',
+    async run(api, a) {
+      const root = rootOf(a);
+      a.end();
+      unwrap(await api.restore(root));
+      return { id: root.id, restored: true };
     },
   },
 
@@ -901,8 +1101,28 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
       const id = a.id('note_id');
       a.end();
       const note = await liveNote(api, id);
-      unwrap(await api.setNoteDeleted(id, true));
+      unwrap(await api.remove({ type: 'note', id }));
       return { note_id: id, title: note.title, moved_to_trash: true };
+    },
+  },
+  trash_item: {
+    level: 'full',
+    async run(api, a) {
+      const root = rootOf(a);
+      a.end();
+      unwrap(await api.remove(root));
+      return { id: root.id, moved_to_trash: true };
+    },
+  },
+  remove_subtask: {
+    level: 'full',
+    async run(api, a) {
+      const id = a.id('task_id');
+      const subtaskId = a.id('subtask_id');
+      a.end();
+      await liveTask(api, id);
+      unwrap(await api.deleteSubtask(id, subtaskId));
+      return { task_id: id, subtask_id: subtaskId, removed: true };
     },
   },
   remove_reminder: {
