@@ -34,14 +34,18 @@ function DeveloperPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
 }
 
 function inUse(view: CloudView): string {
-  if (view.state !== 'ready' && view.state !== 'setup') return 'No online storage in use.';
+  if (view.state !== 'ready' && view.state !== 'setup' && view.state !== 'signin_needed')
+    return 'No online storage in use.';
   const p = view.project;
   const detail = !p
     ? ''
     : p.provider === 'supabase'
       ? ` (${p.url.replace('https://', '')})`
       : ` (${p.projectId})`;
-  return `In use: ${providerName(view.provider)}${detail}`;
+  const name = `${providerName(view.provider)}${detail}`;
+  return view.state === 'signin_needed'
+    ? `Linked: ${name}. Sign in below to finish.`
+    : `In use: ${name}`;
 }
 
 function draftOf(p: CloudProject | null | undefined): ProjectDraft {
