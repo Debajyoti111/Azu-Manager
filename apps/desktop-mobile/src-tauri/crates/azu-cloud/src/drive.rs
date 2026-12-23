@@ -25,6 +25,15 @@ pub trait TokenSource: Send + Sync {
     fn rejected(&self, token: &str);
 }
 
+impl<T: TokenSource + ?Sized> TokenSource for Box<T> {
+    fn token(&self, cancel: &Cancel) -> Result<String, CloudError> {
+        (**self).token(cancel)
+    }
+    fn rejected(&self, token: &str) {
+        (**self).rejected(token);
+    }
+}
+
 #[allow(deprecated)]
 pub(crate) fn agent() -> Agent {
     Agent::config_builder()

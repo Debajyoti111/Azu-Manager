@@ -37,13 +37,24 @@ import type {
   DeviceApi,
   NotificationsApi,
   AccountProfile,
+  AgentLevel,
+  AgentsApi,
   AccountsApi,
   LanSyncApi,
   ThemeMode,
+  SyncSessionApi,
   ThemePref,
 } from '@azu/ui';
+import { runAgentTool, changesData, type AgentOutcome } from './agent-handler.js';
 import { createCloudSync, watchWrites, type CloudWire } from './cloud-sync.js';
 import { syncSessionApi, type LanWire } from './lan-sync.js';
+
+/** The native half of assistant access: its settings, and the calls waiting to be run. */
+export interface AgentNative extends Omit<AgentsApi, 'onChanged'> {
+  serve(
+    run: (tool: string, args: unknown, level: AgentLevel) => Promise<AgentOutcome>,
+  ): Promise<void>;
+}
 
 /** Small device-local UI preferences (not user data, so not in the synced tables). */
 export interface PrefsPort {
@@ -71,6 +82,8 @@ export interface ApiDeps {
   readonly lanSync?: { readonly lan: LanSyncApi; readonly wire: LanWire };
   /** Cloud sync (Tauri only). */
   readonly cloud?: CloudWire;
+  /** Assistant access (Windows app only). */
+  readonly agents?: AgentNative;
   /** The open account; tests get a fixed one. */
   readonly account?: { readonly profile: AccountProfile; readonly accounts?: AccountsApi };
 }
@@ -133,6 +146,30 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
       deps.onRemindersMayChange?.([]);
     });
   }
+  /** Wi-Fi sync writes around the task service, so what follows a write is done here. */
+  const wifiSync = ({ lan, wire }: NonNullable<ApiDeps['lanSync']>): SyncSessionApi => {
+    const session = syncSessionApi(
+      {
+        ...lan,
+        async keepLink(keep) {
+          const r = await lan.keepLink(keep);
+          // A link that was just kept must show in the online sync section without a restart.
+          if (r.ok && r.value === 'received') await cloud?.start();
+          return r;
+        },
+      },
+      wire,
+      db,
+    );
+    return {
+      ...session,
+      async run(scanned, decide, approve) {
+        const r = await session.run(scanned, decide, approve);
+        if (r.ok && r.value.applied > 0) deps.onRemindersMayChange?.([]);
+        return r;
+      },
+    };
+  };
   const prefs = deps.prefs ?? memoryPrefs();
   let profile = deps.account?.profile ?? TEST_PROFILE;
   const accounts = deps.account?.accounts;
@@ -161,7 +198,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     };
   };
 
-  return {
+  const api: AzuApi = {
     quickAddContext: () => ({ today: today(), dateOrder: deps.dateOrder }),
     async today(date) {
       const real = today();
@@ -250,7 +287,38 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     notifications: deps.notifications,
     backups: deps.backups,
     device: deps.device,
-    sync: deps.lanSync ? syncSessionApi(deps.lanSync.lan, deps.lanSync.wire, db) : undefined,
+    sync: deps.lanSync ? wifiSync(deps.lanSync) : undefined,
     cloud,
+    agents: deps.agents ? serveAgents(deps.agents, () => api) : undefined,
+  };
+  return api;
+}
+
+/** Runs assistants' calls through `api` and tells the screens when one changed something. */
+function serveAgents(native: AgentNative, api: () => AzuApi): AgentsApi {
+  const listeners = new Set<() => void>();
+  // Deferred a tick: `api` is still being built when this is called.
+  void Promise.resolve()
+    .then(() =>
+      native.serve(async (tool, args, level) => {
+        const outcome = await runAgentTool(api(), tool, args, level);
+        if (changesData(tool)) for (const l of listeners) l();
+        return outcome;
+      }),
+    )
+    .catch((e: unknown) => {
+      console.error('assistant access is not available', e);
+    });
+  return {
+    status: () => native.status(),
+    setEnabled: (enabled, password) => native.setEnabled(enabled, password),
+    add: (name, level, password) => native.add(name, level, password),
+    setLevel: (id, level, password) => native.setLevel(id, level, password),
+    revoke: (id) => native.revoke(id),
+    saveBundle: () => native.saveBundle(),
+    onChanged: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
   };
 }

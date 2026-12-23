@@ -70,6 +70,9 @@ pub enum CloudError {
     Server(String),
     #[error("The cloud sent an unexpected answer ({0}).")]
     Protocol(String),
+    /// Something the person has to fix in their own project; the text says what.
+    #[error("{0}")]
+    Setup(String),
 }
 
 impl CloudError {
@@ -84,6 +87,7 @@ impl CloudError {
             CloudError::Cancelled => "cancelled",
             CloudError::Server(_) => "server",
             CloudError::Protocol(_) => "protocol",
+            CloudError::Setup(_) => "setup",
         }
     }
 }
@@ -139,6 +143,17 @@ pub trait CloudStore {
 
     /// Every device that has stored anything for this profile.
     fn devices(&self, profile_id: &str, cancel: &Cancel) -> Result<Vec<String>, CloudError>;
+
+    /// Drops whatever the backend keeps only to list a device in [`Self::devices`], once
+    /// nothing is stored for it. Backends that list from the blobs themselves need nothing.
+    fn forget_device(
+        &self,
+        _profile_id: &str,
+        _device_id: &str,
+        _cancel: &Cancel,
+    ) -> Result<(), CloudError> {
+        Ok(())
+    }
 
     /// Deletes the blobs of `id`'s profile, device and kind with `seq <= id.seq`.
     fn delete_upto(&self, id: &BlobId, cancel: &Cancel) -> Result<(), CloudError>;

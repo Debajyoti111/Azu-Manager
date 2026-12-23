@@ -69,6 +69,10 @@ struct Account {
     /// Empty only in registries from before version 2; `load` fills it.
     #[serde(default)]
     profile_id: String,
+    /// Set while a copy from another device is being written into this new profile. One
+    /// still set at start belongs to an import that was cut off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    importing: bool,
     username: String,
     nickname: String,
     /// The webview's AvatarPref, checked by `checked_avatar` before it is stored.
@@ -127,10 +131,6 @@ impl From<&Account> for AccountSummary {
         }
     }
 }
-
-/// The profile an import created, if any.
-#[derive(Serialize)]
-pub struct AccountSummaryOrNone(pub Option<AccountSummary>);
 
 /// The open account, if any. Every database command goes through it.
 pub struct Session {
@@ -582,6 +582,33 @@ pub(crate) fn create_imported<R: Runtime>(
     )
 }
 
+/// The copy is in: the profile is complete and stays.
+pub(crate) fn finish_import<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), AccountError> {
+    let root = data_dir(app)?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+    let mut reg = load(&root)?;
+    if let Some(a) = reg.accounts.iter_mut().find(|a| a.id == id) {
+        a.importing = false;
+        save(&root, &reg)?;
+    }
+    Ok(())
+}
+
+/// Removes what an import that was cut off (the app closed or the power went) left behind.
+/// Only at start, when no import can be running.
+pub(crate) fn drop_half_imported<R: Runtime>(app: &AppHandle<R>) -> Result<(), AccountError> {
+    let root = data_dir(app)?;
+    let cut_off: Vec<String> = {
+        let lock = app.state::<RegistryLock>();
+        let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+        let reg = load(&root)?;
+        let half = reg.accounts.into_iter().filter(|a| a.importing);
+        half.map(|a| a.id).collect()
+    };
+    cut_off.iter().try_for_each(|id| remove_imported(app, id))
+}
+
 /// Undoes `create_imported` when the copy then fails, so the import can be tried again
 /// instead of leaving an empty profile that blocks the next try. Only that account's own
 /// folder is removed; a first account uses the data root, which is left as it was.
@@ -660,12 +687,14 @@ fn insert_account<R: Runtime>(
         } else {
             format!("accounts/{id}")
         };
+        let importing = imported_profile_id.is_some();
         let mut account = Account {
             id: id.clone(),
             profile_id: match imported_profile_id {
                 Some(p) => p,
                 None => new_id()?,
             },
+            importing,
             username,
             nickname,
             avatar,
@@ -720,8 +749,10 @@ pub async fn account_open<R: Runtime>(
 
 /// Closes the open account (switching or locking). Its database closes with the last handle.
 #[tauri::command]
-pub fn account_close(state: tauri::State<'_, DbState>) {
-    *state.lock() = None;
+pub fn account_close<R: Runtime>(app: AppHandle<R>) {
+    *app.state::<DbState>().lock() = None;
+    #[cfg(windows)]
+    crate::agents::profile_closed(&app);
 }
 
 #[derive(Deserialize)]
@@ -941,6 +972,8 @@ const ROOT_ACCOUNT_FILES: &[&str] = &[
     crate::cloud::ACCOUNT_FILE,
     crate::cloud::KEY_FILE,
     crate::cloud::JOIN_FILE,
+    #[cfg(windows)]
+    azu_agents::store::FILE,
 ];
 
 /// Deletes the open account: its files, then its entry in the list. Needs `DELETE` typed and,
@@ -967,8 +1000,17 @@ pub async fn account_delete<R: Runtime>(
             .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
         check_password(&root, &mut reg, idx, password.as_deref())?;
         // Close the database first: Windows can not delete a file that is still open.
-        *app.state::<DbState>().lock() = None;
-        delete_account(&root, &mut reg, idx)
+        let delete = || {
+            *app.state::<DbState>().lock() = None;
+            delete_account(&root, &mut reg, idx)
+        };
+        #[cfg(windows)]
+        return crate::agents::delete_account(&app, &id, delete);
+        #[cfg(not(windows))]
+        {
+            let mut delete = delete;
+            delete()
+        }
     })
     .await
     .map_err(|e| AccountError::new("internal", e.to_string()))?
@@ -1055,6 +1097,27 @@ pub(crate) fn sync_identity<R: Runtime>(
     Ok((a.profile_id.clone(), a.username.clone()))
 }
 
+/// The open profile's password, before assistant access is turned on or widened. A profile
+/// without a password has nothing to ask.
+#[cfg(windows)]
+pub(crate) fn confirm_password<R: Runtime>(
+    app: &AppHandle<R>,
+    password: Option<&str>,
+) -> Result<String, AccountError> {
+    let id = current_id(app)?;
+    let root = data_dir(app)?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+    let mut reg = load(&root)?;
+    let idx = reg
+        .accounts
+        .iter()
+        .position(|a| a.id == id)
+        .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
+    check_password(&root, &mut reg, idx, password)?;
+    Ok(id)
+}
+
 /// The open profile as cloud sync sees it.
 pub(crate) struct CloudProfile {
     pub account_id: String,
@@ -1062,22 +1125,16 @@ pub(crate) struct CloudProfile {
     pub username: String,
     pub dir: PathBuf,
     has_password: bool,
-    has_recovery_key: bool,
 }
 
 impl CloudProfile {
-    /// The same rule as Wi-Fi sync: only a password-locked profile with a recovery key syncs.
+    /// Only a password-locked profile syncs online. The online copy has its own sync key, so a
+    /// password recovery key is not needed for it.
     pub fn require_sync_allowed(&self) -> Result<(), AccountError> {
         if !self.has_password {
             return Err(AccountError::new(
                 "no_password",
                 "Set a password before syncing.",
-            ));
-        }
-        if !self.has_recovery_key {
-            return Err(AccountError::new(
-                "no_recovery_key",
-                "Save a recovery key before syncing.",
             ));
         }
         Ok(())
@@ -1104,7 +1161,6 @@ pub(crate) fn cloud_profile<R: Runtime>(app: &AppHandle<R>) -> Result<CloudProfi
         profile_id: a.profile_id.clone(),
         username: a.username.clone(),
         has_password: a.password_hash.is_some(),
-        has_recovery_key: a.recovery_hash.is_some(),
         account_id: id,
         dir,
     })
@@ -1157,11 +1213,11 @@ fn adopt(
     save(root, reg)
 }
 
-/// Checks an already normalised recovery key against the open profile's, under the same
-/// wrong-guess lockout as its password.
-pub(crate) fn verify_recovery_key<R: Runtime>(
+/// The open profile's password, under the same wrong-guess lockout as unlocking. Fails closed
+/// for a profile without one.
+pub(crate) fn check_current_password<R: Runtime>(
     app: &AppHandle<R>,
-    typed: &str,
+    password: &str,
 ) -> Result<(), AccountError> {
     let id = current_id(app)?;
     let root = data_dir(app)?;
@@ -1173,20 +1229,13 @@ pub(crate) fn verify_recovery_key<R: Runtime>(
         .iter()
         .position(|a| a.id == id)
         .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
-    let Some(stored) = reg.accounts[idx].recovery_hash.clone() else {
+    if reg.accounts[idx].password_hash.is_none() {
         return Err(AccountError::new(
-            "no_recovery_key",
-            "Save a recovery key before syncing.",
+            "no_password",
+            "Set a password before syncing.",
         ));
-    };
-    check_secret(
-        &root,
-        &mut reg,
-        idx,
-        Some(typed),
-        &stored,
-        "That recovery key is not right.",
-    )
+    }
+    check_password(&root, &mut reg, idx, Some(password))
 }
 
 impl AccountError {
@@ -1242,6 +1291,7 @@ mod tests {
 
     fn account(password: Option<&str>) -> Account {
         Account {
+            importing: false,
             id: "0123456789abcdef0123456789abcdef".into(),
             profile_id: "fedcba9876543210fedcba9876543210".into(),
             username: "neo".into(),
@@ -1497,7 +1547,19 @@ mod tests {
             accounts: vec![a],
         };
         let next = hash_password("new password").unwrap();
+        // The online sync files do not depend on either password secret.
+        let cloud = [
+            crate::cloud::ACCOUNT_FILE,
+            crate::cloud::KEY_FILE,
+            crate::cloud::JOIN_FILE,
+        ];
+        for file in cloud {
+            std::fs::write(tmp.path().join(file), b"sealed").unwrap();
+        }
         reset_password(tmp.path(), &mut reg, &id, &key, "new password", next).unwrap();
+        for file in cloud {
+            assert_eq!(std::fs::read(tmp.path().join(file)).unwrap(), b"sealed");
+        }
         let (k, s) = unlock_backup(&mut reg.accounts[0], Some("new password"))
             .unwrap()
             .unwrap();

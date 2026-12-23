@@ -35,8 +35,12 @@ const MAX_FAILED_HANDSHAKES: u32 = 5;
 pub enum SyncError {
     #[error("The other device did not answer in time.")]
     Timeout,
-    #[error("Could not reach the other device. Check that both are on the same Wi-Fi.")]
+    #[error(
+        "Could not reach the other device. Check that both are on the same Wi-Fi (not a guest network), turn off any VPN, and on a Windows PC allow Questline in Windows Firewall."
+    )]
     Unreachable,
+    #[error("The other device stopped, or the connection dropped. Try again on both devices.")]
+    Closed,
     #[error("The connection could not be secured.")]
     Handshake,
     #[error("A different device answered. Scan the code again.")]
@@ -58,6 +62,7 @@ impl SyncError {
         match self {
             SyncError::Timeout => "timeout",
             SyncError::Unreachable => "unreachable",
+            SyncError::Closed => "closed",
             SyncError::Handshake => "handshake",
             SyncError::WrongDevice => "wrong_device",
             SyncError::TooManyAttempts => "too_many_attempts",
@@ -72,6 +77,10 @@ impl SyncError {
 fn io(e: std::io::Error) -> SyncError {
     match e.kind() {
         ErrorKind::TimedOut | ErrorKind::WouldBlock => SyncError::Timeout,
+        ErrorKind::UnexpectedEof
+        | ErrorKind::ConnectionReset
+        | ErrorKind::ConnectionAborted
+        | ErrorKind::BrokenPipe => SyncError::Closed,
         _ => SyncError::Io(e.to_string()),
     }
 }
@@ -211,6 +220,44 @@ pub struct Hello {
     /// cloud sync link. Older builds leave it out, and then neither side uses the frame.
     #[serde(default)]
     pub cloud_link: bool,
+    /// This build says when it is ready for a whole-profile copy, and whether it saved it.
+    /// Older builds leave it out, and then a copy moves without either frame.
+    #[serde(default)]
+    pub copy_receipt: bool,
+    /// This build can pass the cloud sync link between two devices that have the profile.
+    #[serde(default)]
+    pub link_share: bool,
+    /// This build reads field clocks in a whole-profile copy.
+    #[serde(default)]
+    pub field_clocks: bool,
+    /// The open profile already has online sync.
+    #[serde(default)]
+    pub linked: bool,
+}
+
+/// What to do about the cloud sync link after two devices with one profile have synced. Both
+/// ends work it out from the same two hellos, so neither waits for a frame the other will
+/// not send.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LinkRole {
+    /// This device has the link: ask its person, then send it (or a refusal).
+    Offer,
+    /// The other device has it: wait for its answer.
+    Await,
+    None,
+}
+
+pub fn link_role(mine: &Hello, peer: &Hello) -> LinkRole {
+    if mine.import || peer.import || !mine.link_share || !peer.link_share {
+        return LinkRole::None;
+    }
+    match (mine.linked, peer.linked) {
+        (true, false) => LinkRole::Offer,
+        (false, true) => LinkRole::Await,
+        // Both or neither: nothing to do, and an existing link is never replaced.
+        _ => LinkRole::None,
+    }
 }
 
 impl Hello {
@@ -222,6 +269,10 @@ impl Hello {
             device_name,
             import: false,
             cloud_link: true,
+            copy_receipt: true,
+            link_share: true,
+            field_clocks: true,
+            linked: false,
         }
     }
 
@@ -233,6 +284,10 @@ impl Hello {
             device_name,
             import: true,
             cloud_link: true,
+            copy_receipt: true,
+            link_share: true,
+            field_clocks: true,
+            linked: false,
         }
     }
 

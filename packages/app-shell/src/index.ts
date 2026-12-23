@@ -2,6 +2,7 @@ export {
   createAzuApi,
   memoryPrefs,
   savedTheme,
+  type AgentNative,
   type ApiDeps,
   type PrefsPort,
 } from './create-api.js';
@@ -16,6 +17,8 @@ export {
   type ReminderSyncDeps,
 } from './reminder-sync.js';
 export {
+  cloudProviderName,
+  type CloudConnected,
   createCloudSync,
   countBatches,
   watchWrites,
@@ -23,3 +26,4 @@ export {
   type CloudWire,
   type Timers,
 } from './cloud-sync.js';
+export { AGENT_TOOLS, runAgentTool, type AgentOutcome } from './agent-handler.js';

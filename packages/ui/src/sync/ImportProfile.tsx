@@ -1,15 +1,56 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { matchProfile } from '@azu/core';
-import type { AccountsApi, AccountsState, LanSyncApi, SyncCode, SyncPeer } from '../api.js';
+import type {
+  AccountsApi,
+  AccountsState,
+  DataSummary,
+  LanSyncApi,
+  LinkOffer,
+  LinkResult,
+  SyncCode,
+  SyncPeer,
+} from '../api.js';
 import { passwordProblem } from '../account-rules.js';
-import { QrCode, RecoveryKeySetup } from './parts.js';
+import {
+  LinkQuestion,
+  linkText,
+  QrCode,
+  RecoveryKeySetup,
+  Steps,
+  summaryText,
+  Waiting,
+} from './parts.js';
 
 type Step =
   | { readonly kind: 'start' }
   | { readonly kind: 'showing'; readonly code: SyncCode }
   | { readonly kind: 'working'; readonly text: string }
   | { readonly kind: 'password'; readonly peer: SyncPeer }
-  | { readonly kind: 'recovery'; readonly password: string };
+  | { readonly kind: 'receiving'; readonly peer: SyncPeer }
+  | {
+      readonly kind: 'link';
+      readonly password: string;
+      readonly peer: SyncPeer;
+      readonly moved: DataSummary;
+      readonly offer: LinkOffer;
+    }
+  | {
+      readonly kind: 'recovery';
+      readonly password: string;
+      readonly peer: SyncPeer;
+      readonly moved: DataSummary;
+      readonly link: LinkResult;
+    };
+
+const STEP_OF: Record<Step['kind'], number> = {
+  start: 0,
+  showing: 0,
+  working: 0,
+  password: 1,
+  receiving: 2,
+  link: 3,
+  recovery: 3,
+};
 
 /**
  * Onboarding "Import existing profile" (DESIGN.md §9.3.1): connect to the device that has the
@@ -34,12 +75,13 @@ export function ImportProfile({
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const live = useRef(true);
-  useEffect(
-    () => () => {
+  const cancelled = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    return () => {
       live.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const fail = (message: string | null) => {
     void lan.stop();
@@ -65,13 +107,19 @@ export function ImportProfile({
     setStep({ kind: 'password', peer });
   };
 
+  const cancel = () => {
+    cancelled.current = true;
+    void lan.stop();
+  };
+
   const begin = () => {
     setError(null);
+    cancelled.current = false;
     void (async () => {
       if (lan.canScan) {
         const text = await lan.scan();
         if (text === null) {
-          fail(null);
+          fail('No code was scanned. Nothing was added to this device.');
           return;
         }
         setStep({ kind: 'working', text: 'Connecting…' });
@@ -95,27 +143,50 @@ export function ImportProfile({
         }
         connected(peer.value);
       }
-    })();
+    })().catch((e: unknown) => {
+      fail(e instanceof Error ? e.message : String(e));
+    });
   };
 
   const problem = passwordProblem(password) ?? (password === again ? null : 'They do not match.');
-  const receive = (e: SyntheticEvent) => {
+  const receive = (e: SyntheticEvent, peer: SyncPeer) => {
     e.preventDefault();
     if (problem) return;
-    setStep({ kind: 'working', text: 'Receiving the profile…' });
+    setStep({ kind: 'receiving', peer });
     void lan.receiveProfile(password).then((r) => {
       void lan.stop();
       if (!r.ok) {
-        fail(r.message);
+        fail(
+          cancelled.current
+            ? 'You cancelled. Nothing was added to this device.'
+            : `${r.message} Nothing was added to this device.`,
+        );
         return;
       }
-      setStep({ kind: 'recovery', password });
+      if (!live.current) return;
+      const { moved, link } = r.value;
+      setStep(
+        typeof link === 'object'
+          ? { kind: 'link', password, peer, moved, offer: link }
+          : { kind: 'recovery', password, peer, moved, link },
+      );
     });
   };
 
   return (
     <div className="azu-form">
       <h1>Import existing profile</h1>
+      <Steps
+        current={STEP_OF[step.kind]}
+        steps={[
+          lan.canScan
+            ? 'Scan the code on the device that has the profile'
+            : 'Scan this PC’s code with the device that has the profile',
+          'Set a password here',
+          'Click Send profile on the device that has the profile',
+          'Save a recovery key, then the profile opens',
+        ]}
+      />
       {step.kind === 'start' && (
         <>
           <p className="azu-muted">
@@ -143,7 +214,9 @@ export function ImportProfile({
       {step.kind === 'showing' && (
         <>
           <QrCode code={step.code} />
-          <p role="status">Waiting for the other device…</p>
+          <p role="status">
+            On the other device, open Settings → Sync with another device and scan this code.
+          </p>
           <button
             type="button"
             className="azu-text-button"
@@ -155,15 +228,27 @@ export function ImportProfile({
           </button>
         </>
       )}
-      {step.kind === 'working' && <p role="status">{step.text}</p>}
+      {step.kind === 'working' && <Waiting onCancel={cancel}>{step.text}</Waiting>}
+      {step.kind === 'receiving' && (
+        <Waiting onCancel={cancel}>
+          Now go to {step.peer.deviceName} and click Send profile. It should show the code{' '}
+          {step.peer.myFingerprint}. Keep both devices open.
+        </Waiting>
+      )}
       {step.kind === 'password' && (
-        <form className="azu-form" onSubmit={receive}>
+        <form
+          className="azu-form"
+          onSubmit={(e) => {
+            receive(e, step.peer);
+          }}
+        >
           <p>
             Importing <strong>@{step.peer.username}</strong> from {step.peer.deviceName}.
           </p>
           <p className="azu-muted">
-            Other device: <span className="azu-mono">{step.peer.fingerprint}</span>. Set a password
-            for this profile on this device. Passwords are never copied between devices.
+            This device: <span className="azu-mono">{step.peer.myFingerprint}</span>.{' '}
+            {step.peer.deviceName} shows the same code when it asks to send. Set a password for this
+            profile here; passwords are never copied between devices.
           </p>
           <label className="azu-field">
             <span>New password or PIN</span>
@@ -207,12 +292,37 @@ export function ImportProfile({
           </div>
         </form>
       )}
-      {step.kind === 'recovery' && accounts.createRecoveryKey && (
-        <RecoveryKeySetup
-          create={accounts.createRecoveryKey.bind(accounts)}
-          password={step.password}
-          onDone={onDone}
+      {step.kind === 'link' && (
+        <LinkQuestion
+          offer={step.offer}
+          from={step.peer.deviceName}
+          answer={(keep) => {
+            const { password, peer, moved } = step;
+            setStep({ kind: 'working', text: 'Finishing…' });
+            void lan.keepLink(keep).then((r) => {
+              if (!live.current) return;
+              const link = r.ok ? r.value : 'failed';
+              setStep({ kind: 'recovery', password, peer, moved, link });
+            });
+          }}
         />
+      )}
+      {step.kind === 'recovery' && accounts.createRecoveryKey && (
+        <>
+          <div role="status">
+            <h2 className="azu-subtitle">
+              Imported @{step.peer.username} from {step.peer.deviceName}
+            </h2>
+            <p>Received {summaryText(step.moved)}.</p>
+            <p className="azu-muted">{linkText(step.link, step.peer.deviceName)}</p>
+            <p className="azu-muted">Last step: after the recovery key, the profile opens.</p>
+          </div>
+          <RecoveryKeySetup
+            create={accounts.createRecoveryKey.bind(accounts)}
+            password={step.password}
+            onDone={onDone}
+          />
+        </>
       )}
     </div>
   );

@@ -44,6 +44,7 @@ export {
 export {
   allChanges,
   syncCounts,
+  dataSummary,
   applyRemoteChanges,
   markSent,
   pendingChanges,
@@ -52,17 +53,22 @@ export {
   type SyncTransport,
 } from './sync.js';
 export {
+  adoptCloudStore,
   applyCloudBatches,
+  changelogTop,
   cloudBatchCount,
   cloudBatchSent,
   cloudCursors,
   cloudDeviceId,
   cloudPendingCount,
+  cloudSnapshot,
   nextCloudBatch,
   parseCloudPayload,
   requestCloudFullUpload,
   stageCloudOutbox,
   startCloudSync,
   type CloudBatch,
+  type CloudMoved,
+  type CloudSnapshot,
   type CloudStart,
 } from './cloud.js';

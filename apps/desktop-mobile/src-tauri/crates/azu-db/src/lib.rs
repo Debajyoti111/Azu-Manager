@@ -324,11 +324,20 @@ impl Db {
     /// `backup_export`: a `.azubackup` of committed data, from one read snapshot. Works on a
     /// read-only database too, since exporting is the way out of one (§5).
     pub fn export_backup(&self, app_version: &str, now_ms: i64) -> Result<Vec<u8>> {
+        self.export(app_version, now_ms, true)
+    }
+
+    /// The same for a Wi-Fi copy to an app from before backups held field clocks.
+    pub fn export_backup_without_clocks(&self, app_version: &str, now_ms: i64) -> Result<Vec<u8>> {
+        self.export(app_version, now_ms, false)
+    }
+
+    fn export(&self, app_version: &str, now_ms: i64, clocks: bool) -> Result<Vec<u8>> {
         let r = self.0.reader.lock().unwrap_or_else(|p| p.into_inner());
         self.0.trust.run(|| -> Result<Vec<u8>> {
             r.execute_batch("BEGIN")?;
             let out = migrations::current_version(&r)
-                .and_then(|v| backup::export(&r, v.unwrap_or(0), app_version, now_ms));
+                .and_then(|v| backup::export(&r, v.unwrap_or(0), app_version, now_ms, clocks));
             let _ = r.execute_batch("COMMIT");
             out
         })
@@ -356,7 +365,7 @@ impl Db {
         let current = self.0.trust.run(|| -> Result<Vec<u8>> {
             w.conn.execute_batch("BEGIN")?;
             let out = migrations::current_version(&w.conn)
-                .and_then(|v| backup::export(&w.conn, v.unwrap_or(0), app_version, now_ms));
+                .and_then(|v| backup::export(&w.conn, v.unwrap_or(0), app_version, now_ms, true));
             let _ = w.conn.execute_batch("COMMIT");
             out
         })?;

@@ -2284,6 +2284,14 @@ body {
   font-size: 0.75rem;
   font-weight: 700;
 }
+.azu-steps-mini li[aria-current='step'] {
+  color: var(--azu-text);
+  font-weight: 700;
+}
+.azu-steps-mini li[aria-current='step']::before {
+  background: var(--azu-accent);
+  color: var(--azu-on-accent);
+}
 .azu-callout {
   margin: 0.5rem 0;
   padding: 0.75rem 0.875rem;
@@ -3064,4 +3072,41 @@ body {
     opacity: 0.6;
     animation: none;
   }
+}
+
+.azu-steps {
+  padding-inline-start: 1.25rem;
+  margin: 0;
+}
+
+/* Connect AI assistants */
+.azu-agent,
+.azu-agent-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.azu-agent-setup .azu-button,
+.azu-agent-setup .azu-outline-button {
+  align-self: flex-start;
+}
+
+.azu-agent-text {
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  resize: vertical;
+  width: 100%;
+}
+
+.azu-agents summary {
+  min-height: 3rem;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+/* Each entry wraps on a phone; the gap keeps one apart from the next. */
+.azu-agents details li {
+  padding-block: 0.25rem;
 }

@@ -2,6 +2,8 @@
 //! narrow IPC commands of DESIGN.md §10.2, and registers the Android plugin.
 
 mod accounts;
+#[cfg(windows)]
+mod agents;
 mod backup;
 mod cloud;
 mod files;
@@ -103,6 +105,14 @@ fn db_status(state: tauri::State<'_, DbState>) -> Result<DbStatus, IpcError> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    // `azu-manager.exe mcp` is the MCP server an assistant starts (docs/AGENT_ACCESS.md). It
+    // talks on stdio and returns here: no window, no WebView, no database.
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).is_some_and(|a| a == "mcp") {
+        azu_agents::stdio::run(&context.config().identifier);
+        return;
+    }
     let builder = tauri::Builder::default().plugin(tauri_plugin_azu_native::init());
     // Desktop backups use the system file dialog from Rust; no dialog permission is granted
     // to the webview (capabilities list none).
@@ -130,6 +140,12 @@ pub fn run() {
             app.manage(sync::SyncState::default());
             app.manage(cloud::CloudState::default());
             app.manage(backup::PendingRestore::default());
+            // Not fatal: the profile list itself reports a damaged registry.
+            if let Err(e) = accounts::drop_half_imported(app.handle()) {
+                eprintln!("a cut-off import was not removed: {}", e.message());
+            }
+            #[cfg(windows)]
+            app.manage(agents::AgentState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -156,8 +172,23 @@ pub fn run() {
             sync::sync_recv,
             sync::sync_send_copy,
             sync::sync_receive_copy,
+            sync::sync_share_link,
+            sync::sync_take_link,
+            sync::sync_keep_link,
+            sync::sync_approve,
             cloud::cloud_status,
             cloud::cloud_connect,
+            cloud::cloud_connect_project,
+            cloud::cloud_send_code,
+            cloud::cloud_discard_next,
+            cloud::cloud_commit,
+            cloud::cloud_new_sync_key,
+            cloud::cloud_change_key,
+            cloud::cloud_confirm_key,
+            cloud::cloud_replace_exposed,
+            cloud::cloud_check_key,
+            cloud::cloud_dismiss_key_notice,
+            cloud::cloud_setup_text,
             cloud::cloud_cancel,
             cloud::cloud_lookup,
             cloud::cloud_unlock,
@@ -180,7 +211,25 @@ pub fn run() {
             win_toast::win_reminders_set,
             win_toast::win_reminders_enabled,
             win_toast::win_open_notification_settings,
+            #[cfg(windows)]
+            agents::agent_status,
+            #[cfg(windows)]
+            agents::agent_set_enabled,
+            #[cfg(windows)]
+            agents::agent_add,
+            #[cfg(windows)]
+            agents::agent_set_level,
+            #[cfg(windows)]
+            agents::agent_revoke,
+            #[cfg(windows)]
+            agents::agent_save_bundle,
+            #[cfg(windows)]
+            agents::agent_ready,
+            #[cfg(windows)]
+            agents::agent_claim,
+            #[cfg(windows)]
+            agents::agent_finish,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Questline");
 }

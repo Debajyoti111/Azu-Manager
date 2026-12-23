@@ -16,6 +16,11 @@ export {
   type ThemePref,
   type AvatarPref,
   type AccountProfile,
+  type AgentActivity,
+  type AgentConnection,
+  type AgentLevel,
+  type AgentStatus,
+  type AgentsApi,
   type AccountResult,
   type AccountsApi,
   type AccountsState,
@@ -28,11 +33,18 @@ export {
   type SyncChoice,
   type SyncCounts,
   type SyncOutcome,
+  type DataSummary,
+  type LinkOffer,
+  type LinkResult,
   type LanSyncApi,
   type SyncSessionApi,
   type CloudSyncApi,
   type CloudActivity,
   type CloudDeviceCode,
+  type CloudMoveStep,
+  type CloudPlace,
+  type CloudProject,
+  type CloudProvider,
   type CloudUnlocked,
   type CloudView,
 } from './api.js';
@@ -48,4 +60,6 @@ export {
   usernameProblem,
 } from './account-rules.js';
 export { CloudSection } from './sync/CloudSection.js';
+export { DeveloperSection } from './sync/DeveloperSection.js';
+export { isSecretKey, readProject, fromFirebaseConfig } from './sync/project-fields.js';
 export { AppProvider } from './context.js';

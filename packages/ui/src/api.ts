@@ -172,6 +172,13 @@ export interface SyncPeer {
   /** The other device has no profile yet and asks for a copy. */
   readonly import: boolean;
   readonly fingerprint: string;
+  /** This device's own, to compare with what the other screen shows. */
+  readonly myFingerprint: string;
+  /**
+   * The online sync link after the sync: `offer` = this device has it and may share it,
+   * `await` = the other one may share it with this one.
+   */
+  readonly link: 'offer' | 'await' | 'none';
 }
 
 export type SyncChoice = 'merge' | 'use_other' | 'keep_this';
@@ -183,10 +190,35 @@ export interface SyncCounts {
   readonly newestChangeUtc: number | null;
 }
 
+/** What a person counts, for saying what moved. */
+export interface DataSummary {
+  readonly projects: number;
+  /** One-off tasks; habits are counted apart. */
+  readonly tasks: number;
+  readonly habits: number;
+  readonly notes: number;
+}
+
 export interface SyncOutcome {
-  readonly choice: SyncChoice | 'cancelled' | 'nothing';
-  /** Rows written here by a merge, or restored here from the other device's copy. */
+  /** `declined`: the showing device did not allow this one. */
+  readonly choice: SyncChoice | 'cancelled' | 'declined' | 'nothing';
+  /** Items a merge changed here. */
   readonly applied: number;
+  /** Items a merge changed on the other device. */
+  readonly sent: number;
+  /** What this device holds now. */
+  readonly totals: DataSummary;
+}
+
+/** Whether online sync came along with a copy or a share. */
+export type LinkResult = 'received' | 'none' | 'failed';
+
+/** Another device's online storage, to agree to before it is kept here. */
+export interface LinkOffer {
+  readonly provider: string;
+  /** Null for Google Drive. */
+  readonly project: string | null;
+  readonly account: string;
 }
 
 /**
@@ -199,7 +231,7 @@ export interface LanSyncApi {
   showCode(password: string | null, importing: boolean): Promise<ValueResult<SyncCode>>;
   /** After `showCode`: resolves when a device connects, or the code fails or expires. */
   waitForPeer(): Promise<ValueResult<SyncPeer>>;
-  /** Opens the camera; null when the person backs out or refuses the camera. */
+  /** Opens the camera; null when the person backs out. Fails when the camera is refused. */
   scan(): Promise<string | null>;
   connect(
     password: string | null,
@@ -208,7 +240,15 @@ export interface LanSyncApi {
   ): Promise<ValueResult<SyncPeer>>;
   stop(): Promise<void>;
   /** Import: receives the other device's copy and creates the profile here with `password`. */
-  receiveProfile(password: string): Promise<AccountResult>;
+  receiveProfile(
+    password: string,
+  ): Promise<ValueResult<{ readonly moved: DataSummary; readonly link: LinkResult | LinkOffer }>>;
+  /** For a peer with `link: 'offer'`: sends the link when approved, a refusal otherwise. */
+  shareLink(approved: boolean): Promise<AccountResult>;
+  /** For a peer with `link: 'await'`: waits for that answer. */
+  takeLink(): Promise<ValueResult<LinkResult | LinkOffer>>;
+  /** Answers an offer from `takeLink` or `receiveProfile`. */
+  keepLink(keep: boolean): Promise<ValueResult<LinkResult>>;
 }
 
 /** The open profile's half of a session; `run` needs the database, so it lives on AzuApi. */
@@ -216,14 +256,19 @@ export interface SyncSessionApi {
   readonly lan: LanSyncApi;
   /**
    * Runs the session with a connected peer. `scanned` says this device scanned the code; that
-   * side's person decides through `decide` (null = cancel). The other side follows.
+   * side's person decides through `decide` (null = cancel) and the other side follows. The
+   * showing side's person first allows the peer through `approve`.
    */
   run(
     scanned: boolean,
     decide: (mine: SyncCounts, theirs: SyncCounts) => Promise<SyncChoice | null>,
+    approve: () => Promise<boolean>,
   ): Promise<ValueResult<SyncOutcome>>;
-  /** For a peer that is importing: sends this whole profile. */
-  sendProfile(): Promise<AccountResult>;
+  /**
+   * For a peer that is importing: sends this whole profile. Call only after the person said
+   * yes. `confirmed` is false when the other device is too old to say it saved the copy.
+   */
+  sendProfile(): Promise<ValueResult<{ readonly moved: DataSummary; readonly confirmed: boolean }>>;
 }
 
 /** Data moving between this device and the cloud, whichever backend it is. */
@@ -231,8 +276,29 @@ export type CloudActivity =
   | { readonly phase: 'download' }
   | { readonly phase: 'upload'; readonly done: number; readonly total: number };
 
+export type CloudProvider = 'drive' | 'supabase' | 'firebase';
+
+/** A project of the person's own. Public values only. */
+export type CloudProject =
+  | { readonly provider: 'supabase'; readonly url: string; readonly key: string }
+  | { readonly provider: 'firebase'; readonly apiKey: string; readonly projectId: string };
+
+/** Which storage a view is about. Absent means Google Drive. */
+export interface CloudPlace {
+  readonly provider?: CloudProvider;
+  readonly project?: CloudProject | null;
+  /** False in a build that has no Google sign-in. */
+  readonly driveAvailable?: boolean;
+  /** Another storage is signed in: move there, or keep this one. */
+  readonly switchingTo?: CloudProvider | null;
+  /** Why a connect was refused: the profile moved away from the signed-in storage. */
+  readonly moved?: string | null;
+}
+
 /** What cloud sync is doing for the open profile. */
-export type CloudView =
+export type CloudView = CloudPlace & CloudStateView;
+
+type CloudStateView =
   /** Still asking the platform, or this build has no cloud sync. */
   | { readonly state: 'loading' | 'unavailable' | 'disconnected' }
   /**
@@ -256,15 +322,37 @@ export type CloudView =
       readonly autoSync: boolean;
       /** A short line about changes that just arrived, until it is dismissed. */
       readonly note: string | null;
+      /**
+       * The sync key: in force, saved and waiting to upload, or not made yet (the copy still
+       * opens with recovery keys).
+       */
+      readonly keyState?: 'active' | 'pending' | 'none' | 'unknown';
+      /** The key this person has may not be the active one. */
+      readonly keyNotice?: 'lost' | 'changed' | null;
+      /** Ask once to make a sync key. */
+      readonly keyPrompt?: boolean;
     };
 
 /** What connecting will do, once the cloud copy is unlocked. */
 export interface CloudUnlocked {
   readonly mine: SyncCounts;
   readonly theirs: SyncCounts;
-  /** False when unlocked with a code: replacing the cloud copy needs a recovery key. */
+  /** False when unlocked with a code: replacing the cloud copy needs the sync key. */
   readonly canReplace: boolean;
+  /** Some of the online data does not decrypt: the only choices are to replace it or stop. */
+  readonly unreadable?: boolean;
 }
+
+/** Where a move to another storage stands. The old storage stays in use until "done". */
+export type CloudMoveStep =
+  | { readonly kind: 'old_unreachable'; readonly message: string }
+  /** This device cannot bring the old sync key along: make one for the new storage. */
+  | { readonly kind: 'new_key' }
+  /** The new storage has data under another key. */
+  | { readonly kind: 'need_key'; readonly canReplace: boolean }
+  | ({ readonly kind: 'choose' } & CloudUnlocked)
+  | { readonly kind: 'unreadable' }
+  | { readonly kind: 'done'; readonly othersTold: boolean };
 
 /** An "Add a device" code, shown once. */
 export interface CloudDeviceCode {
@@ -293,6 +381,11 @@ export interface CloudSyncApi {
    * counts both sides for the consent screen. Changes nothing yet, here or in the cloud.
    */
   unlock(secret: string): Promise<ValueResult<CloudUnlocked>>;
+  /**
+   * After a connect failed with `moved`: the same again, using this storage anyway. Needs the
+   * profile password; nothing changes until `finish`.
+   */
+  takeOver(password: string): Promise<ValueResult<CloudUnlocked>>;
   /** Carries out the consent choice and starts syncing. */
   finish(choice: SyncChoice): Promise<AccountResult>;
   /** Uploads what is pending, then downloads. */
@@ -303,6 +396,95 @@ export interface CloudSyncApi {
   dismissNote(): void;
   addDeviceCode(password: string): Promise<ValueResult<CloudDeviceCode>>;
   disconnect(): Promise<AccountResult>;
+
+  // ---- a project of one's own ----
+  setupText(): Promise<ValueResult<{ readonly sql: string; readonly rules: string }>>;
+  /** Supabase only: emails a sign-in code. */
+  sendCode(project: CloudProject, email: string): Promise<AccountResult>;
+  /**
+   * Signs in (`secret` is the emailed code or link, or the Firebase password), checks the
+   * project's access rules and keeps the session. `move` is true when another storage is in
+   * use and stays in use until the person chooses to move.
+   */
+  connectProject(
+    project: CloudProject,
+    email: string,
+    secret: string,
+    create: boolean,
+  ): Promise<ValueResult<{ readonly move: boolean }>>;
+
+  // ---- moving to another storage ----
+  /** Brings in what the old storage has (unless `skipOld`) and looks at the new one. */
+  prepareMove(skipOld: boolean): Promise<ValueResult<CloudMoveStep>>;
+  unlockMove(secret: string): Promise<ValueResult<CloudMoveStep>>;
+  completeMove(choice: SyncChoice): Promise<ValueResult<CloudMoveStep>>;
+  keepCurrent(): Promise<AccountResult>;
+
+  // ---- the sync key ----
+  /** For a storage with nothing in it yet: a key to show once, then pass to `unlock`. */
+  newSyncKey(): Promise<ValueResult<string>>;
+  /** After the password: a new key to show once. Nothing changes until `confirmKey`. */
+  changeKey(password: string): Promise<ValueResult<string>>;
+  /** The person saved the key. "pending" means it uploads with the next sync. */
+  /** "lost": another device changed the key at the same moment, and theirs is in force. */
+  confirmKey(): Promise<ValueResult<'active' | 'pending' | 'lost'>>;
+  /** Instead of `confirmKey` when the old key leaked: new data key, upload everything. */
+  /** Fails with `unpulled` when other devices' data cannot be read first, unless `anyway`. */
+  replaceExposedKey(anyway?: boolean): Promise<AccountResult>;
+  checkKey(secret: string): Promise<ValueResult<boolean>>;
+  dismissKeyNotice(): void;
+  dismissKeyPrompt(): void;
+}
+
+/** What an assistant connection may do (docs/AGENT_ACCESS.md). */
+export type AgentLevel = 'read' | 'edit' | 'full';
+
+export interface AgentConnection {
+  readonly id: string;
+  readonly name: string;
+  readonly level: AgentLevel;
+  readonly createdMs: number;
+  readonly lastUsedMs: number | null;
+}
+
+export interface AgentActivity {
+  readonly atMs: number;
+  readonly connection: string;
+  readonly tool: string;
+  /** `unknown`: it may or may not have been applied. */
+  readonly outcome: 'started' | 'done' | 'failed' | 'unknown';
+}
+
+export interface AgentStatus {
+  readonly enabled: boolean;
+  readonly connections: readonly AgentConnection[];
+  /** Newest first. */
+  readonly activity: readonly AgentActivity[];
+  /** The installed app, which assistants start to connect. */
+  readonly exePath: string;
+  /** Why assistants cannot connect although access is on. */
+  readonly problem: string | null;
+}
+
+/**
+ * Lets AI assistants on this PC work with the open profile (Windows only). Passwords are asked
+ * before access is turned on or widened; Rust checks them.
+ */
+export interface AgentsApi {
+  status(): Promise<AgentStatus>;
+  setEnabled(enabled: boolean, password: string | null): Promise<AccountResult>;
+  /** The token is returned once and cannot be read again. */
+  add(
+    name: string,
+    level: AgentLevel,
+    password: string | null,
+  ): Promise<ValueResult<{ readonly token: string }>>;
+  setLevel(id: string, level: AgentLevel, password: string | null): Promise<AccountResult>;
+  revoke(id: string): Promise<AccountResult>;
+  /** Saves the Claude Desktop extension file. False when the person cancels. */
+  saveBundle(): Promise<ValueResult<boolean>>;
+  /** Called after an assistant changed something, so screens reload. */
+  onChanged(listener: () => void): () => void;
 }
 
 export interface DeviceInfo {
@@ -416,6 +598,8 @@ export interface AzuApi {
   readonly sync?: SyncSessionApi | undefined;
   /** Cloud sync for the open profile; absent on the web build. */
   readonly cloud?: CloudSyncApi | undefined;
+  /** Windows app only. */
+  readonly agents?: AgentsApi | undefined;
 }
 
 export function errorText(e: DomainError): string {

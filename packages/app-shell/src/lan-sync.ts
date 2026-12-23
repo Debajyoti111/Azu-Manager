@@ -2,6 +2,7 @@ import { consentPlan } from '@azu/core';
 import {
   allChanges,
   applyRemoteChanges,
+  dataSummary,
   requestCloudFullUpload,
   syncCounts,
   type SqliteExecutor,
@@ -22,11 +23,14 @@ import type {
  * `sync_receive_copy`). Whole-profile copies never pass through here as bytes.
  */
 export interface LanWire {
+  /** Tells Rust this device's person agreed; it sends no copy and no sync link before. */
+  approve(): Promise<void>;
   send(message: string): Promise<void>;
   recv(waitMs: number): Promise<string>;
-  sendCopy(): Promise<void>;
-  /** Replaces this profile's data with the other device's copy; returns rows restored. */
-  receiveCopy(): Promise<number>;
+  /** True when the other device said it saved the copy; false when it is too old to say. */
+  sendCopy(): Promise<boolean>;
+  /** Replaces this profile's data with the other device's copy. */
+  receiveCopy(): Promise<void>;
 }
 
 /** The other person may still be reading the consent screen. */
@@ -135,23 +139,47 @@ const mirrored = (c: SyncChoice): SyncChoice =>
 
 /**
  * One sync between two devices with the same profile (DESIGN.md §9.3 "Connecting sync").
- * Counts both ways; the scanning side's person decides; then a merge (both send every row,
- * both apply through the LWW merge) or a full copy one way (with the automatic local backup
- * on the receiving side).
+ * Each side's person allows the other device before anything about this profile is sent to
+ * it; counts then go both ways; the scanning side's person decides; then a merge
+ * (both send every row, both apply through the LWW merge) or a full copy one way (with the
+ * automatic local backup on the receiving side).
  */
 export async function runSyncSession(
   wire: LanWire,
   db: SqliteExecutor,
   scanned: boolean,
   decide: (mine: SyncCounts, theirs: SyncCounts) => Promise<SyncChoice | null>,
+  approve: () => Promise<boolean>,
 ): Promise<SyncOutcome> {
+  const done = async (
+    choice: SyncOutcome['choice'],
+    applied = 0,
+    sent = 0,
+  ): Promise<SyncOutcome> => ({ choice, applied, sent, totals: await dataSummary(db) });
   const mine = await syncCounts(db);
   let theirs: SyncCounts;
   if (scanned) {
+    if (!(await approve())) {
+      await send(wire, { t: 'choice', choice: 'cancel' });
+      return done('cancelled');
+    }
+    await wire.approve();
     await send(wire, { t: 'counts', counts: mine });
-    theirs = (await expect(wire, 'counts')).counts;
+    // The other person may be a while allowing this device.
+    const answer = parse(await wire.recv(DECISION_WAIT_MS));
+    if (answer.t === 'choice' && answer.choice === 'cancel') return done('declined');
+    if (answer.t !== 'counts') throw new ProtocolError('The other device is out of step.');
+    theirs = answer.counts;
   } else {
-    theirs = (await expect(wire, 'counts')).counts;
+    const first = parse(await wire.recv(DECISION_WAIT_MS));
+    if (first.t === 'choice' && first.choice === 'cancel') return done('declined');
+    if (first.t !== 'counts') throw new ProtocolError('The other device is out of step.');
+    theirs = first.counts;
+    if (!(await approve())) {
+      await send(wire, { t: 'choice', choice: 'cancel' });
+      return done('cancelled');
+    }
+    await wire.approve();
     await send(wire, { t: 'counts', counts: mine });
   }
 
@@ -166,8 +194,8 @@ export async function runSyncSession(
     const c = (await expect(wire, 'choice', DECISION_WAIT_MS)).choice;
     choice = c === 'cancel' || c === 'nothing' ? c : mirrored(c);
   }
-  if (choice === 'cancel') return { choice: 'cancelled', applied: 0 };
-  if (choice === 'nothing') return { choice: 'nothing', applied: 0 };
+  if (choice === 'cancel') return done('cancelled');
+  if (choice === 'nothing') return done('nothing');
 
   let applied = 0;
   // The scanning side always goes first, so both ends agree on the order.
@@ -185,17 +213,18 @@ export async function runSyncSession(
   } else if (choice === 'keep_this') {
     await wire.sendCopy();
   } else {
-    applied = await wire.receiveCopy();
+    await wire.receiveCopy();
   }
 
+  let sent: number;
   if (sendFirst) {
     await send(wire, { t: 'done', applied });
-    await expect(wire, 'done');
+    sent = (await expect(wire, 'done')).applied;
   } else {
-    await expect(wire, 'done');
+    sent = (await expect(wire, 'done')).applied;
     await send(wire, { t: 'done', applied });
   }
-  return { choice, applied };
+  return done(choice, applied, sent);
 }
 
 function failure(e: unknown): Extract<AccountResult, { ok: false }> {
@@ -210,18 +239,21 @@ function failure(e: unknown): Extract<AccountResult, { ok: false }> {
 export function syncSessionApi(lan: LanSyncApi, wire: LanWire, db: SqliteExecutor): SyncSessionApi {
   return {
     lan,
-    async run(scanned, decide): Promise<ValueResult<SyncOutcome>> {
+    async run(scanned, decide, approve): Promise<ValueResult<SyncOutcome>> {
       try {
-        return { ok: true, value: await runSyncSession(wire, db, scanned, decide) };
+        return { ok: true, value: await runSyncSession(wire, db, scanned, decide, approve) };
       } catch (e) {
         await lan.stop();
         return failure(e);
       }
     },
-    async sendProfile(): Promise<AccountResult> {
+    async sendProfile() {
       try {
-        await wire.sendCopy();
-        return { ok: true };
+        const moved = await dataSummary(db);
+        // Reached only from the person's "Send profile".
+        await wire.approve();
+        const confirmed = await wire.sendCopy();
+        return { ok: true, value: { moved, confirmed } };
       } catch (e) {
         await lan.stop();
         return failure(e);
