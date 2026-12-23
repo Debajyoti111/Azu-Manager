@@ -1,0 +1,1209 @@
+[
+ {
+  "level": "read",
+  "name": "get_day",
+  "title": "Plan for a day",
+  "description": "One day's plan: timed, anytime and done items (tasks and habits), plus overdue tasks when the day is today, inbox count and XP. Omit date for today.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "date": {
+     "type": "string",
+     "format": "date",
+     "description": "Day to show (YYYY-MM-DD)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Plan for a day",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "get_day_loads",
+  "title": "Busy days",
+  "description": "How many items are due and done on each day of a range.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "from": {
+     "type": "string",
+     "format": "date",
+     "description": "First day (YYYY-MM-DD)"
+    },
+    "days": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 62,
+     "description": "Number of days (default 7)"
+    }
+   },
+   "required": [
+    "from"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Busy days",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "list_inbox",
+  "title": "Inbox",
+  "description": "Open tasks without a date.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 200,
+     "description": "Most items to return (default 50)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Inbox",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "search_tasks",
+  "title": "Search tasks",
+  "description": "Find tasks and habits whose title or notes contain the text.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "maxLength": 200,
+     "minLength": 1,
+     "description": "Text to find"
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 200,
+     "description": "Most items to return (default 50)"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Search tasks",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "list_projects",
+  "title": "Projects",
+  "description": "All projects with their ids, dates, progress and open task counts.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Projects",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "list_project_tasks",
+  "title": "Project tasks",
+  "description": "A project's tasks: open first, completed last.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "project_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_projects"
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 200,
+     "description": "Most items to return (default 50)"
+    }
+   },
+   "required": [
+    "project_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Project tasks",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "list_milestones",
+  "title": "Milestones",
+  "description": "A project's milestones.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "project_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_projects"
+    }
+   },
+   "required": [
+    "project_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Milestones",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "get_task",
+  "title": "Task details",
+  "description": "One task or habit with notes, subtasks and reminders.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Task details",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "list_habits",
+  "title": "Habits",
+  "description": "All habits with their last 7 days and strength.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Habits",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "list_notes",
+  "title": "Notes",
+  "description": "Notes, pinned first, with a short preview. Use get_note for the full text.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "maxLength": 200,
+     "minLength": 1,
+     "description": "Only notes containing this text"
+    },
+    "project_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Only notes of this project"
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 200,
+     "description": "Most items to return (default 50)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Notes",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "get_note",
+  "title": "Read note",
+  "description": "The full text of one note.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "note_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_notes"
+    }
+   },
+   "required": [
+    "note_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Read note",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "list_trash",
+  "title": "Trash",
+  "description": "Tasks in Trash, newest first. restore_task brings one back.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 200,
+     "description": "Most items to return (default 50)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Trash",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
+  "name": "get_stats",
+  "title": "XP and level",
+  "description": "Level, XP and XP earned per day.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "history_days": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 84,
+     "description": "Days of XP history (default 14)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "XP and level",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "create_task",
+  "title": "Add task or habit",
+  "description": "Creates a task, or a habit when repeat_days is given. With no date it goes to the Inbox. date plus end_date makes a task spanning several days.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "maxLength": 300,
+     "minLength": 1,
+     "description": "What to do"
+    },
+    "notes": {
+     "type": "string",
+     "maxLength": 50000,
+     "description": "Longer notes"
+    },
+    "project_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Put it in this project"
+    },
+    "milestone_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "A milestone of that project"
+    },
+    "date": {
+     "type": "string",
+     "format": "date",
+     "description": "Day of the task (YYYY-MM-DD)"
+    },
+    "end_date": {
+     "type": "string",
+     "format": "date",
+     "description": "Last day of a multi-day task (YYYY-MM-DD)"
+    },
+    "time": {
+     "type": "string",
+     "format": "time",
+     "description": "Start time (HH:MM, 24-hour)"
+    },
+    "end_time": {
+     "type": "string",
+     "format": "time",
+     "description": "End time, needs time (HH:MM, 24-hour)"
+    },
+    "due_time": {
+     "type": "string",
+     "format": "time",
+     "description": "Due time on the last day of a multi-day task (HH:MM, 24-hour)"
+    },
+    "repeat_days": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "mon",
+       "tue",
+       "wed",
+       "thu",
+       "fri",
+       "sat",
+       "sun"
+      ]
+     },
+     "minItems": 1,
+     "maxItems": 7,
+     "description": "Makes a habit that repeats on these weekdays"
+    },
+    "reminders": {
+     "type": "array",
+     "maxItems": 5,
+     "items": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "type": "string",
+        "enum": [
+         "at_start",
+         "before_start",
+         "at_due",
+         "at_time"
+        ],
+        "description": "at_start and before_start need a start time; at_due needs a due time; at_time fires at \"time\""
+       },
+       "minutes_before": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10080,
+        "description": "For before_start"
+       },
+       "time": {
+        "type": "string",
+        "format": "time",
+        "description": "For at_time (HH:MM, 24-hour)"
+       },
+       "date": {
+        "type": "string",
+        "format": "date",
+        "description": "For at_time on a one-off task, if not the task date (YYYY-MM-DD)"
+       },
+       "delivery": {
+        "type": "string",
+        "enum": [
+         "notification",
+         "alarm"
+        ],
+        "description": "Default notification"
+       },
+       "snooze_minutes": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1440,
+        "description": "Default 10"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "additionalProperties": false
+     },
+     "description": "Reminders to add"
+    },
+    "subtasks": {
+     "type": "array",
+     "maxItems": 30,
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+     },
+     "description": "Steps of the task"
+    },
+    "request_id": {
+     "type": "string",
+     "maxLength": 100,
+     "minLength": 1,
+     "description": "Optional id you choose. Sending the same call again with the same id does not create a second item (remembered for an hour while Questline stays open)."
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Add task or habit",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "update_task",
+  "title": "Edit task or habit",
+  "description": "Changes only the fields you give. null clears a field. date null moves a task back to the Inbox. A task cannot become a habit or the other way round.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    },
+    "title": {
+     "type": "string",
+     "maxLength": 300,
+     "minLength": 1,
+     "description": "New title"
+    },
+    "notes": {
+     "type": "string",
+     "maxLength": 50000,
+     "description": "Replaces the notes"
+    },
+    "project_id": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "uuid",
+     "description": "Move to this project; null removes it from its project"
+    },
+    "milestone_id": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "uuid",
+     "description": "A milestone of the project; null clears it"
+    },
+    "date": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "date",
+     "description": "New day (YYYY-MM-DD, null clears)"
+    },
+    "end_date": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "date",
+     "description": "New last day (YYYY-MM-DD, null clears)"
+    },
+    "time": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "time",
+     "description": "New start time (HH:MM, null clears)"
+    },
+    "end_time": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "time",
+     "description": "New end time (HH:MM, null clears)"
+    },
+    "due_time": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "time",
+     "description": "New due time (HH:MM, null clears)"
+    },
+    "repeat_days": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "mon",
+       "tue",
+       "wed",
+       "thu",
+       "fri",
+       "sat",
+       "sun"
+      ]
+     },
+     "minItems": 1,
+     "maxItems": 7,
+     "description": "Habits only: the new weekdays"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Edit task or habit",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "complete_task",
+  "title": "Complete task",
+  "description": "Marks a one-off task done and awards its XP. For a habit use set_habit_day.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Complete task",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "reopen_task",
+  "title": "Reopen task",
+  "description": "Marks a completed task not done.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Reopen task",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "set_habit_day",
+  "title": "Check off habit",
+  "description": "Marks a habit done or skipped on a day, or clears that mark.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Habit id"
+    },
+    "date": {
+     "type": "string",
+     "format": "date",
+     "description": "Day, default today (YYYY-MM-DD)"
+    },
+    "state": {
+     "type": "string",
+     "enum": [
+      "done",
+      "skipped",
+      "clear"
+     ],
+     "description": "New state of that day"
+    }
+   },
+   "required": [
+    "task_id",
+    "state"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Check off habit",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "add_subtask",
+  "title": "Add subtask",
+  "description": "Adds a step to a task.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    },
+    "text": {
+     "type": "string",
+     "maxLength": 500,
+     "minLength": 1,
+     "description": "The step"
+    },
+    "request_id": {
+     "type": "string",
+     "maxLength": 100,
+     "minLength": 1,
+     "description": "Optional id you choose. Sending the same call again with the same id does not create a second item (remembered for an hour while Questline stays open)."
+    }
+   },
+   "required": [
+    "task_id",
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Add subtask",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "set_subtask_done",
+  "title": "Check off subtask",
+  "description": "Marks a subtask done or not done.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    },
+    "subtask_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From get_task"
+    },
+    "done": {
+     "type": "boolean",
+     "description": "Done or not"
+    }
+   },
+   "required": [
+    "task_id",
+    "subtask_id",
+    "done"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Check off subtask",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "add_reminder",
+  "title": "Add reminder",
+  "description": "Adds a reminder to a task that has a date (up to 5 per task).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    },
+    "type": {
+     "type": "string",
+     "enum": [
+      "at_start",
+      "before_start",
+      "at_due",
+      "at_time"
+     ],
+     "description": "at_start and before_start need a start time; at_due needs a due time; at_time fires at \"time\""
+    },
+    "minutes_before": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 10080,
+     "description": "For before_start"
+    },
+    "time": {
+     "type": "string",
+     "format": "time",
+     "description": "For at_time (HH:MM, 24-hour)"
+    },
+    "date": {
+     "type": "string",
+     "format": "date",
+     "description": "For at_time on a one-off task, if not the task date (YYYY-MM-DD)"
+    },
+    "delivery": {
+     "type": "string",
+     "enum": [
+      "notification",
+      "alarm"
+     ],
+     "description": "Default notification"
+    },
+    "snooze_minutes": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 1440,
+     "description": "Default 10"
+    },
+    "request_id": {
+     "type": "string",
+     "maxLength": 100,
+     "minLength": 1,
+     "description": "Optional id you choose. Sending the same call again with the same id does not create a second item (remembered for an hour while Questline stays open)."
+    }
+   },
+   "required": [
+    "task_id",
+    "type"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Add reminder",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "create_project",
+  "title": "Create project",
+  "description": "Creates a project. It starts today unless start_date is given; without end_date it is ongoing.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "maxLength": 200,
+     "minLength": 1,
+     "description": "Project name"
+    },
+    "description": {
+     "type": "string",
+     "maxLength": 20000,
+     "description": "What it is about"
+    },
+    "start_date": {
+     "type": "string",
+     "format": "date",
+     "description": "First day (YYYY-MM-DD)"
+    },
+    "end_date": {
+     "type": "string",
+     "format": "date",
+     "description": "Last day (YYYY-MM-DD)"
+    },
+    "request_id": {
+     "type": "string",
+     "maxLength": 100,
+     "minLength": 1,
+     "description": "Optional id you choose. Sending the same call again with the same id does not create a second item (remembered for an hour while Questline stays open)."
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Create project",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "create_milestone",
+  "title": "Create milestone",
+  "description": "Creates a dated stage inside a project. It must fit inside the project's dates.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "project_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_projects"
+    },
+    "short_name": {
+     "type": "string",
+     "maxLength": 32,
+     "minLength": 1,
+     "description": "Short label shown on task rows"
+    },
+    "title": {
+     "type": "string",
+     "maxLength": 200,
+     "description": "Longer title"
+    },
+    "start_date": {
+     "type": "string",
+     "format": "date",
+     "description": "First day (YYYY-MM-DD)"
+    },
+    "end_date": {
+     "type": "string",
+     "format": "date",
+     "description": "Last day (YYYY-MM-DD)"
+    },
+    "request_id": {
+     "type": "string",
+     "maxLength": 100,
+     "minLength": 1,
+     "description": "Optional id you choose. Sending the same call again with the same id does not create a second item (remembered for an hour while Questline stays open)."
+    }
+   },
+   "required": [
+    "project_id",
+    "short_name",
+    "start_date",
+    "end_date"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Create milestone",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "create_note",
+  "title": "Write note",
+  "description": "Creates a note.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "maxLength": 200,
+     "minLength": 1,
+     "description": "Note title"
+    },
+    "body": {
+     "type": "string",
+     "maxLength": 100000,
+     "description": "Note text"
+    },
+    "pinned": {
+     "type": "boolean",
+     "description": "Keep at the top"
+    },
+    "request_id": {
+     "type": "string",
+     "maxLength": 100,
+     "minLength": 1,
+     "description": "Optional id you choose. Sending the same call again with the same id does not create a second item (remembered for an hour while Questline stays open)."
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Write note",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "update_note",
+  "title": "Edit note",
+  "description": "Changes a note. Only the given fields change; body replaces the whole text, so read it first with get_note.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "note_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_notes"
+    },
+    "title": {
+     "type": "string",
+     "maxLength": 200,
+     "minLength": 1,
+     "description": "New title"
+    },
+    "body": {
+     "type": "string",
+     "maxLength": 100000,
+     "description": "New text"
+    },
+    "pinned": {
+     "type": "boolean",
+     "description": "Pinned or not"
+    }
+   },
+   "required": [
+    "note_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Edit note",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "restore_task",
+  "title": "Restore task",
+  "description": "Brings a task back from Trash.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_trash"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Restore task",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "restore_note",
+  "title": "Restore note",
+  "description": "Brings back a note that was moved to Trash, by its id.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "note_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Id of the trashed note"
+    }
+   },
+   "required": [
+    "note_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Restore note",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "full",
+  "name": "trash_task",
+  "title": "Move task to Trash",
+  "description": "Moves a task or habit to Trash. It can be restored for 30 days.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Move task to Trash",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "full",
+  "name": "trash_note",
+  "title": "Move note to Trash",
+  "description": "Moves a note to Trash. Keep the id: restore_note needs it, and the app has no screen that lists trashed notes.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "note_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_notes"
+    }
+   },
+   "required": [
+    "note_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Move note to Trash",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "full",
+  "name": "remove_reminder",
+  "title": "Remove reminder",
+  "description": "Removes a reminder from a task. It cannot be restored; add it again if needed.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    },
+    "reminder_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From get_task"
+    }
+   },
+   "required": [
+    "task_id",
+    "reminder_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Remove reminder",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ }
+]
