@@ -10,7 +10,8 @@ use tokio::sync::mpsc;
 
 use crate::mcp::{Backend, Input, MAX_LINE_BYTES, serve};
 use crate::pipe;
-use crate::wire::{Reply, Request};
+use crate::tools::Level;
+use crate::wire::{LEVEL_QUERY, Reply, Request};
 
 /// The connection token, from the client's configuration. An environment variable, so it does
 /// not show in process lists as an argument would.
@@ -38,6 +39,14 @@ impl Backend for App {
             );
         };
         pipe::call(name, &Request { token, tool, args }, CALL_TIMEOUT).await
+    }
+
+    async fn level(&self) -> Option<Level> {
+        let reply = self.call(LEVEL_QUERY.to_string(), Value::Null).await;
+        match reply {
+            Reply::Ok { mut data } => serde_json::from_value(data["level"].take()).ok(),
+            Reply::Err { .. } => None,
+        }
     }
 }
 

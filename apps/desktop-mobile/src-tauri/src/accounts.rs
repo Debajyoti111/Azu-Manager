@@ -720,8 +720,10 @@ pub async fn account_open<R: Runtime>(
 
 /// Closes the open account (switching or locking). Its database closes with the last handle.
 #[tauri::command]
-pub fn account_close(state: tauri::State<'_, DbState>) {
-    *state.lock() = None;
+pub fn account_close<R: Runtime>(app: AppHandle<R>) {
+    *app.state::<DbState>().lock() = None;
+    #[cfg(windows)]
+    crate::agents::profile_closed(&app);
 }
 
 #[derive(Deserialize)]
@@ -969,8 +971,17 @@ pub async fn account_delete<R: Runtime>(
             .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
         check_password(&root, &mut reg, idx, password.as_deref())?;
         // Close the database first: Windows can not delete a file that is still open.
-        *app.state::<DbState>().lock() = None;
-        delete_account(&root, &mut reg, idx)
+        let delete = || {
+            *app.state::<DbState>().lock() = None;
+            delete_account(&root, &mut reg, idx)
+        };
+        #[cfg(windows)]
+        return crate::agents::delete_account(&app, &id, delete);
+        #[cfg(not(windows))]
+        {
+            let mut delete = delete;
+            delete()
+        }
     })
     .await
     .map_err(|e| AccountError::new("internal", e.to_string()))?
@@ -1063,7 +1074,7 @@ pub(crate) fn sync_identity<R: Runtime>(
 pub(crate) fn confirm_password<R: Runtime>(
     app: &AppHandle<R>,
     password: Option<&str>,
-) -> Result<(), AccountError> {
+) -> Result<String, AccountError> {
     let id = current_id(app)?;
     let root = data_dir(app)?;
     let lock = app.state::<RegistryLock>();
@@ -1074,7 +1085,8 @@ pub(crate) fn confirm_password<R: Runtime>(
         .iter()
         .position(|a| a.id == id)
         .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
-    check_password(&root, &mut reg, idx, password)
+    check_password(&root, &mut reg, idx, password)?;
+    Ok(id)
 }
 
 /// The open profile as cloud sync sees it.

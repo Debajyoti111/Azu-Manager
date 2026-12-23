@@ -4,17 +4,17 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::oneshot;
 
-use crate::store::{AccessFile, Activity};
+use crate::store::{AccessFile, Activity, Outcome, random_hex};
 use crate::tools::{self, Level};
-use crate::wire::{Reply, Request};
+use crate::wire::{LEVEL_QUERY, Reply, Request};
 
 /// The profile that is open in the app right now.
 pub struct Profile {
@@ -68,8 +68,10 @@ struct Pending {
     connection: String,
     tool: &'static str,
     args: Value,
-    claimed: bool,
-    /// The caller stopped waiting while the webview was running it.
+    dir: PathBuf,
+    /// Set when the webview takes it: the id of its activity entry.
+    claimed: Arc<OnceLock<String>>,
+    /// Nobody waits for the answer any more, but the webview is still running it.
     abandoned: bool,
     claim_by: Instant,
     reply: Option<oneshot::Sender<Reply>>,
@@ -135,6 +137,22 @@ const LOCKED: &str =
 const NOT_APPLIED: &str = "Questline did not answer in time. Nothing was changed. Check that the app is open and responding, then try again.";
 const UNKNOWN: &str = "Questline started on this but did not answer in time. It may have been applied: list the items before trying again.";
 const REVOKED: &str = "Access for this connection was turned off in Questline.";
+const CLOSED: &str = "The profile was closed in Questline.";
+const INTERRUPTED: &str = "Questline closed or reloaded the profile while working on this. It may have been applied: list the items before trying again.";
+
+/// Codes after which the change may be in the database, so its request_id must not run again.
+fn may_have_applied(reply: &Reply) -> bool {
+    matches!(reply, Reply::Err { code, .. }
+        if matches!(code.as_str(), "maybe_applied" | "outcome_unknown"))
+}
+
+fn outcome_of(reply: &Reply) -> Outcome {
+    match reply {
+        Reply::Ok { .. } => Outcome::Done,
+        r if may_have_applied(r) => Outcome::Unknown,
+        Reply::Err { .. } => Outcome::Failed,
+    }
+}
 
 impl Broker {
     pub fn new(limits: Limits) -> Self {
@@ -157,9 +175,88 @@ impl Broker {
         AccessFile::load(&profile.dir)
     }
 
-    /// The webview of `account` now listens for requests.
+    /// The webview of `account` now listens for requests. It is a new page, so whatever an
+    /// earlier one had taken will not be answered.
     pub fn set_ready(&self, account: &str) {
-        self.state().ready = Some(account.to_string());
+        let _files = self.files();
+        let mut state = self.state();
+        state.ready = Some(account.to_string());
+        let interrupted = Self::interrupt(&mut state, |p| p.claimed.get().is_some());
+        drop(state);
+        Self::settle(interrupted);
+    }
+
+    /// The open profile is closing: nothing more reaches its webview.
+    pub fn profile_closed(&self) {
+        let _files = self.files();
+        let mut state = self.state();
+        state.ready = None;
+        let interrupted = Self::interrupt(&mut state, |_| true);
+        drop(state);
+        Self::settle(interrupted);
+    }
+
+    /// Cuts the account's calls, then runs `delete` with its access file held still, so a call
+    /// that ends meanwhile cannot write the file again.
+    pub fn delete_account<T>(&self, account: &str, delete: impl FnOnce() -> T) -> T {
+        let _files = self.files();
+        let mut state = self.state();
+        if state.ready.as_deref() == Some(account) {
+            state.ready = None;
+        }
+        Self::interrupt(&mut state, |p| p.account == account);
+        state.remembered.retain(|(a, _, _), _| a != account);
+        drop(state);
+        delete()
+    }
+
+    /// Ends the calls `which` matches, whose webview is gone. Returns the activity entries to
+    /// mark unknown.
+    fn interrupt(state: &mut State, which: impl Fn(&Pending) -> bool) -> Vec<(PathBuf, String)> {
+        let ids: Vec<u64> = state
+            .pending
+            .iter()
+            .filter(|(_, p)| which(p))
+            .map(|(id, _)| *id)
+            .collect();
+        let mut unsettled = Vec::new();
+        for id in ids {
+            let Some(p) = state.pending.remove(&id) else {
+                continue;
+            };
+            let reply = match p.claimed.get() {
+                Some(call) => {
+                    unsettled.push((p.dir, call.clone()));
+                    let reply = Reply::error("outcome_unknown", INTERRUPTED);
+                    // A retry is told the same, not run again.
+                    if let Some(r) = p.key.and_then(|k| state.remembered.get_mut(&k)) {
+                        r.reply = Some(reply.clone());
+                    }
+                    reply
+                }
+                None => {
+                    if let Some(key) = &p.key {
+                        state.remembered.remove(key);
+                    }
+                    Reply::error("locked", format!("{CLOSED} Nothing was changed."))
+                }
+            };
+            if let Some(tx) = p.reply {
+                let _ = tx.send(reply);
+            }
+        }
+        unsettled
+    }
+
+    /// The caller holds the files lock. The log is information only: a failed write is ignored.
+    fn settle(entries: Vec<(PathBuf, String)>) {
+        for (dir, call) in entries {
+            if let Ok(mut file) = AccessFile::load(&dir)
+                && file.settle(&call, Outcome::Unknown)
+            {
+                let _ = file.save(&dir);
+            }
+        }
     }
 
     /// One request from the pipe. Dropping the future cancels it unless the webview has it.
@@ -189,6 +286,10 @@ impl Broker {
                 "off",
                 "AI assistant access is off. Turn it on in Questline: Settings, Connect AI assistants.",
             ));
+        }
+        if request.tool == LEVEL_QUERY {
+            let data = json!({ "level": connection.level });
+            return Ok(Admitted::Answered(Reply::Ok { data }));
         }
         let Some(tool) = tools::find(&request.tool) else {
             return Err(Reply::error("unknown_tool", "There is no such tool."));
@@ -265,6 +366,7 @@ impl Broker {
             )));
         }
 
+        // A webview that never answers must not be remembered for ever.
         state.pending.retain(|_, p| {
             !p.abandoned || now.duration_since(p.claim_by) < Duration::from_secs(600)
         });
@@ -297,6 +399,7 @@ impl Broker {
         state.next += 1;
         let id = state.next;
         let (tx, rx) = oneshot::channel();
+        let claimed: Arc<OnceLock<String>> = Arc::default();
         state.pending.insert(
             id,
             Pending {
@@ -304,7 +407,8 @@ impl Broker {
                 connection: connection.id.clone(),
                 tool: &tool.name,
                 args: request.args,
-                claimed: false,
+                dir: profile.dir.clone(),
+                claimed: claimed.clone(),
                 abandoned: false,
                 claim_by: now + self.limits.claim,
                 reply: Some(tx),
@@ -318,6 +422,7 @@ impl Broker {
                 connection: connection.id.clone(),
                 tool: &tool.name,
                 dir: profile.dir,
+                claimed,
             },
             rx,
         ))
@@ -335,67 +440,124 @@ impl Broker {
         } else {
             match tokio::time::timeout(self.limits.claim, &mut rx).await {
                 Ok(r) => r.unwrap_or_else(|_| lost()),
-                Err(_)
-                    if self
-                        .state()
-                        .pending
-                        .get(&ticket.id)
-                        .is_some_and(|p| p.claimed) =>
-                {
-                    let rest = self.limits.total.saturating_sub(self.limits.claim);
-                    match tokio::time::timeout(rest, &mut rx).await {
-                        Ok(r) => r.unwrap_or_else(|_| lost()),
-                        Err(_) => Reply::error("outcome_unknown", UNKNOWN),
+                Err(_) => match self.give_up_unclaimed(&ticket, &mut rx) {
+                    Some(reply) => reply,
+                    None => {
+                        let rest = self.limits.total.saturating_sub(self.limits.claim);
+                        match tokio::time::timeout(rest, &mut rx).await {
+                            Ok(r) => r.unwrap_or_else(|_| lost()),
+                            Err(_) => {
+                                self.mark_overrun(&ticket);
+                                Reply::error("outcome_unknown", UNKNOWN)
+                            }
+                        }
                     }
-                }
-                Err(_) => Reply::error("timeout", NOT_APPLIED),
+                },
             }
         };
-        let _guard = self.files();
-        if let Ok(mut file) = AccessFile::load(&ticket.dir) {
-            file.record(&ticket.connection, ticket.tool, reply.is_ok(), now_ms());
-            // Last-used times are information only; a full disk must not fail the call.
-            let _ = file.save(&ticket.dir);
+        // A claimed call is logged by `claim` and `finish`.
+        if ticket.claimed.get().is_none()
+            && let Ok(call) = random_hex(8)
+        {
+            let _files = self.files();
+            if let Ok(mut file) = AccessFile::load(&ticket.dir)
+                && file.record(
+                    &ticket.connection,
+                    ticket.tool,
+                    &call,
+                    outcome_of(&reply),
+                    now_ms(),
+                )
+            {
+                let _ = file.save(&ticket.dir);
+            }
         }
         reply
+    }
+
+    /// The claim window passed. None: the webview has the call, so keep waiting.
+    fn give_up_unclaimed(
+        &self,
+        ticket: &Ticket<'_>,
+        rx: &mut oneshot::Receiver<Reply>,
+    ) -> Option<Reply> {
+        let mut state = self.state();
+        if let Ok(reply) = rx.try_recv() {
+            return Some(reply);
+        }
+        if ticket.claimed.get().is_some() {
+            return None;
+        }
+        if let Some(key) = state.pending.remove(&ticket.id).and_then(|p| p.key) {
+            state.remembered.remove(&key);
+        }
+        Some(Reply::error("timeout", NOT_APPLIED))
+    }
+
+    /// The caller is told the outcome is unknown; `finish` corrects the log if it comes.
+    fn mark_overrun(&self, ticket: &Ticket<'_>) {
+        let _files = self.files();
+        let still_running = self.state().pending.contains_key(&ticket.id);
+        if let Some(call) = ticket.claimed.get()
+            && still_running
+        {
+            Self::settle(vec![(ticket.dir.clone(), call.clone())]);
+        }
     }
 
     /// The webview takes request `id` to execute it. None: it must not be executed.
     pub fn claim(&self, host: &dyn Host, id: u64) -> Option<Claimed> {
         let profile = host.profile()?;
-        let file = self.load(&profile).ok()?;
-        let mut state = self.state();
-        let p = state.pending.get_mut(&id)?;
-        let connection = file.connections.iter().find(|c| c.id == p.connection)?;
-        let level = tools::find(p.tool)?.level;
-        if p.claimed
-            || !file.enabled
-            || p.account != profile.account
-            || level > connection.level
-            || Instant::now() >= p.claim_by
-        {
-            return None;
+        let call = random_hex(8).ok()?;
+        let _files = self.files();
+        let mut file = AccessFile::load(&profile.dir).ok()?;
+        let (claimed, connection_id, tool) = {
+            let mut state = self.state();
+            let p = state.pending.get_mut(&id)?;
+            let connection = file.connections.iter().find(|c| c.id == p.connection)?;
+            let level = tools::find(p.tool)?.level;
+            if p.claimed.get().is_some()
+                || !file.enabled
+                || p.account != profile.account
+                || level > connection.level
+                || Instant::now() >= p.claim_by
+            {
+                return None;
+            }
+            p.claimed.set(call.clone()).ok()?;
+            let claimed = Claimed {
+                tool: p.tool.to_string(),
+                args: p.args.clone(),
+                level: connection.level,
+            };
+            (claimed, p.connection.clone(), p.tool)
+        };
+        // Logged before it runs, so a change is never applied without a trace.
+        if file.record(&connection_id, tool, &call, Outcome::Started, now_ms()) {
+            let _ = file.save(&profile.dir);
         }
-        p.claimed = true;
-        Some(Claimed {
-            tool: p.tool.to_string(),
-            args: p.args.clone(),
-            level: connection.level,
-        })
+        Some(claimed)
     }
 
     /// The webview's answer for a claimed request.
     pub fn finish(&self, id: u64, reply: Reply) {
+        // Held until the log is written, so whoever hears the answer reads it settled.
+        let _files = self.files();
         let mut state = self.state();
-        if !state.pending.get(&id).is_some_and(|p| p.claimed) {
+        if !state
+            .pending
+            .get(&id)
+            .is_some_and(|p| p.claimed.get().is_some())
+        {
             return;
         }
         let Some(p) = state.pending.remove(&id) else {
             return;
         };
+        let outcome = outcome_of(&reply);
         if let Some(key) = p.key {
-            // Failures are forgotten so the same request_id can be tried again.
-            if reply.is_ok() {
+            // A clean failure is forgotten so the same request_id can be tried again.
+            if reply.is_ok() || may_have_applied(&reply) {
                 if let Some(r) = state.remembered.get_mut(&key) {
                     r.reply = Some(reply.clone());
                     r.at = Instant::now();
@@ -407,9 +569,17 @@ impl Broker {
         if let Some(tx) = p.reply {
             let _ = tx.send(reply);
         }
+        drop(state);
+        if let Some(call) = p.claimed.get()
+            && let Ok(mut file) = AccessFile::load(&p.dir)
+            && file.settle(call, outcome)
+        {
+            let _ = file.save(&p.dir);
+        }
     }
 
-    /// Ends every waiting request that `which` matches.
+    /// Ends the wait of every request that `which` matches. One the webview already has stays,
+    /// with its request_id, until the webview answers: it may still be applied.
     fn cut(&self, which: impl Fn(&Pending) -> bool) {
         let mut state = self.state();
         let ids: Vec<u64> = state
@@ -419,19 +589,21 @@ impl Broker {
             .map(|(id, _)| *id)
             .collect();
         for id in ids {
-            let Some(p) = state.pending.remove(&id) else {
+            let Some(p) = state.pending.get_mut(&id) else {
                 continue;
             };
-            if let Some(key) = &p.key {
-                state.remembered.remove(key);
-            }
-            if let Some(tx) = p.reply {
-                let tail = if p.claimed {
-                    " The change may already have been applied."
-                } else {
-                    " Nothing was changed."
-                };
+            let claimed = p.claimed.get().is_some();
+            let tail = if claimed {
+                p.abandoned = true;
+                " The change may already have been applied."
+            } else {
+                " Nothing was changed."
+            };
+            if let Some(tx) = p.reply.take() {
                 let _ = tx.send(Reply::error("revoked", format!("{REVOKED}{tail}")));
+            }
+            if !claimed && let Some(key) = state.pending.remove(&id).and_then(|p| p.key) {
+                state.remembered.remove(&key);
             }
         }
     }
@@ -469,11 +641,18 @@ impl Broker {
         Ok(out)
     }
 
+    /// Turning off also replaces a damaged file with an empty one; turning on never does.
     pub fn set_enabled(&self, profile: &Profile, enabled: bool) -> Result<(), String> {
-        self.change(profile, |f| {
-            f.enabled = enabled;
-            Ok(())
-        })?;
+        {
+            let _files = self.files();
+            let mut file = match AccessFile::load(&profile.dir) {
+                Ok(file) => file,
+                Err(_) if !enabled => AccessFile::default(),
+                Err(e) => return Err(e),
+            };
+            file.enabled = enabled;
+            file.save(&profile.dir)?;
+        }
         if !enabled {
             self.cut(|p| p.account == profile.account);
         }
@@ -543,13 +722,14 @@ struct Ticket<'a> {
     connection: String,
     tool: &'static str,
     dir: PathBuf,
+    claimed: Arc<OnceLock<String>>,
 }
 
 impl Drop for Ticket<'_> {
     fn drop(&mut self) {
         let mut state = self.broker.state();
         match state.pending.get_mut(&self.id) {
-            Some(p) if p.claimed => {
+            Some(p) if p.claimed.get().is_some() => {
                 p.abandoned = true;
                 p.reply = None;
             }

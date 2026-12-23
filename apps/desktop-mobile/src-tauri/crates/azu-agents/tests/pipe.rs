@@ -3,6 +3,7 @@
 
 use std::io::{Read, Write};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use azu_agents::broker::{Broker, Host, Limits, Profile};
@@ -127,4 +128,52 @@ async fn no_app_means_a_clear_message() {
     )
     .await;
     assert_eq!(code(&reply), "not_running");
+}
+
+/// With room for one instance only, the next one cannot be created while a caller is connected.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listener_that_cannot_open_the_next_instance_says_so_and_recovers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (seen, _notified) = mpsc::unbounded_channel();
+    let host = Arc::new(FakeHost {
+        dir: tmp.path().into(),
+        seen,
+    });
+    let name = unique("retry");
+    let listener = Listener::bind_limited(&name, 1).unwrap();
+    let healthy = listener.health();
+    let broker = Arc::new(Broker::new(Limits::default()));
+    tokio::spawn(listener.run(broker, host));
+    let held = tokio::task::spawn_blocking({
+        let name = name.clone();
+        move || {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(name)
+                .unwrap()
+        }
+    })
+    .await
+    .unwrap();
+    wait_for(|| !healthy.load(Ordering::SeqCst)).await;
+    drop(held);
+    wait_for(|| healthy.load(Ordering::SeqCst)).await;
+    let request = Request {
+        token: "qlt_no".into(),
+        tool: "list_inbox".into(),
+        args: json!({}),
+    };
+    let reply = call(&name, &request, Duration::from_secs(5)).await;
+    assert_eq!(code(&reply), "unauthorized", "served again");
+}
+
+async fn wait_for(done: impl Fn() -> bool) {
+    for _ in 0..300 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("timed out");
 }

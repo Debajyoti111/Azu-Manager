@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Largest request: a note body of 100,000 characters still fits when fully escaped.
+/// Not a tool: asks what the token's connection may do, so the tool list can leave out the rest.
+pub const LEVEL_QUERY: &str = "$level";
 pub const MAX_REQUEST_BYTES: usize = 768 * 1024;
 pub const MAX_REPLY_BYTES: usize = 2 * 1024 * 1024;
 

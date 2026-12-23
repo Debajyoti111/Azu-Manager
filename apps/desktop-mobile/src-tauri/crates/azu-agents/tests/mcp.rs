@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use azu_agents::mcp::{Backend, Input, serve};
+use azu_agents::tools::Level;
 use azu_agents::wire::Reply;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -12,6 +13,7 @@ use tokio::sync::mpsc;
 struct Fake {
     calls: Mutex<Vec<(String, Value)>>,
     dropped: Arc<Mutex<bool>>,
+    level: Mutex<Option<Level>>,
 }
 
 struct OnDrop(Arc<Mutex<bool>>);
@@ -22,6 +24,10 @@ impl Drop for OnDrop {
 }
 
 impl Backend for Fake {
+    async fn level(&self) -> Option<Level> {
+        *self.level.lock().unwrap()
+    }
+
     async fn call(&self, tool: String, args: Value) -> Reply {
         self.calls.lock().unwrap().push((tool.clone(), args));
         match tool.as_str() {
@@ -104,6 +110,15 @@ async fn the_handshake_era_works() {
         ))
         .await;
     assert_eq!(unknown["result"]["protocolVersion"], "2025-11-25");
+    // It would oblige us to take batches.
+    let batching = c
+        .ask(request(
+            9,
+            "initialize",
+            json!({ "protocolVersion": "2025-03-26" }),
+        ))
+        .await;
+    assert_eq!(batching["result"]["protocolVersion"], "2025-11-25");
     c.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
         .await;
     assert_eq!(
@@ -203,4 +218,18 @@ async fn cancelling_drops_the_call_and_sends_no_answer() {
     }
     assert!(*c.fake.dropped.lock().unwrap());
     assert!(c.output.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn the_tool_list_follows_the_level_when_the_app_says_it() {
+    let mut c = start();
+    *c.fake.level.lock().unwrap() = Some(Level::Read);
+    let list = c.ask(request(1, "tools/list", json!({}))).await;
+    let tools = list["result"]["tools"].as_array().unwrap();
+    assert!(!tools.is_empty());
+    assert!(
+        tools
+            .iter()
+            .all(|t| t["annotations"]["readOnlyHint"] == true)
+    );
 }

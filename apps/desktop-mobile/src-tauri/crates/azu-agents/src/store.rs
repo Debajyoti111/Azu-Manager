@@ -24,13 +24,27 @@ pub struct Connection {
     pub last_used_ms: Option<i64>,
 }
 
+/// How a logged call ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Outcome {
+    /// The app took it and has not answered yet.
+    Started,
+    Done,
+    Failed,
+    /// It may or may not have been applied.
+    Unknown,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Activity {
     pub at_ms: i64,
     pub connection: String,
     pub tool: String,
-    pub ok: bool,
+    pub outcome: Outcome,
+    /// Finds the entry again when the call ends.
+    pub call: String,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -101,9 +115,17 @@ impl AccessFile {
         Ok((id, token))
     }
 
-    pub fn record(&mut self, connection_id: &str, tool: &str, ok: bool, now_ms: i64) {
+    /// Logs a call. False, and nothing changed, when the connection is gone.
+    pub fn record(
+        &mut self,
+        connection_id: &str,
+        tool: &str,
+        call: &str,
+        outcome: Outcome,
+        now_ms: i64,
+    ) -> bool {
         let Some(c) = self.connections.iter_mut().find(|c| c.id == connection_id) else {
-            return;
+            return false;
         };
         c.last_used_ms = Some(now_ms);
         let connection = c.name.clone();
@@ -113,10 +135,18 @@ impl AccessFile {
                 at_ms: now_ms,
                 connection,
                 tool: tool.to_string(),
-                ok,
+                outcome,
+                call: call.to_string(),
             },
         );
         self.activity.truncate(MAX_ACTIVITY);
+        true
+    }
+
+    /// False when the entry has left the list.
+    pub fn settle(&mut self, call: &str, outcome: Outcome) -> bool {
+        let found = self.activity.iter_mut().find(|a| a.call == call);
+        found.map(|a| a.outcome = outcome).is_some()
     }
 }
 
@@ -124,7 +154,7 @@ pub fn token_hash(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
 
-fn random_hex(bytes: usize) -> Result<String, String> {
+pub(crate) fn random_hex(bytes: usize) -> Result<String, String> {
     let mut b = vec![0u8; bytes];
     getrandom::fill(&mut b).map_err(|e| e.to_string())?;
     Ok(hex::encode(b))
@@ -163,9 +193,10 @@ mod tests {
         let (id, _) = f.add("A", Level::Read, 1).unwrap();
         assert!(f.add("A", Level::Read, 1).is_err());
         for i in 0..100 {
-            f.record(&id, "get_day", true, i);
+            assert!(f.record(&id, "get_day", "c", Outcome::Done, i));
         }
         assert_eq!(f.activity.len(), MAX_ACTIVITY);
         assert_eq!(f.connections[0].last_used_ms, Some(99));
+        assert!(!f.record("gone", "get_day", "c", Outcome::Done, 1));
     }
 }

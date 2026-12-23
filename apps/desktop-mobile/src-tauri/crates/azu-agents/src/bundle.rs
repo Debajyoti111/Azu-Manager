@@ -31,6 +31,22 @@ child.stdout.pipe(process.stdout);
 child.on('close', (code) => process.exit(code ?? 1));
 "#;
 
+/// The path with the user's folder written as `${HOME}`, which Claude Desktop expands, so a
+/// shared file does not carry their Windows user name.
+pub fn portable_path(app_path: &str, home: Option<&str>) -> String {
+    let home = home
+        .map(|h| h.trim_end_matches('\\'))
+        .filter(|h| !h.is_empty());
+    if let Some(home) = home
+        && let (Some(start), Some(rest)) = (app_path.get(..home.len()), app_path.get(home.len()..))
+        && start.eq_ignore_ascii_case(home)
+        && rest.starts_with('\\')
+    {
+        return format!("${{HOME}}{rest}");
+    }
+    app_path.to_string()
+}
+
 pub fn manifest(app_path: &str, version: &str) -> Value {
     let listed: Vec<Value> = tools::catalog()
         .iter()
@@ -95,6 +111,22 @@ pub fn build(app_path: &str, version: &str) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use std::io::Read;
+
+    #[test]
+    fn the_user_folder_is_not_written_into_the_bundle() {
+        let exe = r"C:\Users\Ann\AppData\Local\Questline\azu-manager.exe";
+        assert_eq!(
+            portable_path(exe, Some(r"c:\users\ann")),
+            r"${HOME}\AppData\Local\Questline\azu-manager.exe"
+        );
+        // Another folder that only starts alike, and paths elsewhere, stay as they are.
+        assert_eq!(portable_path(exe, Some(r"C:\Users\An")), exe);
+        assert_eq!(
+            portable_path(r"D:\q.exe", Some(r"C:\Users\Ann")),
+            r"D:\q.exe"
+        );
+        assert_eq!(portable_path(exe, None), exe);
+    }
 
     #[test]
     fn the_bundle_asks_for_the_token_and_carries_none() {

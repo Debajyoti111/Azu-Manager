@@ -321,3 +321,165 @@ async fn rate_and_concurrency_are_bounded() {
     r.answer(json!({})).await;
     assert_eq!(code(&read.await.unwrap()), "ok");
 }
+
+fn view(r: &Rig) -> Value {
+    serde_json::to_value(r.broker.overview(&r.host.profile().unwrap()).unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn a_claimed_call_is_logged_even_when_the_caller_leaves() {
+    let mut r = rig(Limits::default());
+    let (_, token) = r.add("Claude", Level::Edit);
+    let call = r.send(&token, "create_task", json!({ "title": "x" }));
+    let id = r.notified.recv().await.unwrap();
+    r.broker.claim(r.host.as_ref(), id).unwrap();
+    assert_eq!(view(&r)["activity"][0]["outcome"], "started");
+    assert!(view(&r)["connections"][0]["lastUsedMs"].is_i64());
+    call.abort();
+    let _ = call.await;
+    r.broker.finish(id, Reply::Ok { data: json!({}) });
+    assert_eq!(view(&r)["activity"][0]["outcome"], "done");
+    assert_eq!(view(&r)["activity"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_overrun_is_logged_as_unknown_until_it_finishes() {
+    let mut r = rig(quick());
+    let (_, token) = r.add("Claude", Level::Edit);
+    let call = r.send(&token, "create_task", json!({ "title": "x" }));
+    let id = r.notified.recv().await.unwrap();
+    r.broker.claim(r.host.as_ref(), id).unwrap();
+    assert_eq!(code(&call.await.unwrap()), "outcome_unknown");
+    assert_eq!(view(&r)["activity"][0]["outcome"], "unknown");
+    r.broker.finish(id, Reply::error("validation", "no"));
+    assert_eq!(view(&r)["activity"][0]["outcome"], "failed");
+}
+
+#[tokio::test]
+async fn cutting_a_running_call_keeps_its_request_id() {
+    let mut r = rig(Limits::default());
+    let (_, token) = r.add("Claude", Level::Edit);
+    let profile = r.host.profile().unwrap();
+    let args = json!({ "title": "x", "request_id": "r1" });
+    let call = r.send(&token, "create_task", args.clone());
+    let id = r.notified.recv().await.unwrap();
+    r.broker.claim(r.host.as_ref(), id).unwrap();
+    r.broker.set_enabled(&profile, false).unwrap();
+    assert_eq!(code(&call.await.unwrap()), "revoked");
+    r.broker.set_enabled(&profile, true).unwrap();
+    let again = r.send(&token, "create_task", args.clone()).await.unwrap();
+    assert_eq!(code(&again), "in_progress");
+    r.broker.finish(
+        id,
+        Reply::Ok {
+            data: json!({ "n": 1 }),
+        },
+    );
+    let after = r.send(&token, "create_task", args).await.unwrap();
+    assert_eq!(
+        after,
+        Reply::Ok {
+            data: json!({ "n": 1 })
+        }
+    );
+    assert!(r.notified.try_recv().is_err(), "never run twice");
+}
+
+#[tokio::test]
+async fn a_possibly_applied_failure_keeps_its_request_id() {
+    let mut r = rig(quick());
+    let (_, token) = r.add("Claude", Level::Edit);
+    let args = json!({ "title": "x", "request_id": "r1" });
+    let call = r.send(&token, "create_task", args.clone());
+    let id = r.notified.recv().await.unwrap();
+    r.broker.claim(r.host.as_ref(), id).unwrap();
+    r.broker
+        .finish(id, Reply::error("maybe_applied", "list first"));
+    assert_eq!(code(&call.await.unwrap()), "maybe_applied");
+    let again = r.send(&token, "create_task", args).await.unwrap();
+    assert_eq!(code(&again), "maybe_applied");
+    assert!(r.notified.try_recv().is_err());
+    assert_eq!(view(&r)["activity"][0]["outcome"], "unknown");
+}
+
+#[tokio::test]
+async fn turning_off_replaces_a_damaged_file() {
+    let r = rig(quick());
+    let profile = r.host.profile().unwrap();
+    std::fs::write(profile.dir.join(azu_agents::store::FILE), b"{oops").unwrap();
+    let refused = r.send("qlt_x", "list_inbox", json!({})).await.unwrap();
+    assert_eq!(code(&refused), "unavailable");
+    assert!(
+        r.broker.set_enabled(&profile, true).is_err(),
+        "no silent reset"
+    );
+    r.broker.set_enabled(&profile, false).unwrap();
+    let o = r.broker.overview(&profile).unwrap();
+    assert!(!o.enabled && o.connections.is_empty());
+}
+
+#[tokio::test]
+async fn closing_the_profile_clears_ready_and_settles_running_calls() {
+    let mut r = rig(Limits::default());
+    let (_, token) = r.add("Claude", Level::Edit);
+    let args = json!({ "title": "x", "request_id": "r1" });
+    let running = r.send(&token, "create_task", args.clone());
+    let id = r.notified.recv().await.unwrap();
+    r.broker.claim(r.host.as_ref(), id).unwrap();
+    let waiting = r.send(&token, "create_task", json!({ "title": "y" }));
+    r.notified.recv().await.unwrap();
+    r.broker.profile_closed();
+    assert_eq!(code(&running.await.unwrap()), "outcome_unknown");
+    let waited = waiting.await.unwrap();
+    assert!(message(&waited).contains("Nothing was changed"));
+    // Unlocked again, the page not yet listening: refused at once, not sent into the void.
+    let early = r.send(&token, "list_inbox", json!({})).await.unwrap();
+    assert_eq!(code(&early), "not_ready");
+    r.broker.set_ready("a");
+    let again = r.send(&token, "create_task", args).await.unwrap();
+    assert_eq!(code(&again), "outcome_unknown");
+    assert!(r.notified.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn a_new_page_settles_what_the_old_one_had_taken() {
+    let mut r = rig(Limits::default());
+    let (_, token) = r.add("Claude", Level::Edit);
+    let call = r.send(&token, "create_task", json!({ "title": "x" }));
+    let id = r.notified.recv().await.unwrap();
+    r.broker.claim(r.host.as_ref(), id).unwrap();
+    r.broker.set_ready("a");
+    assert_eq!(code(&call.await.unwrap()), "outcome_unknown");
+    assert_eq!(view(&r)["activity"][0]["outcome"], "unknown");
+}
+
+#[tokio::test]
+async fn deleting_a_profile_cuts_its_calls_and_writes_nothing_back() {
+    let mut r = rig(Limits::default());
+    let (_, token) = r.add("Claude", Level::Edit);
+    let call = r.send(&token, "create_task", json!({ "title": "x" }));
+    let id = r.notified.recv().await.unwrap();
+    r.broker.claim(r.host.as_ref(), id).unwrap();
+    let file = r.host.profile().unwrap().dir.join(azu_agents::store::FILE);
+    r.broker
+        .delete_account("a", || std::fs::remove_file(&file).unwrap());
+    r.broker.finish(id, Reply::Ok { data: json!({}) });
+    assert_eq!(code(&call.await.unwrap()), "outcome_unknown");
+    assert!(!file.exists(), "a late answer must not recreate the file");
+}
+
+#[tokio::test]
+async fn the_level_is_told_only_to_a_valid_token() {
+    let mut r = rig(quick());
+    let (_, token) = r.add("Claude", Level::Read);
+    let told = r.send(&token, "$level", Value::Null).await.unwrap();
+    assert_eq!(
+        told,
+        Reply::Ok {
+            data: json!({ "level": "read" })
+        }
+    );
+    let refused = r.send("qlt_no", "$level", Value::Null).await.unwrap();
+    assert_eq!(code(&refused), "unauthorized");
+    assert!(r.notified.try_recv().is_err(), "the webview is not asked");
+}

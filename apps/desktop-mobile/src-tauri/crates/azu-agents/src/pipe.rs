@@ -6,6 +6,7 @@ use std::ffi::c_void;
 use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -29,6 +30,9 @@ use crate::wire::{MAX_REPLY_BYTES, MAX_REQUEST_BYTES, Reply, Request};
 const CONNECTIONS: usize = 16;
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Waits between attempts to reopen the pipe: doubling, never longer than the second.
+const RETRY_FIRST: Duration = Duration::from_millis(100);
+const RETRY_MAX: Duration = Duration::from_secs(5);
 /// ERROR_PIPE_BUSY: every instance is taken for a moment.
 const PIPE_BUSY: i32 = 231;
 
@@ -82,7 +86,7 @@ pub fn pipe_name(identifier: &str) -> io::Result<String> {
     ))
 }
 
-fn create(name: &str, sid: &str, first: bool) -> io::Result<NamedPipeServer> {
+fn create(name: &str, sid: &str, first: bool, instances: usize) -> io::Result<NamedPipeServer> {
     // Owner and the only allowed principal: this user.
     let sddl = HSTRING::from(format!("O:{sid}D:P(A;;GA;;;{sid})"));
     let mut descriptor = PSECURITY_DESCRIPTOR::default();
@@ -105,6 +109,7 @@ fn create(name: &str, sid: &str, first: bool) -> io::Result<NamedPipeServer> {
     let pipe = unsafe {
         ServerOptions::new()
             .first_pipe_instance(first)
+            .max_instances(instances)
             .reject_remote_clients(true)
             .create_with_security_attributes_raw(
                 name,
@@ -120,37 +125,68 @@ pub struct Listener {
     name: String,
     sid: String,
     first: NamedPipeServer,
+    instances: usize,
+    healthy: Arc<AtomicBool>,
 }
 
 impl Listener {
     /// Fails when the name is already taken. Call inside a tokio runtime.
     pub fn bind(name: &str) -> io::Result<Self> {
+        // One more than are served at a time, for the instance that waits.
+        Self::bind_limited(name, CONNECTIONS + 1)
+    }
+
+    /// `bind` with room for only `instances` pipes, which tests use to make reopening fail.
+    pub fn bind_limited(name: &str, instances: usize) -> io::Result<Self> {
         let sid = current_user_sid()?;
         Ok(Listener {
-            first: create(name, &sid, true)?,
+            first: create(name, &sid, true, instances)?,
             name: name.to_string(),
             sid,
+            instances,
+            healthy: Arc::new(AtomicBool::new(true)),
         })
     }
 
-    /// Accepts connections until creating the next instance fails.
+    /// False while no new connection can be accepted.
+    pub fn health(&self) -> Arc<AtomicBool> {
+        self.healthy.clone()
+    }
+
+    /// Accepts connections for as long as the app runs.
     pub async fn run(self, broker: Arc<Broker>, host: Arc<dyn Host>) {
         let slots = Arc::new(Semaphore::new(CONNECTIONS));
-        let mut pipe = self.first;
+        let mut pipe = Some(self.first);
+        let mut wait = RETRY_FIRST;
         loop {
+            let Some(current) = pipe.take() else {
+                // While no instance of ours is left, only an exclusive one may be opened, so we
+                // never join a pipe someone else made under the name.
+                let alone = slots.available_permits() == CONNECTIONS;
+                match create(&self.name, &self.sid, alone, self.instances) {
+                    Ok(next) => {
+                        pipe = Some(next);
+                        wait = RETRY_FIRST;
+                        self.healthy.store(true, Ordering::SeqCst);
+                    }
+                    Err(e) => {
+                        eprintln!("assistant pipe: {e}; trying again");
+                        self.healthy.store(false, Ordering::SeqCst);
+                        tokio::time::sleep(wait).await;
+                        wait = (wait * 2).min(RETRY_MAX);
+                    }
+                }
+                continue;
+            };
             let Ok(slot) = slots.clone().acquire_owned().await else {
                 return;
             };
-            let connected = pipe.connect().await;
+            let connected = current.connect().await;
             // The next instance exists before this one is served, so the name stays ours.
-            let next = match create(&self.name, &self.sid, false) {
-                Ok(n) => n,
-                Err(e) => {
-                    eprintln!("assistant pipe stopped: {e}");
-                    return;
-                }
-            };
-            let current = std::mem::replace(&mut pipe, next);
+            pipe = create(&self.name, &self.sid, false, self.instances).ok();
+            if pipe.is_none() {
+                self.healthy.store(false, Ordering::SeqCst);
+            }
             if connected.is_ok() {
                 let (broker, host) = (broker.clone(), host.clone());
                 tokio::spawn(async move {
