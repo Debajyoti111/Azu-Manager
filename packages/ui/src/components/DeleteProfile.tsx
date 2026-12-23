@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../context.js';
 
 const WORD = 'DELETE';
@@ -72,7 +73,8 @@ function DeleteDialog({ onClose }: { readonly onClose: () => void }) {
     });
   };
 
-  return (
+  // On <body>: the settings card clips what is inside it, and would cut the dialog off.
+  return createPortal(
     <div className="azu-confirm-layer">
       <button
         type="button"
@@ -145,6 +147,7 @@ function DeleteDialog({ onClose }: { readonly onClose: () => void }) {
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

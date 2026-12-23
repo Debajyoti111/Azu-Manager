@@ -345,6 +345,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
         chunks: bytes.length > ATTACHMENT.maxFile ? [] : base64Parts(bytes),
       }),
     fileUsage: () => loadFileUsage(db),
+    file: (id) => loadAttachment(db, id),
     async picture(id) {
       const a = await loadAttachment(db, id);
       if (!a || !isPicture(a.mime)) return null;

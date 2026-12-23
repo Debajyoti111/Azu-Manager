@@ -14,6 +14,10 @@ interface ConfirmRequest {
   readonly message?: string;
   /** Names the action, e.g. "Delete"; never a bare "OK". */
   readonly confirmLabel: string;
+  /** What the question is about, one per line. */
+  readonly items?: readonly string[];
+  /** Says what stays as it is; "Cancel" when left out. */
+  readonly cancelLabel?: string;
   /** The answer destroys nothing, so its button is not red. */
   readonly harmless?: boolean;
 }
@@ -70,7 +74,7 @@ function ConfirmDialog({
         }}
       />
       <div
-        className="azu-confirm"
+        className={`azu-confirm${request.harmless ? ' is-harmless' : ''}`}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={`${id}-t`}
@@ -89,6 +93,16 @@ function ConfirmDialog({
             {request.message}
           </p>
         )}
+        {request.items && (
+          <ul className="azu-confirm-items">
+            {request.items.map((text, i) => (
+              <li key={i}>
+                <span className="azu-check-mark" aria-hidden="true" />
+                <span>{text}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="azu-actions">
           <button
             ref={cancel}
@@ -98,7 +112,7 @@ function ConfirmDialog({
               onAnswer(false);
             }}
           >
-            Cancel
+            {request.cancelLabel ?? 'Cancel'}
           </button>
           <button
             type="button"

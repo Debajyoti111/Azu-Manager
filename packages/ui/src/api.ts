@@ -638,6 +638,8 @@ export interface AzuApi {
   addFile(owner: AttachmentOwner, file: PickedFile): Promise<Result<Attachment, DomainError>>;
   /** Bytes used by the files of this profile; the limit is `ATTACHMENT.maxTotal`. */
   fileUsage(): Promise<number>;
+  /** What is known about a stored file, with its small preview. */
+  file(id: EntityId): Promise<Attachment | null>;
   /** The picture as a `data:` URL; null when it is gone or has not fully arrived from sync. */
   picture(id: EntityId): Promise<string | null>;
   /** Saves a copy where the person picks. `value` is false when they cancel. */
