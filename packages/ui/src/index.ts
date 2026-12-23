@@ -35,6 +35,10 @@ export {
   type CloudSyncApi,
   type CloudActivity,
   type CloudDeviceCode,
+  type CloudMoveStep,
+  type CloudPlace,
+  type CloudProject,
+  type CloudProvider,
   type CloudUnlocked,
   type CloudView,
 } from './api.js';
@@ -50,4 +54,6 @@ export {
   usernameProblem,
 } from './account-rules.js';
 export { CloudSection } from './sync/CloudSection.js';
+export { DeveloperSection } from './sync/DeveloperSection.js';
+export { isSecretKey, readProject, fromFirebaseConfig } from './sync/project-fields.js';
 export { AppProvider } from './context.js';

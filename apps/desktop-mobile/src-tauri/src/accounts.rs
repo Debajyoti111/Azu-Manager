@@ -1062,22 +1062,16 @@ pub(crate) struct CloudProfile {
     pub username: String,
     pub dir: PathBuf,
     has_password: bool,
-    has_recovery_key: bool,
 }
 
 impl CloudProfile {
-    /// The same rule as Wi-Fi sync: only a password-locked profile with a recovery key syncs.
+    /// Only a password-locked profile syncs online. The online copy has its own sync key, so a
+    /// password recovery key is not needed for it.
     pub fn require_sync_allowed(&self) -> Result<(), AccountError> {
         if !self.has_password {
             return Err(AccountError::new(
                 "no_password",
                 "Set a password before syncing.",
-            ));
-        }
-        if !self.has_recovery_key {
-            return Err(AccountError::new(
-                "no_recovery_key",
-                "Save a recovery key before syncing.",
             ));
         }
         Ok(())
@@ -1104,7 +1098,6 @@ pub(crate) fn cloud_profile<R: Runtime>(app: &AppHandle<R>) -> Result<CloudProfi
         profile_id: a.profile_id.clone(),
         username: a.username.clone(),
         has_password: a.password_hash.is_some(),
-        has_recovery_key: a.recovery_hash.is_some(),
         account_id: id,
         dir,
     })
@@ -1157,11 +1150,11 @@ fn adopt(
     save(root, reg)
 }
 
-/// Checks an already normalised recovery key against the open profile's, under the same
-/// wrong-guess lockout as its password.
-pub(crate) fn verify_recovery_key<R: Runtime>(
+/// The open profile's password, under the same wrong-guess lockout as unlocking. Fails closed
+/// for a profile without one.
+pub(crate) fn check_current_password<R: Runtime>(
     app: &AppHandle<R>,
-    typed: &str,
+    password: &str,
 ) -> Result<(), AccountError> {
     let id = current_id(app)?;
     let root = data_dir(app)?;
@@ -1173,20 +1166,13 @@ pub(crate) fn verify_recovery_key<R: Runtime>(
         .iter()
         .position(|a| a.id == id)
         .ok_or_else(|| AccountError::new("not_found", "That account no longer exists."))?;
-    let Some(stored) = reg.accounts[idx].recovery_hash.clone() else {
+    if reg.accounts[idx].password_hash.is_none() {
         return Err(AccountError::new(
-            "no_recovery_key",
-            "Save a recovery key before syncing.",
+            "no_password",
+            "Set a password before syncing.",
         ));
-    };
-    check_secret(
-        &root,
-        &mut reg,
-        idx,
-        Some(typed),
-        &stored,
-        "That recovery key is not right.",
-    )
+    }
+    check_password(&root, &mut reg, idx, Some(password))
 }
 
 impl AccountError {
@@ -1497,7 +1483,19 @@ mod tests {
             accounts: vec![a],
         };
         let next = hash_password("new password").unwrap();
+        // The online sync files do not depend on either password secret.
+        let cloud = [
+            crate::cloud::ACCOUNT_FILE,
+            crate::cloud::KEY_FILE,
+            crate::cloud::JOIN_FILE,
+        ];
+        for file in cloud {
+            std::fs::write(tmp.path().join(file), b"sealed").unwrap();
+        }
         reset_password(tmp.path(), &mut reg, &id, &key, "new password", next).unwrap();
+        for file in cloud {
+            assert_eq!(std::fs::read(tmp.path().join(file)).unwrap(), b"sealed");
+        }
         let (k, s) = unlock_backup(&mut reg.accounts[0], Some("new password"))
             .unwrap()
             .unwrap();

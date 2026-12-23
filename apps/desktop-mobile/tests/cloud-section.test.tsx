@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { AppProvider, CloudSection, type CloudSyncApi, type CloudView } from '@azu/ui';
+import {
+  AppProvider,
+  CloudSection,
+  DeveloperSection,
+  type CloudSyncApi,
+  type CloudView,
+} from '@azu/ui';
 import { testApi } from './support.js';
 
 afterEach(cleanup);
@@ -39,6 +45,32 @@ function fake(initial: CloudView, over: Partial<CloudSyncApi> = {}) {
       });
     },
     disconnect: () => ok('disconnect'),
+    setupText: () => Promise.resolve({ ok: true, value: { sql: 'SQL', rules: 'RULES' } }),
+    sendCode: () => ok('sendCode'),
+    connectProject: (project) => {
+      calls.push(`project:${project.provider}`);
+      return Promise.resolve({ ok: true, value: { move: false } });
+    },
+    prepareMove: (skipOld) => {
+      calls.push(`move:${String(skipOld)}`);
+      return Promise.resolve({ ok: true, value: { kind: 'done', othersTold: true } });
+    },
+    unlockMove: () => Promise.resolve({ ok: true, value: { kind: 'done', othersTold: true } }),
+    completeMove: () => Promise.resolve({ ok: true, value: { kind: 'done', othersTold: true } }),
+    keepCurrent: () => ok('keep'),
+    newSyncKey: () => Promise.resolve({ ok: true, value: 'SU-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE' }),
+    changeKey: (password) => {
+      calls.push(`change:${password}`);
+      return Promise.resolve({ ok: true, value: 'SU-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE' });
+    },
+    confirmKey: () => {
+      calls.push('confirmKey');
+      return Promise.resolve({ ok: true, value: 'pending' });
+    },
+    replaceExposedKey: () => ok('exposed'),
+    checkKey: () => Promise.resolve({ ok: true, value: false }),
+    dismissKeyNotice: () => calls.push('dismissNotice'),
+    dismissKeyPrompt: () => calls.push('dismissPrompt'),
     ...over,
   };
   return { cloud, calls };
@@ -118,11 +150,63 @@ describe('CloudSection', () => {
     expect(screen.getByText(/set a password for this profile/)).toBeTruthy();
   });
 
-  it('asks for the recovery key when Drive has nothing for the profile', async () => {
-    const { cloud } = fake(setup, { lookup: () => Promise.resolve({ ok: true, value: false }) });
+  it('shows a new sync key once and waits for it to be saved', async () => {
+    const tried: string[] = [];
+    const { cloud } = fake(setup, {
+      lookup: () => Promise.resolve({ ok: true, value: false }),
+      unlock: (secret) => {
+        tried.push(secret);
+        return Promise.resolve({ ok: false, code: 'offline', message: 'No internet.' });
+      },
+    });
     await show(cloud);
     click('Finish setup');
-    expect(await screen.findByLabelText('Your recovery key')).toBeTruthy();
+    const input = await screen.findByLabelText('Paste the sync key to confirm you saved it');
+    const on = screen.getByRole<HTMLButtonElement>('button', { name: 'Turn sync on' });
+    fireEvent.change(input, { target: { value: 'SU-WRONG' } });
+    expect(on.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: 'su aaaaa bbbbb ccccc ddddd eeeee' } });
+    fireEvent.click(on);
+    await screen.findByText('No internet.');
+    expect(tried).toEqual(['SU-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE']);
+  });
+
+  it('changes the sync key after the password, and never claims success early', async () => {
+    const { cloud, calls } = fake(ready({ keyState: 'active' }));
+    await show(cloud);
+    click('Change sync key');
+    fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'pw' } });
+    click('Make a new sync key');
+    const input = await screen.findByLabelText('Paste the sync key to confirm you saved it');
+    expect(calls).toEqual(['change:pw']);
+    fireEvent.change(input, { target: { value: 'SU-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE' } });
+    click('Use this key');
+    await screen.findByText(/takes effect at the next successful sync/);
+    expect(screen.queryByText(/is active/)).toBeNull();
+  });
+
+  it('asks once to make a sync key, and tells about one that lost', async () => {
+    const { cloud, calls } = fake(ready({ keyState: 'none', keyPrompt: true, keyNotice: 'lost' }));
+    await show(cloud);
+    click('Not now');
+    click('OK');
+    expect(calls).toEqual(['dismissPrompt', 'dismissNotice']);
+  });
+
+  it('offers to move or keep when another storage is signed in', async () => {
+    const { cloud, calls } = fake(ready({ switchingTo: 'supabase' }));
+    await show(cloud);
+    expect(screen.queryByRole('button', { name: 'Sync with Drive' })).toBeNull();
+    click('Keep Google Drive');
+    click('Move to Supabase (copy my data there)');
+    await screen.findByText(/Your data is still in Google Drive/);
+    expect(calls).toEqual(['keep', 'move:false']);
+  });
+
+  it('names the storage in use', async () => {
+    await show(fake(ready({ provider: 'firebase' })).cloud);
+    expect(screen.getByText('Firebase sync')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sync with Firebase' })).toBeTruthy();
   });
 
   it('shows the consent screen when both sides have data', async () => {
@@ -258,5 +342,72 @@ describe('CloudSection', () => {
     await waitFor(() => {
       expect(calls).toEqual(['disconnect']);
     });
+  });
+});
+
+describe('DeveloperSection', () => {
+  const open = async (cloud: CloudSyncApi) => {
+    const { api } = await testApi();
+    const profile = { ...api.profile(), hasPassword: true };
+    render(
+      <AppProvider api={{ ...api, cloud, profile: () => profile }} now={() => 0}>
+        <DeveloperSection />
+      </AppProvider>,
+    );
+  };
+  const type = (label: string, value: string) => {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  };
+  const url = 'https://abcdefghijklmnopqrst.supabase.co';
+
+  it('is absent where there is no online sync', async () => {
+    await open(fake({ state: 'unavailable' }).cloud);
+    expect(screen.queryByText('Developer options')).toBeNull();
+  });
+
+  it('refuses a secret key and clears the field', async () => {
+    const { cloud, calls } = fake({ state: 'disconnected' });
+    await open(cloud);
+    type('Publishable key', 'sb_secret_0123456789abcdef');
+    expect(screen.getByRole('alert').textContent).toContain('secret key');
+    expect(screen.getByLabelText<HTMLInputElement>('Publishable key').value).toBe('');
+    expect(calls).toEqual([]);
+  });
+
+  it('validates, emails a code, then signs in', async () => {
+    const { cloud, calls } = fake({ state: 'disconnected' });
+    await open(cloud);
+    type('Project URL', 'http://example.com');
+    click('Email me a code');
+    expect(screen.getByRole('alert').textContent).toContain('supabase.co');
+    type('Project URL', url);
+    type('Publishable key', 'sb_publishable_0123456789abcdef');
+    type('Email', 'me@example.test');
+    click('Email me a code');
+    const code = await screen.findByLabelText('Code from the email, or paste the sign-in link');
+    fireEvent.change(code, { target: { value: '123456' } });
+    click('Sign in and check');
+    await screen.findByText(/access rules passed/);
+    expect(calls).toEqual(['sendCode', 'project:supabase']);
+  });
+
+  it('reads a pasted firebaseConfig and fills a linked project in', async () => {
+    const { cloud } = fake({ state: 'disconnected' });
+    await open(cloud);
+    type('Provider', 'firebase');
+    const apiKey = `AIza${'a'.repeat(35)}`;
+    type('Paste firebaseConfig (optional)', `{ apiKey: "${apiKey}", projectId: "my-project" }`);
+    expect(screen.getByLabelText<HTMLInputElement>('API key').value).toBe(apiKey);
+    expect(screen.getByLabelText<HTMLInputElement>('Project ID').value).toBe('my-project');
+    cleanup();
+    await open(
+      fake({
+        state: 'signin_needed',
+        account: 'me@example.test',
+        provider: 'firebase',
+        project: { provider: 'firebase', apiKey, projectId: 'my-project' },
+      }).cloud,
+    );
+    expect(screen.getByLabelText<HTMLInputElement>('Project ID').value).toBe('my-project');
   });
 });

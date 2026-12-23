@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { CloudSyncApi, CloudView } from '../api.js';
+import type { CloudProvider, CloudSyncApi, CloudView } from '../api.js';
 
 const NONE: CloudView = { state: 'unavailable' };
 
@@ -9,6 +9,14 @@ export function useCloudView(cloud: CloudSyncApi | undefined): CloudView {
     (listener) => cloud?.subscribe(listener) ?? (() => undefined),
     () => cloud?.view() ?? NONE,
   );
+}
+
+export function providerName(provider: CloudProvider | undefined): string {
+  return provider === 'supabase'
+    ? 'Supabase'
+    : provider === 'firebase'
+      ? 'Firebase'
+      : 'Google Drive';
 }
 
 export function pendingText(n: number): string {

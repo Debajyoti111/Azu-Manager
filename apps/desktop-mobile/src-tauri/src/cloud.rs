@@ -1,50 +1,60 @@
-//! Cloud sync commands (DESIGN.md §9.3). Sign-in, tokens, the sync key, encryption and the
-//! network all stay here; the webview gets narrow commands that move plaintext batches and
-//! state. Secrets on disk are sealed with the same `Seal` as the Wi-Fi device key, in the open
+//! Online sync commands (DESIGN.md §9.3). Sign-in, tokens, keys, encryption and the network
+//! all stay here; the webview gets narrow commands that move plaintext batches and state.
+//! Secrets on disk are sealed with the same `Seal` as the Wi-Fi device key, in the open
 //! profile's own folder.
 //!
-//! Every Drive read or write first needs a saved sign-in, and checks that the token belongs
-//! to the Google account the profile is linked to. A device that got the sync key over Wi-Fi
-//! holds it in `JOIN_FILE` and does nothing with Drive until it has signed in itself.
+//! A profile has one saved [`Remote`]: Google Drive, or a Supabase or Firebase project of the
+//! person's own. Connecting another one while linked only makes a candidate in memory; the
+//! saved one is replaced, in a single file rename, when the data has arrived there
+//! (`cloud_commit`). A device that got the data key over Wi-Fi holds it in `JOIN_FILE` and
+//! does nothing online until it has signed in itself.
+
+mod keys;
+mod record;
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use azu_cloud::cloud_sync::{Retry, Session};
 use azu_cloud::crypto::{self, Key};
 use azu_cloud::drive::{Account, DriveStore, TokenSource};
+use azu_cloud::firebase::{self, FirestoreStore, Hosts};
+use azu_cloud::keyslot::Survey;
+use azu_cloud::project::{Grant, Project, ProjectStore, ProjectTokens, Vault, self_test};
+use azu_cloud::supabase::{self, SupabaseStore};
 use azu_cloud::{Cancel, CloudError, CloudStore, is_id};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 use zeroize::Zeroizing;
 
-use crate::sync::{Seal, Sealer};
-use crate::{accounts, now_ms, vault};
+use self::keys::{Carried, PendingSlot, Plan, Slots, Typed};
+use self::record::{Files, Remote, SavedKey, name_of, parse_key};
+use crate::sync::Sealer;
+use crate::{accounts, now_ms};
 
-/// The signed-in account (and on Windows its refresh token), sealed.
+/// The one remote this profile syncs with, sealed.
 pub(crate) const ACCOUNT_FILE: &str = "cloud-account.sealed";
-/// The sync key and this device's id in the store, sealed. Exists once connecting finished.
+/// The data key and this device's id in Google Drive, sealed. A project remote keeps them
+/// inside `ACCOUNT_FILE`, so that switching is one rename.
 pub(crate) const KEY_FILE: &str = "cloud-sync.sealed";
-
-/// The sync key and linked account a Wi-Fi import brought along, sealed. Replaced by
-/// `KEY_FILE` once this device has signed in and connected.
+/// The data key and remote a Wi-Fi import brought along, sealed. Removed once this device has
+/// signed in and connected.
 pub(crate) const JOIN_FILE: &str = "cloud-join.sealed";
 
 /// How long an "Add a device" code works.
 const CODE_TTL_MS: u64 = 10 * 60 * 1000;
-/// 16 characters of the recovery key's alphabet: 80 bits. The wrapped key sits in Drive, so
-/// the code itself has to be too long to guess offline; the expiry only limits casual reuse.
-const CODE_LEN: usize = 16;
-const CODE_ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+/// How long an unlocked key waits for the person's choice on the consent screen. A move
+/// uploads everything within it.
+const PENDING_TTL: Duration = Duration::from_secs(30 * 60);
 
-/// How long an unlocked key waits for the person's choice on the consent screen.
-const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
+const DRIVE: &str = "Google Drive";
 
 #[derive(Debug, Serialize)]
 pub struct CloudCmdError {
     code: &'static str,
+    /// `{remote}` stands for the provider's name until `worded` fills it in.
     message: String,
 }
 
@@ -55,24 +65,29 @@ impl CloudCmdError {
             message: message.into(),
         }
     }
+
+    fn worded(mut self, name: &str) -> Self {
+        self.message = self.message.replace("{remote}", name);
+        self
+    }
 }
 
 impl From<CloudError> for CloudCmdError {
     fn from(e: CloudError) -> Self {
         let message = match &e {
             CloudError::Offline => "No internet connection. Sync will try again.".into(),
-            CloudError::Unauthorized => "Sign in to Google again to keep syncing.".into(),
+            CloudError::Unauthorized => "Sign in to {remote} again to keep syncing.".into(),
             CloudError::Quota => {
-                "Your Google Drive is full. Free some space, then sync again.".into()
+                "Your {remote} storage or quota is full. Free some space, then sync again.".into()
             }
             CloudError::RateLimited {
                 retry_after: Some(d),
             } => format!(
-                "Google Drive is busy. Try again in {} min.",
+                "{{remote}} is busy. Try again in {} min.",
                 d.as_secs().div_ceil(60).max(1)
             ),
             CloudError::RateLimited { retry_after: None } => {
-                "Google Drive is busy. Try again in a while.".into()
+                "{remote} is busy. Try again in a while.".into()
             }
             other => other.to_string(),
         };
@@ -90,138 +105,29 @@ fn io(e: impl std::fmt::Display) -> CloudCmdError {
     CloudCmdError::new("io", e.to_string())
 }
 
+fn internal(e: impl std::fmt::Display) -> CloudCmdError {
+    CloudCmdError::new("internal", e.to_string())
+}
+
 fn replaced() -> CloudCmdError {
     CloudCmdError::new(
         "replaced",
-        "The data in Google Drive was replaced from another device. Connect again to choose what to keep.",
+        "The data in {remote} was replaced from another device. Connect again to choose what to keep.",
     )
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SavedAccount {
-    label: String,
-    /// Drive's stable id for the person; the address can change.
-    user_id: String,
-    /// Windows only. Android asks Play services for a token each time and stores none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    refresh_token: Option<String>,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SavedKey {
-    profile_id: String,
-    key_id: String,
-    key: String,
-    device_id: String,
-    /// The Google account this profile is linked to.
-    user_id: String,
-    label: String,
-}
-
-/// What `JOIN_FILE` holds, and what travels in a Wi-Fi import.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Link {
-    profile_id: String,
-    key_id: String,
-    key: String,
-    user_id: String,
-    label: String,
-}
-
-struct SyncKey {
-    key_id: String,
-    key: Key,
-    device_id: String,
-}
-
-fn parse_key(hex_key: &str) -> Option<Key> {
-    let bytes = Zeroizing::new(hex::decode(hex_key).ok()?);
-    Some(Zeroizing::new(<[u8; 32]>::try_from(bytes.as_slice()).ok()?))
-}
-
-/// The body of a `keyslot` blob: the sync key wrapped under a recovery key.
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct KeySlotBody {
-    v: u32,
-    key_id: String,
-    slot: vault::Slot,
-}
-
-/// The wrap's associated data ties a slot to its profile as well as to its key.
-fn wrap_context(profile_id: &str, key_id: &str) -> String {
-    format!("azu-cloud:1|{profile_id}|{key_id}")
-}
-
-fn new_slot(
-    profile_id: &str,
-    key_id: &str,
-    key: &Key,
-    recovery: &str,
-) -> Result<Vec<u8>, CloudCmdError> {
-    let slot = vault::wrap(key, &wrap_context(profile_id, key_id), recovery)
-        .map_err(|_| CloudCmdError::new("internal", "The sync key could not be protected."))?;
-    serde_json::to_vec(&KeySlotBody {
-        v: 1,
-        key_id: key_id.into(),
-        slot,
-    })
-    .map_err(io)
-}
-
-fn parse_slot(body: &[u8]) -> Option<KeySlotBody> {
-    let s: KeySlotBody = serde_json::from_slice(body).ok()?;
-    (s.v == 1 && is_id(&s.key_id)).then_some(s)
-}
-
-/// The first slot the recovery key opens, with its key id.
-fn open_slots(profile_id: &str, bodies: &[Vec<u8>], recovery: &str) -> Option<(String, Key)> {
-    bodies.iter().filter_map(|b| parse_slot(b)).find_map(|s| {
-        let key = vault::unwrap(&s.slot, &wrap_context(profile_id, &s.key_id), recovery).ok()?;
-        Some((s.key_id, key))
-    })
-}
-
-/// The body of an `invite` blob: the sync key wrapped under an "Add a device" code.
+/// The body of an `invite` blob: the data key wrapped under an "Add a device" code.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct InviteBody {
     v: u32,
     key_id: String,
-    slot: vault::Slot,
+    slot: crate::vault::Slot,
 }
 
 /// The expiry is part of the wrap's associated data, so it cannot be moved later.
 fn invite_context(profile_id: &str, key_id: &str, expires_ms: u64) -> String {
     format!("azu-cloud:1|{profile_id}|{key_id}|invite|{expires_ms}")
-}
-
-fn new_code() -> Result<Zeroizing<String>, CloudError> {
-    Ok(Zeroizing::new(
-        crypto::random::<CODE_LEN>()?
-            .iter()
-            .map(|b| char::from(CODE_ALPHABET[usize::from(b & 31)]))
-            .collect(),
-    ))
-}
-
-/// A typed "Add a device" code, or `None` when the text is not shaped like one.
-fn normalised_code(raw: &str) -> Option<Zeroizing<String>> {
-    let mut out = Zeroizing::new(String::with_capacity(CODE_LEN));
-    for ch in raw.chars() {
-        let c = match ch.to_ascii_uppercase() {
-            ' ' | '-' => continue,
-            'O' => '0',
-            'I' | 'L' => '1',
-            c if c.is_ascii() && CODE_ALPHABET.contains(&(c as u8)) => c,
-            _ => return None,
-        };
-        out.push(c);
-    }
-    (out.len() == CODE_LEN).then_some(out)
 }
 
 fn new_invite(
@@ -231,14 +137,15 @@ fn new_invite(
     code: &str,
     expires_ms: u64,
 ) -> Result<Vec<u8>, CloudCmdError> {
-    let slot = vault::wrap(key, &invite_context(profile_id, key_id, expires_ms), code)
+    let context = invite_context(profile_id, key_id, expires_ms);
+    let slot = crate::vault::wrap(key, &context, code)
         .map_err(|_| CloudCmdError::new("internal", "The code could not be made."))?;
     serde_json::to_vec(&InviteBody {
         v: 1,
         key_id: key_id.into(),
         slot,
     })
-    .map_err(io)
+    .map_err(internal)
 }
 
 fn open_invite(
@@ -252,23 +159,36 @@ fn open_invite(
         return None;
     }
     let context = invite_context(profile_id, &i.key_id, expires_ms);
-    let key = vault::unwrap(&i.slot, &context, code).ok()?;
+    let key = crate::vault::unwrap(&i.slot, &context, code).ok()?;
     Some((i.key_id, key))
 }
 
 /// A key unlocked (or made) for a connect that has not been confirmed yet.
+#[derive(Clone)]
 struct Pending {
+    /// For the candidate remote of a move, not the saved one.
+    next: bool,
     /// The profile id in the store. Differs from the local one when this device found the
     /// profile by its username; `cloud_activate` then adopts it.
     profile_id: String,
     key_id: String,
     key: Key,
-    /// Present only when a recovery key was typed: it is what a replaced copy is wrapped under.
-    recovery: Option<Zeroizing<String>>,
+    carried: Option<Carried>,
+    /// A typed or just made sync key.
+    sync_key: Option<Zeroizing<String>>,
     remote_exists: bool,
+    /// The store's data is under a key this device does not have: it can only be replaced.
+    needs_key: bool,
     /// The invite that unlocked this, to delete once it has been used.
     invite: Option<(String, u64)>,
     made: Instant,
+}
+
+/// A sync key made and shown, not yet confirmed as saved.
+struct Made {
+    sync_key: Zeroizing<String>,
+    /// For a change: the data key wrapped under it, and that data key's id.
+    slot: Option<(String, String)>,
 }
 
 #[derive(Default)]
@@ -277,7 +197,12 @@ struct Inner {
     account_id: String,
     cancel: Cancel,
     access: Option<(Zeroizing<String>, Instant)>,
+    /// The candidate remote of a move. In memory only: until `cloud_commit`, a restart
+    /// simply leaves the saved remote in charge.
+    next: Option<Remote>,
+    next_access: Option<(Zeroizing<String>, Instant)>,
     pending: Option<Pending>,
+    made: Option<Made>,
 }
 
 #[derive(Default)]
@@ -305,89 +230,164 @@ impl CloudState {
     }
 }
 
-fn read_sealed<T: for<'de> Deserialize<'de>>(
-    path: &Path,
-    seal: &impl Seal,
-) -> Result<Option<T>, CloudCmdError> {
-    let sealed = match std::fs::read(path) {
-        Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(io(e)),
-    };
-    let damaged = || {
-        CloudCmdError::new(
-            "corrupt",
-            "The saved sync sign-in could not be read. Disconnect, then connect again.",
-        )
-    };
-    let plain = Zeroizing::new(seal.open(&sealed).map_err(|_| damaged())?);
-    serde_json::from_slice(&plain)
-        .map(Some)
-        .map_err(|_| damaged())
+/// The open profile and everything a command needs about it.
+struct Ctx<'a, R: Runtime> {
+    app: &'a AppHandle<R>,
+    p: accounts::CloudProfile,
+    seal: Sealer<'a, R>,
+    cancel: Cancel,
+    retry: Retry,
 }
 
-fn write_sealed<T: Serialize>(
-    path: &Path,
-    value: &T,
-    seal: &impl Seal,
-) -> Result<(), CloudCmdError> {
-    let plain = Zeroizing::new(serde_json::to_vec(value).map_err(io)?);
-    let sealed = seal.seal(&plain).map_err(|_| {
-        CloudCmdError::new(
-            "unsupported",
-            "This device cannot store the sync sign-in safely.",
-        )
-    })?;
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, sealed).map_err(io)?;
-    std::fs::rename(&tmp, path).map_err(io)
-}
+impl<R: Runtime> Ctx<'_, R> {
+    fn files(&self) -> Files<'_, Sealer<'_, R>> {
+        files(&self.p, &self.seal)
+    }
 
-fn remove(path: &Path) -> Result<(), CloudCmdError> {
-    match std::fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(io(e)),
+    fn state(&self) -> MutexGuard<'_, Inner> {
+        self.app
+            .state::<CloudState>()
+            .inner()
+            .for_account(&self.p.account_id)
+    }
+
+    fn session<'s>(
+        &'s self,
+        store: &'s (dyn CloudStore + 'static),
+        profile_id: &'s str,
+    ) -> Session<'s, dyn CloudStore> {
+        Session {
+            store,
+            profile_id,
+            cancel: &self.cancel,
+            retry: &self.retry,
+        }
+    }
+
+    /// The candidate remote when `next`, else the saved one.
+    fn remote(&self, next: bool) -> Result<Remote, CloudCmdError> {
+        let found = if next {
+            self.state().next.clone()
+        } else {
+            self.files().remote()?
+        };
+        found.ok_or_else(|| CloudError::Unauthorized.into())
+    }
+
+    /// The data key this device syncs with for that remote.
+    fn key(&self, next: bool) -> Result<SavedKey, CloudCmdError> {
+        let remote = self.remote(next)?;
+        let key = if next {
+            remote.key
+        } else {
+            self.files().key(Some(&remote))?
+        };
+        key.ok_or_else(|| CloudCmdError::new("not_ready", "Connect sync first."))
+    }
+
+    fn save_key(&self, next: bool, key: SavedKey) -> Result<(), CloudCmdError> {
+        if next {
+            let mut s = self.state();
+            let remote = s.next.as_mut().ok_or_else(expired)?;
+            remote.key = Some(key);
+            Ok(())
+        } else {
+            self.files().save_key(&key)
+        }
+    }
+
+    fn tokens(&self, remote: &Remote, next: bool) -> Box<dyn TokenSource> {
+        match &remote.project {
+            None => Box::new(provider::Tokens {
+                app: self.app.clone(),
+                account_id: self.p.account_id.clone(),
+                label: remote.label.clone(),
+                refresh: remote.refresh_token.clone().map(Zeroizing::new),
+                next,
+            }),
+            Some(project) => Box::new(ProjectTokens::new(
+                SessionVault {
+                    app: self.app.clone(),
+                    account_id: self.p.account_id.clone(),
+                    dir: self.p.dir.clone(),
+                    profile_id: self.p.profile_id.clone(),
+                    next,
+                },
+                remote.user_id.clone(),
+                refresher(project.clone()),
+            )),
+        }
+    }
+
+    /// The store of a signed-in remote. For Drive, only while the token still belongs to the
+    /// linked Google account.
+    fn store(&self, next: bool) -> Result<Box<dyn CloudStore>, CloudCmdError> {
+        let remote = self.remote(next)?;
+        let store = store_with(&remote, self.tokens(&remote, next));
+        if remote.project.is_none() {
+            let who = DriveStore::new(self.tokens(&remote, next)).account(&self.cancel)?;
+            let bound = if next { None } else { linked(&self.files())? };
+            let bound = bound.map_or((remote.user_id.clone(), remote.label.clone()), |b| {
+                (b.user_id, b.label)
+            });
+            check_account(Some(&bound), &who)?;
+        }
+        Ok(store)
+    }
+
+    /// `check_copy`, keeping what it learned.
+    fn check(
+        &self,
+        store: &(dyn CloudStore + 'static),
+        next: bool,
+        leaving: bool,
+    ) -> Result<SavedKey, CloudCmdError> {
+        let mut mine = self.key(next)?;
+        let before = mine.slots.clone();
+        let data = mine.data_key()?;
+        let checked = keys::check_copy(
+            &self.session(store, &mine.profile_id),
+            &mine.key_id,
+            &data,
+            &mut mine.slots,
+            leaving,
+        );
+        if mine.slots != before {
+            self.save_key(next, mine.clone())?;
+        }
+        checked.map(|()| mine)
     }
 }
 
-fn load_key<R: Runtime>(
-    app: &AppHandle<R>,
-    p: &accounts::CloudProfile,
-) -> Result<Option<(SyncKey, SavedKey)>, CloudCmdError> {
-    let Some(saved) = read_sealed::<SavedKey>(&p.dir.join(KEY_FILE), &Sealer(app))? else {
-        return Ok(None);
-    };
-    match parse_key(&saved.key) {
-        Some(key) if saved.profile_id == p.profile_id && is_id(&saved.device_id) => Ok(Some((
-            SyncKey {
-                key_id: saved.key_id.clone(),
-                key,
-                device_id: saved.device_id.clone(),
-            },
-            saved,
-        ))),
-        _ => Ok(None),
+fn files<'a, S: crate::sync::Seal>(p: &accounts::CloudProfile, seal: &'a S) -> Files<'a, S> {
+    Files {
+        dir: p.dir.clone(),
+        profile_id: p.profile_id.clone(),
+        seal,
     }
 }
 
-fn load_join<R: Runtime>(
-    app: &AppHandle<R>,
-    p: &accounts::CloudProfile,
-) -> Result<Option<Link>, CloudCmdError> {
-    Ok(read_sealed::<Link>(&p.dir.join(JOIN_FILE), &Sealer(app))?
-        .filter(|l| l.profile_id == p.profile_id))
+/// Who the profile is bound to, if it is bound.
+struct Bound {
+    user_id: String,
+    label: String,
+    project: Option<Project>,
 }
 
-/// The Google account this profile is bound to, if it is bound to one: id and address.
-fn linked<R: Runtime>(
-    app: &AppHandle<R>,
-    p: &accounts::CloudProfile,
-) -> Result<Option<(String, String)>, CloudCmdError> {
-    if let Some((_, saved)) = load_key(app, p)? {
-        return Ok(Some((saved.user_id, saved.label)));
+fn linked<S: crate::sync::Seal>(files: &Files<'_, S>) -> Result<Option<Bound>, CloudCmdError> {
+    let remote = files.remote()?;
+    if let Some(k) = files.key(remote.as_ref())? {
+        return Ok(Some(Bound {
+            user_id: k.user_id,
+            label: k.label,
+            project: remote.and_then(|r| r.project),
+        }));
     }
-    Ok(load_join(app, p)?.map(|l| (l.user_id, l.label)))
+    Ok(files.join()?.map(|l| Bound {
+        user_id: l.owner().to_owned(),
+        label: l.label,
+        project: l.project,
+    }))
 }
 
 fn check_account(linked_to: Option<&(String, String)>, who: &Account) -> Result<(), CloudCmdError> {
@@ -400,56 +400,29 @@ fn check_account(linked_to: Option<&(String, String)>, who: &Account) -> Result<
     }
 }
 
-/// What a Wi-Fi import sends along so the new device can join this profile's sync. `null`
-/// when the open profile has no sync key. Never contains a token.
+/// What a Wi-Fi import or sync sends so the other device can join this profile's online sync.
+/// `null` when the open profile has none. Never contains a token.
 pub(crate) fn link_for_copy<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<u8>, String> {
-    let link = (|| -> Result<Option<Link>, CloudCmdError> {
-        let p = accounts::cloud_profile(app)?;
-        if let Some((_, k)) = load_key(app, &p)? {
-            return Ok(Some(Link {
-                profile_id: k.profile_id,
-                key_id: k.key_id,
-                key: k.key,
-                user_id: k.user_id,
-                label: k.label,
-            }));
-        }
-        load_join(app, &p)
-    })()
-    .map_err(|e| e.message)?;
+    let p = accounts::cloud_profile(app).map_err(|e| e.message().to_owned())?;
+    let link = files(&p, &Sealer(app)).link().map_err(|e| e.message)?;
     serde_json::to_vec(&link).map_err(|e| e.to_string())
 }
 
-/// Keeps what `link_for_copy` produced on the other device, for the profile just imported.
+/// Keeps what `link_for_copy` produced on the other device, for the open profile.
 pub(crate) fn accept_link<R: Runtime>(app: &AppHandle<R>, frame: &[u8]) -> Result<(), String> {
-    let frame: Option<Link> =
-        serde_json::from_slice(frame).map_err(|_| "unreadable sync link".to_owned())?;
-    let Some(link) = frame else {
-        return Ok(());
-    };
     let p = accounts::cloud_profile(app).map_err(|e| e.message().to_owned())?;
-    let valid = link.profile_id == p.profile_id
-        && is_id(&link.key_id)
-        && parse_key(&link.key).is_some()
-        && !link.user_id.is_empty()
-        && link.user_id.len() <= 128
-        && link.label.chars().count() <= 254;
-    if !valid {
-        return Err("the sync link does not belong to this profile".into());
-    }
-    write_sealed(&p.dir.join(JOIN_FILE), &link, &Sealer(app)).map_err(|e| e.message)
-}
-
-fn ready_key<R: Runtime>(
-    app: &AppHandle<R>,
-    p: &accounts::CloudProfile,
-) -> Result<SyncKey, CloudCmdError> {
-    load_key(app, p)?
-        .map(|(k, _)| k)
-        .ok_or_else(|| CloudCmdError::new("not_ready", "Connect sync first."))
+    files(&p, &Sealer(app)).accept(frame)
 }
 
 // ---- the platform edge: where Google tokens come from ----
+
+fn access(s: &mut Inner, next: bool) -> &mut Option<(Zeroizing<String>, Instant)> {
+    if next {
+        &mut s.next_access
+    } else {
+        &mut s.access
+    }
+}
 
 #[cfg(windows)]
 mod provider {
@@ -511,38 +484,33 @@ mod provider {
     pub struct Tokens<R: Runtime> {
         pub app: AppHandle<R>,
         pub account_id: String,
-        pub dir: PathBuf,
+        #[allow(dead_code)]
+        pub label: String,
+        pub refresh: Option<Zeroizing<String>>,
+        pub next: bool,
     }
 
     impl<R: Runtime> TokenSource for Tokens<R> {
         fn token(&self, cancel: &Cancel) -> Result<String, CloudError> {
             let state = self.app.state::<CloudState>();
-            if let Some((token, until)) = &state.for_account(&self.account_id).access
+            if let Some((token, until)) =
+                access(&mut state.for_account(&self.account_id), self.next).as_ref()
                 && Instant::now() < *until
             {
                 return Ok(token.to_string());
             }
             cancel.check()?;
-            let saved =
-                read_sealed::<SavedAccount>(&self.dir.join(ACCOUNT_FILE), &Sealer(&self.app))
-                    .ok()
-                    .flatten();
-            let refresh = saved
-                .and_then(|s| s.refresh_token)
-                .map(Zeroizing::new)
-                .ok_or(CloudError::Unauthorized)?;
-            let t = client()
-                .ok_or(CloudError::Unauthorized)?
-                .refresh(&refresh)?;
+            let refresh = self.refresh.as_ref().ok_or(CloudError::Unauthorized)?;
+            let t = client().ok_or(CloudError::Unauthorized)?.refresh(refresh)?;
             let until = Instant::now() + t.expires_in.saturating_sub(Duration::from_secs(60));
-            state.for_account(&self.account_id).access =
+            *access(&mut state.for_account(&self.account_id), self.next) =
                 Some((Zeroizing::new(t.access.clone()), until));
             Ok(t.access)
         }
 
         fn rejected(&self, _token: &str) {
             let state = self.app.state::<CloudState>();
-            state.for_account(&self.account_id).access = None;
+            *access(&mut state.for_account(&self.account_id), self.next) = None;
         }
     }
 }
@@ -584,21 +552,20 @@ mod provider {
         pub app: AppHandle<R>,
         #[allow(dead_code)]
         pub account_id: String,
-        pub dir: PathBuf,
+        pub label: String,
+        #[allow(dead_code)]
+        pub refresh: Option<Zeroizing<String>>,
+        #[allow(dead_code)]
+        pub next: bool,
     }
 
     impl<R: Runtime> TokenSource for Tokens<R> {
         fn token(&self, cancel: &Cancel) -> Result<String, CloudError> {
             cancel.check()?;
             // Play services can hold grants for several accounts: ask for this profile's.
-            let saved =
-                read_sealed::<SavedAccount>(&self.dir.join(ACCOUNT_FILE), &Sealer(&self.app))
-                    .ok()
-                    .flatten()
-                    .ok_or(CloudError::Unauthorized)?;
             self.app
                 .azu_native()
-                .drive_token(false, Some(&saved.label))
+                .drive_token(false, Some(&self.label))
                 .map_err(|code| token_error(&code))
         }
 
@@ -628,7 +595,9 @@ mod provider {
     pub struct Tokens<R: Runtime> {
         pub app: AppHandle<R>,
         pub account_id: String,
-        pub dir: PathBuf,
+        pub label: String,
+        pub refresh: Option<Zeroizing<String>>,
+        pub next: bool,
     }
 
     impl<R: Runtime> TokenSource for Tokens<R> {
@@ -639,157 +608,140 @@ mod provider {
     }
 }
 
-/// The open profile's store, only for a signed-in profile whose token still belongs to the
-/// linked Google account. Other backends will be chosen here.
-fn store_for<R: Runtime>(
-    app: &AppHandle<R>,
-    p: &accounts::CloudProfile,
-    cancel: &Cancel,
-) -> Result<Box<dyn CloudStore>, CloudCmdError> {
-    let saved = read_sealed::<SavedAccount>(&p.dir.join(ACCOUNT_FILE), &Sealer(app))?
-        .ok_or(CloudError::Unauthorized)?;
-    let store = DriveStore::new(provider::Tokens {
-        app: app.clone(),
-        account_id: p.account_id.clone(),
-        dir: p.dir.clone(),
-    });
-    let who = store.account(cancel)?;
-    let bound = linked(app, p)?.unwrap_or((saved.user_id, saved.label));
-    check_account(Some(&bound), &who)?;
-    Ok(Box::new(store))
-}
+// ---- building stores ----
 
-/// Runs one cloud operation off the async workers, alone, with the open profile.
-async fn operation<R: Runtime, T: Send + 'static>(
+/// Refresh tokens of a project, kept with the remote they belong to.
+struct SessionVault<R: Runtime> {
     app: AppHandle<R>,
-    f: impl FnOnce(&AppHandle<R>, &accounts::CloudProfile, &Cancel) -> Result<T, CloudCmdError>
-    + Send
-    + 'static,
-) -> Result<T, CloudCmdError> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let profile = accounts::cloud_profile(&app)?;
-        let state = app.state::<CloudState>();
-        let cancel = state.for_account(&profile.account_id).cancel.clone();
-        let _op = state.op.lock().unwrap_or_else(|p| p.into_inner());
-        cancel.check()?;
-        f(&app, &profile, &cancel)
-    })
-    .await
-    .map_err(|e| CloudCmdError::new("internal", e.to_string()))?
+    account_id: String,
+    dir: PathBuf,
+    profile_id: String,
+    next: bool,
 }
 
-fn session<'a>(
-    store: &'a (dyn CloudStore + 'static),
-    profile_id: &'a str,
-    cancel: &'a Cancel,
-    retry: &'a Retry,
-) -> Session<'a, dyn CloudStore> {
-    Session {
-        store,
-        profile_id,
-        cancel,
-        retry,
+impl<R: Runtime> SessionVault<R> {
+    fn state(&self) -> MutexGuard<'_, Inner> {
+        self.app
+            .state::<CloudState>()
+            .inner()
+            .for_account(&self.account_id)
     }
-}
 
-fn slot_bodies(s: &Session<'_, dyn CloudStore>) -> Result<Vec<Vec<u8>>, CloudError> {
-    Ok(s.key_slots()?.into_iter().map(|slot| slot.body).collect())
-}
-
-/// Fails once another device has replaced the cloud copy (and with it the sync key).
-fn check_not_replaced(s: &Session<'_, dyn CloudStore>, key_id: &str) -> Result<(), CloudCmdError> {
-    let bodies = slot_bodies(s)?;
-    if bodies
-        .iter()
-        .any(|b| parse_slot(b).is_some_and(|slot| slot.key_id == key_id))
-    {
-        Ok(())
-    } else {
-        Err(replaced())
-    }
-}
-
-#[derive(Serialize)]
-#[serde(tag = "state", rename_all = "camelCase")]
-pub enum CloudStatus {
-    Unavailable,
-    Disconnected,
-    /// The sync key came over Wi-Fi; this device has not signed in to Google itself yet.
-    SigninNeeded {
-        account: String,
-    },
-    Connected {
-        account: String,
-        /// The sync key is already here, so no code or recovery key is needed.
-        joined: bool,
-    },
-    Ready {
-        account: String,
-        #[serde(rename = "deviceId")]
-        device_id: String,
-    },
-}
-
-#[tauri::command]
-pub async fn cloud_status<R: Runtime>(app: AppHandle<R>) -> Result<CloudStatus, CloudCmdError> {
-    // Not an `operation`: Settings must get an answer while a long sync is running.
-    tauri::async_runtime::spawn_blocking(move || {
-        if !provider::available() {
-            return Ok(CloudStatus::Unavailable);
-        }
-        let p = accounts::cloud_profile(&app)?;
-        let join = load_join(&app, &p)?;
-        let Some(saved) = read_sealed::<SavedAccount>(&p.dir.join(ACCOUNT_FILE), &Sealer(&app))?
-        else {
-            return Ok(match join {
-                Some(l) => CloudStatus::SigninNeeded { account: l.label },
-                None => CloudStatus::Disconnected,
-            });
-        };
-        Ok(match load_key(&app, &p)? {
-            Some((k, _)) => CloudStatus::Ready {
-                account: saved.label,
-                device_id: k.device_id,
-            },
-            None => CloudStatus::Connected {
-                account: saved.label,
-                joined: join.is_some(),
-            },
+    fn with_files<T>(&self, f: impl FnOnce(&Files<'_, Sealer<'_, R>>) -> T) -> T {
+        f(&Files {
+            dir: self.dir.clone(),
+            profile_id: self.profile_id.clone(),
+            seal: &Sealer(&self.app),
         })
-    })
-    .await
-    .map_err(|e| CloudCmdError::new("internal", e.to_string()))?
+    }
 }
 
-/// Signs in to Google. Nothing is uploaded or changed by this, and nothing is saved unless
-/// the account is the one the profile is already linked to (when it is linked at all).
-#[tauri::command]
-pub async fn cloud_connect<R: Runtime>(app: AppHandle<R>) -> Result<(), CloudCmdError> {
-    operation(app, |app, p, cancel| {
-        if !provider::available() {
-            return Err(CloudCmdError::new(
-                "unsupported",
-                "Google Drive sync is not set up in this build of Questline.",
-            ));
+impl<R: Runtime> Vault for SessionVault<R> {
+    fn access(&self) -> Option<(Zeroizing<String>, Instant)> {
+        access(&mut self.state(), self.next).clone()
+    }
+
+    fn set_access(&self, token: Option<(Zeroizing<String>, Instant)>) {
+        *access(&mut self.state(), self.next) = token;
+    }
+
+    fn refresh_token(&self) -> Result<Zeroizing<String>, CloudError> {
+        let remote = if self.next {
+            self.state().next.clone()
+        } else {
+            self.with_files(|f| f.remote().ok().flatten())
+        };
+        remote
+            .and_then(|r| r.session)
+            .map(Zeroizing::new)
+            .ok_or(CloudError::Unauthorized)
+    }
+
+    fn save_refresh_token(&self, token: &str) -> Result<(), CloudError> {
+        let unsaved = || CloudError::Setup("The new sign-in could not be saved.".into());
+        if self.next {
+            let mut s = self.state();
+            s.next.as_mut().ok_or_else(unsaved)?.session = Some(token.into());
+            return Ok(());
         }
-        let bound = linked(app, p)?;
-        let hint = bound.as_ref().map(|(_, label)| label.as_str());
-        let (refresh_token, access) = provider::sign_in(app, hint, cancel)?;
-        let who = DriveStore::new(FixedToken(access)).account(cancel)?;
-        check_account(bound.as_ref(), &who)?;
-        cancel.check()?;
-        app.state::<CloudState>().for_account(&p.account_id).access = None;
-        write_sealed(
-            &p.dir.join(ACCOUNT_FILE),
-            &SavedAccount {
-                label: who.email,
-                user_id: who.id,
-                refresh_token,
-            },
-            &Sealer(app),
-        )
-    })
-    .await
+        self.with_files(|f| {
+            let mut remote = f.remote().ok().flatten().ok_or_else(unsaved)?;
+            remote.session = Some(token.into());
+            f.save_remote(&remote).map_err(|_| unsaved())
+        })
+    }
+}
+
+/// A sign-in that is not saved yet, for the self-test.
+struct MemoryVault {
+    access: Mutex<Option<(Zeroizing<String>, Instant)>>,
+    refresh: Mutex<Zeroizing<String>>,
+}
+
+impl MemoryVault {
+    fn refresh(&self) -> Zeroizing<String> {
+        self.refresh
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+}
+
+impl Vault for MemoryVault {
+    fn access(&self) -> Option<(Zeroizing<String>, Instant)> {
+        self.access
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+    fn set_access(&self, token: Option<(Zeroizing<String>, Instant)>) {
+        *self.access.lock().unwrap_or_else(|p| p.into_inner()) = token;
+    }
+    fn refresh_token(&self) -> Result<Zeroizing<String>, CloudError> {
+        Ok(self.refresh())
+    }
+    fn save_refresh_token(&self, token: &str) -> Result<(), CloudError> {
+        *self.refresh.lock().unwrap_or_else(|p| p.into_inner()) = Zeroizing::new(token.into());
+        Ok(())
+    }
+}
+
+fn refresher(
+    project: Project,
+) -> impl Fn(&str, &Cancel) -> Result<Grant, CloudError> + Send + Sync + 'static {
+    move |token, cancel| match &project {
+        Project::Supabase { url, key } => supabase::Auth::new(url, key).refresh(token, cancel),
+        Project::Firebase { api_key, .. } => {
+            firebase::Auth::new(api_key, Hosts::default()).refresh(token, cancel)
+        }
+    }
+}
+
+fn project_store<T: TokenSource + 'static>(
+    project: &Project,
+    user_id: &str,
+    tokens: T,
+) -> Box<dyn ProjectStore> {
+    match project {
+        Project::Supabase { url, key } => Box::new(SupabaseStore::new(url, key, tokens)),
+        Project::Firebase {
+            api_key,
+            project_id,
+        } => Box::new(FirestoreStore::new(
+            project_id,
+            api_key,
+            user_id,
+            &Hosts::default(),
+            tokens,
+        )),
+    }
+}
+
+fn store_with(remote: &Remote, tokens: Box<dyn TokenSource>) -> Box<dyn CloudStore> {
+    match &remote.project {
+        None => Box::new(DriveStore::new(tokens)),
+        Some(p) => project_store(p, &remote.user_id, tokens),
+    }
 }
 
 struct FixedToken(String);
@@ -801,6 +753,317 @@ impl TokenSource for FixedToken {
     fn rejected(&self, _: &str) {}
 }
 
+/// Runs one cloud operation off the async workers, alone, with the open profile. Errors name
+/// the remote the operation was aimed at.
+async fn operation<R: Runtime, T: Send + 'static>(
+    app: AppHandle<R>,
+    next: bool,
+    f: impl FnOnce(&Ctx<'_, R>) -> Result<T, CloudCmdError> + Send + 'static,
+) -> Result<T, CloudCmdError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = accounts::cloud_profile(&app)?;
+        let state = app.state::<CloudState>();
+        let cancel = state.for_account(&p.account_id).cancel.clone();
+        let _op = state.op.lock().unwrap_or_else(|p| p.into_inner());
+        cancel.check()?;
+        let ctx = Ctx {
+            app: &app,
+            p,
+            seal: Sealer(&app),
+            cancel,
+            retry: Retry::default(),
+        };
+        f(&ctx).map_err(|e| {
+            let name = ctx.remote(next).map_or(DRIVE, |r| r.name());
+            e.worded(name)
+        })
+    })
+    .await
+    .map_err(internal)?
+}
+
+// ---- commands ----
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudStatus {
+    /// "unavailable", "disconnected", "signinNeeded", "connected" or "ready".
+    state: &'static str,
+    account: Option<String>,
+    /// The data key is already here, so no code or key is needed.
+    joined: bool,
+    device_id: Option<String>,
+    provider: &'static str,
+    /// Public values only.
+    project: Option<Project>,
+    /// "active", "pending", "none" (the copy still uses recovery keys) or "unknown".
+    key_state: &'static str,
+    /// "lost" or "changed".
+    key_notice: Option<String>,
+    drive_available: bool,
+}
+
+fn provider_id(project: Option<&Project>) -> &'static str {
+    match project {
+        None => "drive",
+        Some(Project::Supabase { .. }) => "supabase",
+        Some(Project::Firebase { .. }) => "firebase",
+    }
+}
+
+fn status_of<S: crate::sync::Seal>(
+    files: &Files<'_, S>,
+    drive_available: bool,
+) -> Result<CloudStatus, CloudCmdError> {
+    let remote = files.remote()?;
+    let join = files.join()?;
+    let key = files.key(remote.as_ref())?;
+    let project = match &remote {
+        Some(r) => r.project.clone(),
+        None => join.as_ref().and_then(|l| l.project.clone()),
+    };
+    let (state, account) = match (&remote, &join) {
+        (None, None) => ("disconnected", None),
+        (None, Some(l)) => ("signinNeeded", Some(l.label.clone())),
+        (Some(r), _) if key.is_some() => ("ready", Some(r.label.clone())),
+        (Some(r), _) => ("connected", Some(r.label.clone())),
+    };
+    Ok(CloudStatus {
+        state,
+        account,
+        joined: join.is_some(),
+        provider: provider_id(project.as_ref()),
+        project,
+        key_state: key.as_ref().map_or("unknown", |k| k.slots.state()),
+        key_notice: key.as_ref().and_then(|k| k.slots.notice.clone()),
+        device_id: key.map(|k| k.device_id),
+        drive_available,
+    })
+}
+
+#[tauri::command]
+pub async fn cloud_status<R: Runtime>(app: AppHandle<R>) -> Result<CloudStatus, CloudCmdError> {
+    // Not an `operation`: Settings must get an answer while a long sync is running.
+    tauri::async_runtime::spawn_blocking(move || {
+        let drive = provider::available();
+        // A project of one's own needs no build-time setup, only a sealed place for keys.
+        if !cfg!(any(windows, target_os = "android")) {
+            return Ok(CloudStatus {
+                state: "unavailable",
+                account: None,
+                joined: false,
+                device_id: None,
+                provider: "drive",
+                project: None,
+                key_state: "unknown",
+                key_notice: None,
+                drive_available: drive,
+            });
+        }
+        let p = accounts::cloud_profile(&app)?;
+        status_of(&files(&p, &Sealer(&app)), drive)
+    })
+    .await
+    .map_err(internal)?
+}
+
+/// Whether the sign-in became the candidate for a move rather than the profile's remote.
+#[derive(Serialize)]
+pub struct Connected {
+    next: bool,
+}
+
+/// Puts a fresh sign-in in its place. Signing in again to the linked storage renews it; a
+/// different storage, while one is in use, only becomes the candidate for a move.
+fn adopt_sign_in<S: crate::sync::Seal>(
+    files: &Files<'_, S>,
+    mut new: Remote,
+) -> Result<Option<Remote>, CloudCmdError> {
+    let other_account = |label: &str| {
+        CloudCmdError::new(
+            "wrong_account",
+            format!("This profile syncs with {label}. Sign in with that account."),
+        )
+    };
+    let saved = files.remote()?;
+    let key = files.key(saved.as_ref())?;
+    if let (Some(saved), Some(key)) = (&saved, &key) {
+        if !saved.same_place(new.project.as_ref()) {
+            return Ok(Some(new));
+        }
+        if key.user_id != new.user_id {
+            return Err(other_account(&key.label));
+        }
+        new.key = saved.key.clone();
+    } else if let Some(join) = files.join()? {
+        let here = Remote {
+            project: join.project.clone(),
+            ..new.clone()
+        };
+        if !here.same_place(new.project.as_ref()) {
+            return Err(CloudCmdError::new(
+                "wrong_account",
+                format!(
+                    "The other device syncs with {}. Sign in there to finish.",
+                    name_of(join.project.as_ref())
+                ),
+            ));
+        }
+        if join.owner() != new.user_id {
+            return Err(other_account(&join.label));
+        }
+    }
+    files.save_remote(&new)?;
+    Ok(None)
+}
+
+fn adopt<R: Runtime>(ctx: &Ctx<'_, R>, new: Remote) -> Result<Connected, CloudCmdError> {
+    let candidate = adopt_sign_in(&ctx.files(), new)?;
+    let next = candidate.is_some();
+    let mut s = ctx.state();
+    (s.access, s.next_access, s.pending) = (None, None, None);
+    s.next = candidate;
+    Ok(Connected { next })
+}
+
+/// Signs in to Google. Nothing is uploaded or changed by this, and nothing is saved unless
+/// the account is the one the profile is already linked to (when it is linked to Drive).
+#[tauri::command]
+pub async fn cloud_connect<R: Runtime>(app: AppHandle<R>) -> Result<Connected, CloudCmdError> {
+    operation(app, false, |ctx| {
+        if !provider::available() {
+            return Err(CloudCmdError::new(
+                "unsupported",
+                "Google Drive sync is not set up in this build of Questline.",
+            ));
+        }
+        let bound = linked(&ctx.files())?.filter(|b| b.project.is_none());
+        let hint = bound.as_ref().map(|b| b.label.as_str());
+        let signed_in = (|| {
+            let (refresh_token, access) = provider::sign_in(ctx.app, hint, &ctx.cancel)?;
+            let who = DriveStore::new(FixedToken(access)).account(&ctx.cancel)?;
+            Ok::<_, CloudCmdError>((refresh_token, who))
+        })();
+        let (refresh_token, who) = signed_in.map_err(|e| e.worded("Google"))?;
+        let bound = bound.map(|b| (b.user_id, b.label));
+        check_account(bound.as_ref(), &who)?;
+        ctx.cancel.check()?;
+        adopt(
+            ctx,
+            Remote {
+                project: None,
+                label: who.email,
+                user_id: who.id,
+                refresh_token,
+                session: None,
+                key: None,
+            },
+        )
+    })
+    .await
+}
+
+fn checked_email(email: &str) -> Result<String, CloudCmdError> {
+    let email = email.trim();
+    let ok = email.len() <= 254
+        && email
+            .split_once('@')
+            .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
+        && !email.chars().any(|c| c.is_control() || c == ' ');
+    ok.then(|| email.to_owned())
+        .ok_or_else(|| CloudCmdError::new("invalid", "Enter your email address."))
+}
+
+/// Emails a Supabase sign-in code.
+#[tauri::command]
+pub async fn cloud_send_code<R: Runtime>(
+    app: AppHandle<R>,
+    project: Project,
+    email: String,
+) -> Result<(), CloudCmdError> {
+    operation(app, false, move |ctx| {
+        let email = checked_email(&email)?;
+        let Project::Supabase { url, key } = project.checked()? else {
+            return Err(CloudCmdError::new("invalid", "Only Supabase sends codes."));
+        };
+        supabase::Auth::new(&url, &key)
+            .send_code(&email, &ctx.cancel)
+            .map_err(|e| CloudCmdError::from(e).worded("Supabase"))
+    })
+    .await
+}
+
+/// Signs in to a project of the person's own, checks that its access rules keep strangers
+/// out, and only then keeps the session. `secret` is the emailed code or link (Supabase) or
+/// the password (Firebase), which is sent once and dropped.
+#[tauri::command]
+pub async fn cloud_connect_project<R: Runtime>(
+    app: AppHandle<R>,
+    project: Project,
+    email: String,
+    secret: String,
+    create: bool,
+) -> Result<Connected, CloudCmdError> {
+    let secret = Zeroizing::new(secret);
+    operation(app, false, move |ctx| {
+        let email = checked_email(&email)?;
+        let project = project.checked()?;
+        let name = project.name();
+        let signed_in = (|| {
+            let grant = match &project {
+                Project::Supabase { url, key } => {
+                    supabase::Auth::new(url, key).verify(&email, &secret, &ctx.cancel)?
+                }
+                Project::Firebase { api_key, .. } => firebase::Auth::new(api_key, Hosts::default())
+                    .password(&email, &secret, create, &ctx.cancel)?,
+            };
+            let until = Instant::now() + grant.expires_in.saturating_sub(Duration::from_secs(60));
+            let vault = Arc::new(MemoryVault {
+                access: Mutex::new(Some((grant.access.clone(), until))),
+                refresh: Mutex::new(grant.refresh.clone()),
+            });
+            let tokens = ProjectTokens::new(
+                vault.clone(),
+                grant.user_id.clone(),
+                refresher(project.clone()),
+            );
+            let store = project_store(&project, &grant.user_id, tokens);
+            self_test(&*store, &ctx.cancel, &ctx.retry)?;
+            Ok::<_, CloudError>((grant, vault.refresh()))
+        })();
+        let (grant, session) = signed_in.map_err(|e| CloudCmdError::from(e).worded(name))?;
+        ctx.cancel.check()?;
+        let label = if grant.email.is_empty() {
+            email
+        } else {
+            grant.email
+        };
+        adopt(
+            ctx,
+            Remote {
+                project: Some(project),
+                label,
+                user_id: grant.user_id,
+                refresh_token: None,
+                session: Some(session.to_string()),
+                key: None,
+            },
+        )
+    })
+    .await
+}
+
+/// Gives up on a move. The profile's own remote was never touched.
+#[tauri::command]
+pub async fn cloud_discard_next<R: Runtime>(app: AppHandle<R>) -> Result<(), CloudCmdError> {
+    operation(app, false, |ctx| {
+        let mut s = ctx.state();
+        (s.next, s.next_access, s.pending) = (None, None, None);
+        Ok(())
+    })
+    .await
+}
+
 /// Stops the sign-in or sync that is running.
 #[tauri::command]
 pub fn cloud_cancel(state: tauri::State<'_, CloudState>) {
@@ -809,15 +1072,34 @@ pub fn cloud_cancel(state: tauri::State<'_, CloudState>) {
     s.cancel = Cancel::default();
 }
 
-/// Whether Drive already holds data for this profile or for a profile with this username.
-/// Decides what Settings asks for: a code or recovery key to join, or a key to start with.
+/// Whether the store already holds data for this profile (or, when first connecting, for a
+/// profile with this username). Decides what Settings asks for.
 #[tauri::command]
-pub async fn cloud_lookup<R: Runtime>(app: AppHandle<R>) -> Result<bool, CloudCmdError> {
-    operation(app, |app, p, cancel| {
-        let store = store_for(app, p, cancel)?;
-        let retry = Retry::default();
-        let own = session(&*store, &p.profile_id, cancel, &retry);
-        Ok(!own.key_slots()?.is_empty() || !own.profiles_named(&p.username)?.is_empty())
+pub async fn cloud_lookup<R: Runtime>(
+    app: AppHandle<R>,
+    next: bool,
+) -> Result<bool, CloudCmdError> {
+    operation(app, next, move |ctx| {
+        let store = ctx.store(next)?;
+        let own = ctx.session(&*store, &ctx.p.profile_id);
+        Ok(!Survey::read(&own)?.is_empty()
+            || (!next && !own.profiles_named(&ctx.p.username)?.is_empty()))
+    })
+    .await
+}
+
+/// A sync key for a copy that has none yet. Shown once; `cloud_unlock` takes it back after
+/// the person has saved it.
+#[tauri::command]
+pub async fn cloud_new_sync_key<R: Runtime>(app: AppHandle<R>) -> Result<String, CloudCmdError> {
+    operation(app, false, |ctx| {
+        ctx.p.require_sync_allowed()?;
+        let (shown, sync_key) = keys::new_sync_key()?;
+        ctx.state().made = Some(Made {
+            sync_key,
+            slot: None,
+        });
+        Ok(shown.to_string())
     })
     .await
 }
@@ -825,76 +1107,112 @@ pub async fn cloud_lookup<R: Runtime>(app: AppHandle<R>) -> Result<bool, CloudCm
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Unlocked {
-    /// "Keep this device's data" wraps a new key under the recovery key, so it needs one.
+    /// "Keep this device's data" is possible.
     can_replace: bool,
+    /// The store's data is under a key this device does not have.
+    needs_key: bool,
+    /// The store already holds data, to merge or replace.
+    remote_exists: bool,
 }
 
-/// Finds the sync key for a connect: from a Wi-Fi import (`secret` is absent), with an "Add a
-/// device" code, or with a recovery key. When Drive has nothing for this profile yet, a
-/// recovery key prepares a new key. Nothing is stored or uploaded until `cloud_activate`.
+/// Finds the data key for a connect or a move. With no `secret` it comes from a Wi-Fi link,
+/// or, for a move, from this device. Nothing is stored or uploaded until `cloud_activate`.
 #[tauri::command]
 pub async fn cloud_unlock<R: Runtime>(
     app: AppHandle<R>,
     secret: Option<String>,
+    next: bool,
 ) -> Result<Unlocked, CloudCmdError> {
     let secret = secret.map(Zeroizing::new);
-    operation(app, move |app, p, cancel| {
-        p.require_sync_allowed()?;
-        let store = store_for(app, p, cancel)?;
-        let retry = Retry::default();
-        let own = session(&*store, &p.profile_id, cancel, &retry);
-        let pending = match &secret {
-            None => {
-                let link = load_join(app, p)?.ok_or_else(expired)?;
-                let key = parse_key(&link.key).ok_or_else(expired)?;
-                check_not_replaced(&own, &link.key_id)?;
-                Pending {
-                    profile_id: link.profile_id,
-                    key_id: link.key_id,
-                    key,
-                    recovery: None,
-                    remote_exists: true,
-                    invite: None,
-                    made: Instant::now(),
-                }
-            }
-            Some(typed) => unlock_with(app, p, &own, cancel, typed)?,
+    operation(app, next, move |ctx| {
+        ctx.p.require_sync_allowed()?;
+        let store = ctx.store(next)?;
+        let pending = unlock(ctx, &*store, next, secret.as_ref().map(|s| s.as_str()))?;
+        let found = Unlocked {
+            // In a move, a copy under the same data key belongs to this profile's own devices,
+            // which would not notice a wipe: it can only be merged or taken.
+            can_replace: pending.sync_key.is_some()
+                || (pending.needs_key && pending.carried.is_some()),
+            needs_key: pending.needs_key,
+            remote_exists: pending.remote_exists,
         };
-        let can_replace = pending.recovery.is_some();
-        app.state::<CloudState>().for_account(&p.account_id).pending = Some(pending);
-        Ok(Unlocked { can_replace })
+        ctx.state().pending = Some(pending);
+        Ok(found)
     })
     .await
 }
 
-fn unlock_with<R: Runtime>(
-    app: &AppHandle<R>,
-    p: &accounts::CloudProfile,
-    own: &Session<'_, dyn CloudStore>,
-    cancel: &Cancel,
-    typed: &str,
+fn unlock<R: Runtime>(
+    ctx: &Ctx<'_, R>,
+    store: &(dyn CloudStore + 'static),
+    next: bool,
+    secret: Option<&str>,
 ) -> Result<Pending, CloudCmdError> {
-    let mut candidates = vec![p.profile_id.clone()];
-    candidates.extend(own.profiles_named(&p.username)?);
-    let code = normalised_code(typed);
-    let recovery = match &code {
-        Some(_) => None,
-        None => Some(Zeroizing::new(accounts::normalised_recovery_key(typed)?)),
+    // In a move, what this device already syncs with.
+    let mine = if next { Some(ctx.key(false)?) } else { None };
+    let own = ctx.session(store, &ctx.p.profile_id);
+    let found = |profile_id: String, key_id: String, key: Key| Pending {
+        next,
+        profile_id,
+        key_id,
+        key,
+        carried: None,
+        sync_key: None,
+        remote_exists: true,
+        needs_key: false,
+        invite: None,
+        made: Instant::now(),
+    };
+    let Some(typed) = secret else {
+        if let Some(mine) = mine {
+            let survey = Survey::read(&own)?;
+            let carried = mine.slots.carried();
+            let holds = survey.holds(&mine.key_id);
+            if survey.is_empty() && carried.is_none() {
+                return Err(CloudCmdError::new(
+                    "need_key",
+                    "This device has not seen your sync key yet. Make a new one for the new storage.",
+                ));
+            }
+            return Ok(Pending {
+                carried,
+                remote_exists: !survey.is_empty(),
+                needs_key: !survey.is_empty() && !holds,
+                ..found(
+                    mine.profile_id.clone(),
+                    mine.key_id.clone(),
+                    mine.data_key()?,
+                )
+            });
+        }
+        let link = ctx.files().join()?.ok_or_else(expired)?;
+        let key = parse_key(&link.key).ok_or_else(expired)?;
+        if !Survey::read(&own)?.holds(&link.key_id) {
+            return Err(replaced());
+        }
+        return Ok(found(link.profile_id, link.key_id, key));
+    };
+
+    let typed = keys::classify(typed)?;
+    let mut candidates = vec![ctx.p.profile_id.clone()];
+    if !next {
+        candidates.extend(own.profiles_named(&ctx.p.username)?);
+    }
+    let sync_key = match &typed {
+        Typed::SyncKey(k) => Some(k.clone()),
+        _ => None,
     };
     let mut any_data = false;
+    let mut locked = None;
     for profile_id in candidates {
-        let s = Session {
-            store: own.store,
-            profile_id: &profile_id,
-            cancel,
-            retry: own.retry,
-        };
-        let bodies = slot_bodies(&s)?;
-        if bodies.is_empty() {
+        let s = ctx.session(store, &profile_id);
+        let survey = Survey::read(&s)?;
+        if survey.is_empty() {
             continue;
         }
         any_data = true;
-        let found = if let Some(code) = &code {
+        locked = Some(survey.in_force().is_some());
+        let opened = if let Typed::Code(code) = &typed {
             s.invites(now_ms().max(0) as u64)?
                 .into_iter()
                 .find_map(|i| {
@@ -902,50 +1220,53 @@ fn unlock_with<R: Runtime>(
                     Some((key_id, key, Some((i.device_id, i.seq))))
                 })
         } else {
-            recovery
-                .as_ref()
-                .and_then(|r| open_slots(&profile_id, &bodies, r))
-                .map(|(key_id, key)| (key_id, key, None))
+            keys::open_copy(&profile_id, &survey, &typed)?.map(|(id, key)| (id, key, None))
         };
-        if let Some((key_id, key, invite)) = found {
+        if let Some((key_id, key, invite)) = opened {
             return Ok(Pending {
-                profile_id,
-                key_id,
-                key,
-                recovery,
-                remote_exists: true,
+                sync_key,
                 invite,
-                made: Instant::now(),
+                ..found(profile_id, key_id, key)
             });
         }
     }
-    match (any_data, recovery) {
-        (false, Some(recovery)) => {
-            // The first device to connect wraps the new key under its own recovery key.
-            accounts::verify_recovery_key(app, &recovery)?;
-            Ok(Pending {
-                profile_id: p.profile_id.clone(),
-                key_id: crypto::new_id()?,
-                key: crypto::new_key()?,
-                recovery: Some(recovery),
-                remote_exists: false,
-                invite: None,
-                made: Instant::now(),
-            })
-        }
-        (false, None) => Err(CloudCmdError::new(
-            "wrong_key",
-            "There is nothing in Google Drive for this profile yet. Enter your recovery key instead.",
-        )),
-        (true, None) => Err(CloudCmdError::new(
-            "wrong_key",
-            "That code does not work or has expired. Make a new one on your other device.",
-        )),
-        (true, Some(_)) => Err(CloudCmdError::new(
-            "wrong_key",
-            "That recovery key does not open your data in Google Drive. Use a code from your other device, or the recovery key of the device that turned sync on.",
-        )),
+    if !any_data {
+        let made = ctx.state().made.as_ref().map(|m| m.sync_key.clone());
+        return match (sync_key, made) {
+            (Some(typed), Some(made)) if typed == made => {
+                let (key_id, key) = match &mine {
+                    Some(m) => (m.key_id.clone(), m.data_key()?),
+                    None => (crypto::new_id()?, crypto::new_key()?),
+                };
+                Ok(Pending {
+                    sync_key: Some(typed),
+                    remote_exists: false,
+                    ..found(ctx.p.profile_id.clone(), key_id, key)
+                })
+            }
+            _ => Err(CloudCmdError::new(
+                "wrong_key",
+                "There is nothing in {remote} for this profile yet.",
+            )),
+        };
     }
+    Err(CloudCmdError::new(
+        "wrong_key",
+        match typed {
+            Typed::Code(_) => {
+                "That code does not work or has expired. Make a new one on your other device."
+            }
+            Typed::SyncKey(_) if locked == Some(false) => {
+                "This online copy has no sync key yet. Enter your recovery key, or use a code from a linked device."
+            }
+            Typed::SyncKey(_) => {
+                "That sync key does not open your data in {remote}. If the key was changed, enter the newest one, or use a code from a linked device."
+            }
+            Typed::Recovery(_) => {
+                "That recovery key does not open your data in {remote}. Use a code from a linked device. If no linked device is left, only the recovery key that was in use when the copy was made can open it."
+            }
+        },
+    ))
 }
 
 #[derive(Serialize)]
@@ -955,7 +1276,7 @@ pub struct DeviceCode {
     expires_at_ms: u64,
 }
 
-/// Makes an "Add a device" code, after the profile's password. The sync key is stored in Drive
+/// Makes an "Add a device" code, after the profile's password. The data key is stored online
 /// wrapped under the code; the code is shown once and kept nowhere.
 #[tauri::command]
 pub async fn cloud_add_device_code<R: Runtime>(
@@ -963,30 +1284,25 @@ pub async fn cloud_add_device_code<R: Runtime>(
     password: String,
 ) -> Result<DeviceCode, CloudCmdError> {
     let password = Zeroizing::new(password);
-    operation(app, move |app, p, cancel| {
-        accounts::sync_identity(app, &password)?;
-        let k = ready_key(app, p)?;
-        let store = store_for(app, p, cancel)?;
-        let retry = Retry::default();
-        let s = session(&*store, &p.profile_id, cancel, &retry);
-        check_not_replaced(&s, &k.key_id)?;
+    operation(app, false, move |ctx| {
+        accounts::check_current_password(ctx.app, &password)?;
+        let store = ctx.store(false)?;
+        let k = ctx.check(&*store, false, false)?;
+        let s = ctx.session(&*store, &k.profile_id);
         let now = now_ms().max(0) as u64;
         s.delete_invites(&k.device_id, now)?;
         let expires_at_ms = now + CODE_TTL_MS;
-        let code = new_code()?;
-        s.put_invite(
-            &k.device_id,
+        let code = keys::random_characters::<{ keys::CODE_LEN }>()?;
+        let body = new_invite(
+            &k.profile_id,
+            &k.key_id,
+            &k.data_key()?,
+            &code,
             expires_at_ms,
-            &new_invite(&p.profile_id, &k.key_id, &k.key, &code, expires_at_ms)?,
         )?;
-        let grouped = code
-            .as_bytes()
-            .chunks(4)
-            .map(|c| String::from_utf8_lossy(c).into_owned())
-            .collect::<Vec<_>>()
-            .join("-");
+        s.put_invite(&k.device_id, expires_at_ms, &body)?;
         Ok(DeviceCode {
-            code: grouped,
+            code: keys::grouped(&code, 4),
             expires_at_ms,
         })
     })
@@ -994,7 +1310,7 @@ pub async fn cloud_add_device_code<R: Runtime>(
 }
 
 fn expired() -> CloudCmdError {
-    CloudCmdError::new("not_ready", "Enter the recovery key again.")
+    CloudCmdError::new("not_ready", "That took too long. Start connecting again.")
 }
 
 #[derive(Serialize)]
@@ -1011,33 +1327,35 @@ pub struct PullResult {
     problems: usize,
 }
 
-/// Other devices' batches after `cursors`, decrypted and verified. During a connect (a key is
-/// unlocked but not confirmed) this reads everything, for the consent screen.
+/// Other devices' batches after `cursors`, decrypted and verified. During a connect or a move
+/// (a key is unlocked for that remote but not confirmed) this reads everything, for the
+/// consent screen. `leaving` reads the old remote before a move.
 #[tauri::command]
 pub async fn cloud_pull<R: Runtime>(
     app: AppHandle<R>,
     cursors: HashMap<String, u64>,
+    next: bool,
+    leaving: bool,
 ) -> Result<PullResult, CloudCmdError> {
-    operation(app, move |app, p, cancel| {
-        let store = store_for(app, p, cancel)?;
-        let retry = Retry::default();
-        let pending = app
-            .state::<CloudState>()
-            .for_account(&p.account_id)
+    operation(app, next, move |ctx| {
+        let store = ctx.store(next)?;
+        let pending = ctx
+            .state()
             .pending
-            .as_ref()
-            .filter(|x| x.made.elapsed() < PENDING_TTL)
-            .map(|x| (x.profile_id.clone(), x.key.clone(), x.remote_exists));
+            .clone()
+            .filter(|x| !leaving && x.next == next && x.made.elapsed() < PENDING_TTL);
         let pulled = match pending {
-            Some((_, _, false)) => Default::default(),
-            Some((profile_id, key, true)) => {
-                session(&*store, &profile_id, cancel, &retry).pull(&key, None, &HashMap::new())?
-            }
+            Some(x) if !x.remote_exists || x.needs_key => Default::default(),
+            Some(x) => ctx
+                .session(&*store, &x.profile_id)
+                .pull(&x.key, None, &HashMap::new())?,
             None => {
-                let k = ready_key(app, p)?;
-                let s = session(&*store, &p.profile_id, cancel, &retry);
-                check_not_replaced(&s, &k.key_id)?;
-                s.pull(&k.key, Some(&k.device_id), &cursors)?
+                let k = ctx.check(&*store, next, leaving)?;
+                ctx.session(&*store, &k.profile_id).pull(
+                    &k.data_key()?,
+                    Some(&k.device_id),
+                    &cursors,
+                )?
             }
         };
         let mut out = PullResult {
@@ -1060,104 +1378,138 @@ pub async fn cloud_pull<R: Runtime>(
 }
 
 /// Confirms a connect: the unlocked key becomes this device's, under a new device id. With
-/// `replace`, everything in the cloud is deleted first and a new key is made, which is what
-/// sends the other devices back to the consent screen.
+/// `replace`, everything online is deleted first. For a move, the key stays with the
+/// candidate until `cloud_commit`.
 #[tauri::command]
 pub async fn cloud_activate<R: Runtime>(
     app: AppHandle<R>,
     replace: bool,
+    next: bool,
 ) -> Result<String, CloudCmdError> {
-    operation(app, move |app, p, cancel| {
-        p.require_sync_allowed()?;
-        let state = app.state::<CloudState>();
-        let (profile_id, mut key_id, mut key, recovery, remote_exists, invite) = {
-            let s = state.for_account(&p.account_id);
-            let x = s
-                .pending
-                .as_ref()
-                .filter(|x| x.made.elapsed() < PENDING_TTL)
-                .ok_or_else(expired)?;
-            (
-                x.profile_id.clone(),
-                x.key_id.clone(),
-                x.key.clone(),
-                x.recovery.clone(),
-                x.remote_exists,
-                x.invite.clone(),
-            )
-        };
-        let Some(SavedAccount { label, user_id, .. }) =
-            read_sealed::<SavedAccount>(&p.dir.join(ACCOUNT_FILE), &Sealer(app))?
-        else {
-            return Err(CloudError::Unauthorized.into());
-        };
+    operation(app, next, move |ctx| {
+        ctx.p.require_sync_allowed()?;
+        let x = ctx
+            .state()
+            .pending
+            .clone()
+            .filter(|x| x.next == next && x.made.elapsed() < PENDING_TTL)
+            .ok_or_else(expired)?;
+        if x.needs_key && !replace {
+            return Err(CloudCmdError::new(
+                "not_ready",
+                "Enter the key for the data in {remote}, or replace it.",
+            ));
+        }
+        let remote = ctx.remote(next)?;
         let device_id = crypto::new_id()?;
-        let store = store_for(app, p, cancel)?;
-        let retry = Retry::default();
-        let s = session(&*store, &profile_id, cancel, &retry);
-        if replace {
-            let recovery = recovery.as_ref().ok_or_else(|| {
-                CloudCmdError::new(
-                    "not_ready",
-                    "Enter your recovery key to replace what is in Google Drive.",
-                )
-            })?;
-            s.wipe()?;
-            s.register(&p.username)?;
-            (key_id, key) = (crypto::new_id()?, crypto::new_key()?);
-            s.put_key_slot(&device_id, &new_slot(&profile_id, &key_id, &key, recovery)?)?;
-        } else if !remote_exists {
-            if !slot_bodies(&s)?.is_empty() {
-                state.for_account(&p.account_id).pending = None;
-                return Err(CloudCmdError::new(
-                    "not_ready",
-                    "Another device just turned sync on. Try again.",
-                ));
-            }
-            let recovery = recovery.as_ref().ok_or_else(expired)?;
-            s.register(&p.username)?;
-            s.put_key_slot(&device_id, &new_slot(&profile_id, &key_id, &key, recovery)?)?;
-        }
-        if profile_id != p.profile_id {
-            accounts::adopt_profile_id(app, &p.account_id, &profile_id)?;
-        }
-        write_sealed(
-            &p.dir.join(KEY_FILE),
-            &SavedKey {
-                profile_id: profile_id.clone(),
-                key_id,
-                key: hex::encode(*key),
-                device_id: device_id.clone(),
-                user_id,
-                label,
+        let store = ctx.store(next)?;
+        let profile_id = x.profile_id.clone();
+        let s = ctx.session(&*store, &profile_id);
+        let (key_id, key) = keys::set_up_copy(
+            &s,
+            Plan {
+                username: &ctx.p.username,
+                key_id: x.key_id,
+                key: x.key,
+                carried: x.carried,
+                sync_key: x.sync_key.as_ref().map(|k| k.as_str()),
+                remote_exists: x.remote_exists,
+                replace,
+                now: now_ms().max(0) as u64,
             },
-            &Sealer(app),
         )?;
-        remove(&p.dir.join(JOIN_FILE))?;
-        if let Some((device, expires)) = invite {
+        if x.profile_id != ctx.p.profile_id {
+            accounts::adopt_profile_id(ctx.app, &ctx.p.account_id, &x.profile_id)?;
+        }
+        let mut slots = Slots::default();
+        keys::check_copy(&s, &key_id, &key, &mut slots, true)?;
+        let saved = SavedKey {
+            profile_id: x.profile_id,
+            key_id,
+            key: hex::encode(*key),
+            device_id: device_id.clone(),
+            user_id: remote.user_id,
+            label: remote.label,
+            slots,
+        };
+        ctx.save_key(next, saved)?;
+        if !next {
+            ctx.files().drop_join()?;
+        }
+        if let Some((device, expires)) = x.invite {
             // A used code should stop working now; if this fails it still expires.
             if let Err(e) = s.delete_invites(&device, expires) {
                 eprintln!("could not remove a used add-device code: {e}");
             }
         }
-        state.for_account(&p.account_id).pending = None;
+        let mut state = ctx.state();
+        (state.pending, state.made) = (None, None);
         Ok(device_id)
     })
     .await
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Committed {
+    /// The other devices will be told where the profile went.
+    others_told: bool,
+}
+
+/// The switch: the candidate becomes the profile's only remote. Then, if the old one still
+/// answers, a notice is left there for the other devices.
+#[tauri::command]
+pub async fn cloud_commit<R: Runtime>(app: AppHandle<R>) -> Result<Committed, CloudCmdError> {
+    operation(app, true, |ctx| {
+        let new = ctx
+            .state()
+            .next
+            .clone()
+            .filter(|r| r.key.is_some())
+            .ok_or_else(expired)?;
+        let files = ctx.files();
+        let old = files.remote()?;
+        let old_key = files.key(old.as_ref())?;
+        // Signed in before the switch, so nothing about the old remote is written after it.
+        let old_store = old.as_ref().and_then(|r| {
+            let token = ctx.tokens(r, false).token(&ctx.cancel).ok()?;
+            Some(store_with(r, Box::new(FixedToken(token))))
+        });
+        files.switch_to(&new)?;
+        {
+            let mut s = ctx.state();
+            s.access = s.next_access.take();
+            s.next = None;
+        }
+        let others_told = match (old_store, old_key) {
+            (Some(store), Some(k)) => k.data_key().is_ok_and(|key| {
+                keys::leave_moved_notice(
+                    &ctx.session(&*store, &k.profile_id),
+                    &key,
+                    new.project.as_ref(),
+                    now_ms().max(0) as u64,
+                )
+                .is_ok()
+            }),
+            _ => false,
+        };
+        Ok(Committed { others_told })
+    })
+    .await
+}
+
 /// A copy of the profile as it is now, kept with the automatic pre-restore copies. Made before
-/// "Use Google Drive's data" replaces anything.
+/// online data replaces anything.
 #[tauri::command]
 pub async fn cloud_backup_local<R: Runtime>(app: AppHandle<R>) -> Result<(), CloudCmdError> {
-    operation(app, |app, p, _| {
-        let bytes = crate::backup::export_current(app).map_err(|_| {
+    operation(app, false, |ctx| {
+        let bytes = crate::backup::export_current(ctx.app).map_err(|_| {
             CloudCmdError::new(
                 "copy_failed",
                 "This device's data could not be saved first, so nothing was changed.",
             )
         })?;
-        let dir = p.dir.join("pre-restore");
+        let dir = ctx.p.dir.join("pre-restore");
         std::fs::create_dir_all(&dir).map_err(io)?;
         let target = dir.join(format!("pre-restore-{}.azubackup", now_ms()));
         let tmp = target.with_extension("tmp");
@@ -1173,20 +1525,161 @@ pub async fn cloud_push<R: Runtime>(
     app: AppHandle<R>,
     seq: u64,
     payload: String,
+    next: bool,
 ) -> Result<(), CloudCmdError> {
-    operation(app, move |app, p, cancel| {
-        let k = ready_key(app, p)?;
-        let store = store_for(app, p, cancel)?;
-        let retry = Retry::default();
-        let s = session(&*store, &p.profile_id, cancel, &retry);
-        check_not_replaced(&s, &k.key_id)?;
-        Ok(s.push(&k.key, &k.device_id, seq, payload.as_bytes())?)
+    operation(app, next, move |ctx| {
+        let store = ctx.store(next)?;
+        let k = ctx.check(&*store, next, false)?;
+        let s = ctx.session(&*store, &k.profile_id);
+        Ok(s.push(&k.data_key()?, &k.device_id, seq, payload.as_bytes())?)
     })
     .await
 }
 
-/// Forgets the sign-in and the sync key on this device. The data in Drive stays, and the
-/// Google grant is left alone: revoking it would sign out the person's other devices too.
+// ---- the sync key ----
+
+/// Step one of "Change sync key": after the password, makes a new one and returns it to be
+/// shown once. Needs no old key and no network.
+#[tauri::command]
+pub async fn cloud_change_key<R: Runtime>(
+    app: AppHandle<R>,
+    password: String,
+) -> Result<String, CloudCmdError> {
+    let password = Zeroizing::new(password);
+    operation(app, false, move |ctx| {
+        accounts::check_current_password(ctx.app, &password)?;
+        let k = ctx.key(false)?;
+        let (shown, sync_key) = keys::new_sync_key()?;
+        let slot = keys::sync_slot(
+            &k.profile_id,
+            &k.key_id,
+            &k.data_key()?,
+            &sync_key,
+            now_ms().max(0) as u64,
+        )?;
+        ctx.state().made = Some(Made {
+            sync_key,
+            slot: Some((k.key_id, String::from_utf8(slot).map_err(internal)?)),
+        });
+        Ok(shown.to_string())
+    })
+    .await
+}
+
+/// Step two, once the person has saved the key: keeps the wrapped copy as pending and tries
+/// to put it in force now. Returns "active", or "pending" when it will be retried with sync.
+#[tauri::command]
+pub async fn cloud_confirm_key<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<&'static str, CloudCmdError> {
+    operation(app, false, |ctx| {
+        let made = ctx.state().made.as_ref().and_then(|m| m.slot.clone());
+        let mut k = ctx.key(false)?;
+        let Some((_, body)) = made.filter(|(key_id, _)| *key_id == k.key_id) else {
+            return Err(CloudCmdError::new(
+                "not_ready",
+                "Make the new sync key again.",
+            ));
+        };
+        k.slots.pending = Some(PendingSlot {
+            body,
+            base: k.slots.slot.as_ref().map(|_| k.slots.slot_seq),
+        });
+        k.slots.notice = None;
+        ctx.save_key(false, k)?;
+        ctx.state().made = None;
+        let now = ctx
+            .store(false)
+            .and_then(|store| ctx.check(&*store, false, false));
+        if let Err(e) = now {
+            eprintln!("the new sync key waits for the next sync: {}", e.message);
+        }
+        Ok(ctx.key(false)?.slots.state())
+    })
+    .await
+}
+
+/// "My key was exposed": a new data key under the sync key just made, and the old data
+/// removed. The caller then uploads everything again; other devices must reconnect.
+#[tauri::command]
+pub async fn cloud_replace_exposed<R: Runtime>(app: AppHandle<R>) -> Result<String, CloudCmdError> {
+    operation(app, false, |ctx| {
+        let made = ctx
+            .state()
+            .made
+            .as_ref()
+            .filter(|m| m.slot.is_some())
+            .map(|m| m.sync_key.clone())
+            .ok_or_else(expired)?;
+        let store = ctx.store(false)?;
+        let mut k = ctx.check(&*store, false, false)?;
+        let s = ctx.session(&*store, &k.profile_id);
+        let (key_id, key) = keys::new_data_key(&s, &made, now_ms().max(0) as u64)?;
+        k.key_id = key_id;
+        k.key = hex::encode(*key);
+        k.device_id = crypto::new_id()?;
+        k.slots = Slots::default();
+        keys::check_copy(&s, &k.key_id, &key, &mut k.slots, true)?;
+        ctx.save_key(false, k.clone())?;
+        ctx.state().made = None;
+        s.wipe_data()?;
+        Ok(k.device_id)
+    })
+    .await
+}
+
+/// Whether what the person has written down opens the online copy.
+#[tauri::command]
+pub async fn cloud_check_key<R: Runtime>(
+    app: AppHandle<R>,
+    secret: String,
+) -> Result<bool, CloudCmdError> {
+    let secret = Zeroizing::new(secret);
+    operation(app, false, move |ctx| {
+        let typed = keys::classify(&secret)?;
+        let k = ctx.key(false)?;
+        let store = ctx.store(false)?;
+        let survey = Survey::read(&ctx.session(&*store, &k.profile_id))?;
+        if matches!(typed, Typed::Code(_)) {
+            return Err(CloudCmdError::new(
+                "wrong_key",
+                "That is an add-device code. Enter your sync key (it starts with SU).",
+            ));
+        }
+        let data = k.data_key()?;
+        Ok(keys::open_copy(&k.profile_id, &survey, &typed)?
+            .is_some_and(|(id, key)| id == k.key_id && *key == *data))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn cloud_dismiss_key_notice<R: Runtime>(app: AppHandle<R>) -> Result<(), CloudCmdError> {
+    operation(app, false, |ctx| {
+        let mut k = ctx.key(false)?;
+        k.slots.notice = None;
+        ctx.save_key(false, k)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct SetupText {
+    sql: &'static str,
+    rules: &'static str,
+}
+
+/// What the person pastes into their own project.
+#[tauri::command]
+pub fn cloud_setup_text() -> SetupText {
+    SetupText {
+        sql: supabase::SETUP_SQL,
+        rules: firebase::RULES,
+    }
+}
+
+/// Forgets the sign-in and the keys on this device. The data online stays, and a Google grant
+/// is left alone: revoking it would sign out the person's other devices too.
 #[tauri::command]
 pub async fn cloud_disconnect<R: Runtime>(app: AppHandle<R>) -> Result<(), CloudCmdError> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1202,95 +1695,12 @@ pub async fn cloud_disconnect<R: Runtime>(app: AppHandle<R>) -> Result<(), Cloud
         }
         // After the cancel, so this waits at most for the request in flight.
         let _op = state.op.lock().unwrap_or_else(|p| p.into_inner());
-        remove(&p.dir.join(KEY_FILE))?;
-        remove(&p.dir.join(JOIN_FILE))?;
-        remove(&p.dir.join(ACCOUNT_FILE))
+        files(&p, &Sealer(&app)).forget()
     })
     .await
-    .map_err(|e| CloudCmdError::new("internal", e.to_string()))?
+    .map_err(internal)?
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const P: &str = "0123456789abcdef0123456789abcdef";
-    const RECOVERY: &str = "ABCDE12345ABCDE12345ABCDE";
-
-    #[test]
-    fn a_new_device_unlocks_the_sync_key_with_the_recovery_key() {
-        let (id, key) = (crypto::new_id().unwrap(), crypto::new_key().unwrap());
-        let body = new_slot(P, &id, &key, RECOVERY).unwrap();
-        let bodies = vec![b"junk".to_vec(), body];
-        let (found, unlocked) = open_slots(P, &bodies, RECOVERY).unwrap();
-        assert_eq!(found, id);
-        assert_eq!(*unlocked, *key);
-        assert!(open_slots(P, &bodies, "ZZZZZ12345ABCDE12345ABCDE").is_none());
-    }
-
-    #[test]
-    fn an_add_device_code_unlocks_the_key_as_typed_by_a_person() {
-        let (id, key) = (crypto::new_id().unwrap(), crypto::new_key().unwrap());
-        let code = new_code().unwrap();
-        let body = new_invite(P, &id, &key, &code, 5_000).unwrap();
-        let typed = normalised_code(&format!(
-            " {}-{} {}",
-            code[..4].to_lowercase(),
-            &code[4..10],
-            code[10..].replace('0', "o")
-        ))
-        .unwrap();
-        let (found, unlocked) = open_invite(P, &body, 5_000, &typed).unwrap();
-        assert_eq!((found, *unlocked), (id, *key));
-    }
-
-    #[test]
-    fn a_code_is_bound_to_its_profile_and_its_expiry() {
-        let (id, key) = (crypto::new_id().unwrap(), crypto::new_key().unwrap());
-        let code = new_code().unwrap();
-        let body = new_invite(P, &id, &key, &code, 5_000).unwrap();
-        assert!(open_invite(P, &body, 9_999_999, &code).is_none());
-        assert!(open_invite(&"f".repeat(32), &body, 5_000, &code).is_none());
-        assert!(open_invite(P, &body, 5_000, "0000000000000000").is_none());
-    }
-
-    #[test]
-    fn a_recovery_key_is_not_mistaken_for_a_code() {
-        assert!(normalised_code(RECOVERY).is_none());
-        assert!(normalised_code("short").is_none());
-    }
-
-    #[test]
-    fn only_the_linked_google_account_is_accepted() {
-        let link = ("123".to_owned(), "me@example.test".to_owned());
-        let who = |id: &str| Account {
-            id: id.into(),
-            email: "whoever@example.test".into(),
-        };
-        assert!(check_account(Some(&link), &who("123")).is_ok());
-        assert!(check_account(None, &who("999")).is_ok());
-        let e = check_account(Some(&link), &who("999")).unwrap_err();
-        assert_eq!(e.code, "wrong_account");
-        assert!(e.message.contains("me@example.test"));
-    }
-
-    #[test]
-    fn a_wifi_link_carries_no_token() {
-        let json = serde_json::to_string(&Link {
-            profile_id: P.into(),
-            key_id: P.into(),
-            key: "00".repeat(32),
-            user_id: "123".into(),
-            label: "me@example.test".into(),
-        })
-        .unwrap();
-        assert!(!json.to_lowercase().contains("token"));
-    }
-
-    #[test]
-    fn a_slot_copied_to_another_profile_does_not_open() {
-        let (id, key) = (crypto::new_id().unwrap(), crypto::new_key().unwrap());
-        let bodies = vec![new_slot(P, &id, &key, RECOVERY).unwrap()];
-        assert!(open_slots(&"f".repeat(32), &bodies, RECOVERY).is_none());
-    }
-}
+#[path = "cloud/command_tests.rs"]
+mod tests;
