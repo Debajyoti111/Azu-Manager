@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCivilDate, unwrap } from '@azu/core';
 import { runSyncSession, type LanWire } from '@azu/app-shell';
-import { testApi } from './support.js';
+import { storedBytes, testApi } from './support.js';
 
 const once = (title: string) => ({
   title,
@@ -121,6 +121,46 @@ describe('runSyncSession', () => {
     expect(ra.applied).toBeGreaterThan(0);
     expect(ra.totals).toEqual({ projects: 0, tasks: 2, habits: 0, notes: 0 });
     expect(rb.totals).toEqual(ra.totals);
+  });
+
+  it('merge brings files along, each part once', async () => {
+    const a = await device(1);
+    const b = await device(2);
+    const bytes = Uint8Array.from({ length: 2_500_000 }, (_, i) => (i * 13) % 251);
+    const project = unwrap(
+      await a.api.createProject({
+        title: 'Home',
+        dates: { start: unwrap(parseCivilDate('2026-12-01')), end: null },
+      }),
+    );
+    const file = unwrap(
+      await a.api.addFile(
+        { role: 'file', projectId: project.id },
+        { name: 'plan.pdf', mime: 'application/pdf', bytes },
+      ),
+    );
+    const merge = async () => {
+      const [wa, wb] = pair([
+        { from: a.titles as () => string[] },
+        { from: b.titles as () => string[] },
+      ]);
+      let parts = 0;
+      const counted: LanWire = {
+        ...wa,
+        send: (m) => {
+          parts += m.split('"attachment_chunk"').length - 1;
+          return wa.send(m);
+        },
+      };
+      await Promise.all([
+        runSyncSession(counted, a.db, true, () => Promise.resolve('merge'), yes),
+        runSyncSession(wb, b.db, false, never, yes),
+      ]);
+      return parts;
+    };
+    expect(await merge()).toBeGreaterThan(0);
+    expect(await storedBytes(b.db, file)).toEqual(bytes);
+    expect(await merge()).toBe(0);
   });
 
   it('sends nothing about the profile until the showing side allows the device', async () => {

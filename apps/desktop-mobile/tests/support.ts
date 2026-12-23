@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { FakeClock, SeededIds } from '@azu/core/testing';
 import {
   ensureDeviceState,
+  loadAttachmentChunks,
   parseMigrationFileName,
   runMigrations,
   type Row,
@@ -12,7 +13,7 @@ import {
   type SqlValue,
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
-import { parseWallTime, unwrap } from '@azu/core';
+import { parseWallTime, unwrap, type Attachment } from '@azu/core';
 import { createAzuApi, memoryPrefs } from '@azu/app-shell';
 
 const MIGRATIONS = join(
@@ -25,6 +26,15 @@ const MIGRATIONS = join(
   'src',
   'migrations',
 );
+
+/** The stored bytes of a file, or null while parts of it are missing. */
+export async function storedBytes(
+  db: SqliteExecutor,
+  file: Attachment,
+): Promise<Uint8Array | null> {
+  const parts = await loadAttachmentChunks(db, file.id, file.chunkCount);
+  return parts && new Uint8Array(Buffer.concat(parts.map((c) => Buffer.from(c, 'base64'))));
+}
 
 /** The real api on an in-memory node:sqlite database, as the Rust side would serve it. */
 export async function testApi(

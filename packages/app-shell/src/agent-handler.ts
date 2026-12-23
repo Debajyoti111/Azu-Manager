@@ -1002,7 +1002,15 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
       if (kind !== 'note' && kind !== 'diary') throw invalid('kind is note or diary');
       return savedNote(
         unwrap(
-          await api.saveNote({ kind, title, subtitle, body, format: 'markdown', pinned, projectId }),
+          await api.saveNote({
+            kind,
+            title,
+            subtitle,
+            body,
+            format: 'markdown',
+            pinned,
+            projectId,
+          }),
         ),
       );
     },
