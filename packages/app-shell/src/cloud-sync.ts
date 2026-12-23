@@ -1,6 +1,7 @@
 import {
   adoptCloudStore,
   applyCloudBatches,
+  changelogTop,
   cloudBatchCount,
   cloudBatchSent,
   cloudCursors,
@@ -15,7 +16,6 @@ import {
   syncCounts,
   type CloudBatch,
   type CloudMoved,
-  type CloudSnapshot,
   type CloudStart,
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
@@ -237,17 +237,22 @@ export function createCloudSync(deps: {
   const lastKey = `azu.cloud.last.${deps.profileKey}`;
   const movedKey = `azu.cloud.moving.${deps.profileKey}`;
   const askedKey = `azu.cloud.keyprompt.${deps.profileKey}`;
+  const rotatingKey = `azu.cloud.rotating.${deps.profileKey}`;
+  /** Device ids this device used in move attempts: what they left behind is not other data. */
+  const triedKey = `azu.cloud.tried.${deps.profileKey}`;
   let view: CloudView = { state: 'loading' };
   const listeners = new Set<() => void>();
   const rowListeners = new Set<() => void>();
   /** What `unlock` downloaded, waiting for the person's choice. */
   let pulled: Received[] | null = null;
+  /** Some of what was found does not decrypt: it can only be replaced. */
+  let damaged = false;
   let place: CloudPlace = {};
   /** The storage signed in for a move, until it is done or given up. */
   let movingTo: CloudProvider | null = null;
   let connectingTo: CloudProvider = 'drive';
-  /** A move's upload once started, so a retry sends exactly the same batches. */
-  let attempt: { deviceId: string; snapshot: CloudSnapshot } | null = null;
+  /** What earlier attempts of this move uploaded: only their positions are kept. */
+  let leftovers: Received[] = [];
   /** One exchange with the cloud at a time; later ones wait their turn. */
   let queue: Promise<unknown> = Promise.resolve();
   let timer: unknown = null;
@@ -281,6 +286,33 @@ export function createCloudSync(deps: {
 
   const where = () => cloudProviderName(place.provider);
 
+  const tried = (): string[] => (prefs.get(triedKey) ?? '').split(',').filter(Boolean);
+
+  /** Splits off this device's own earlier move attempts, keeping only how far they go. */
+  function apart(all: readonly Received[]): { theirs: Received[]; own: Received[] } {
+    const ids = new Set(tried());
+    return {
+      theirs: all.filter((b) => !ids.has(b.deviceId)),
+      own: all.filter((b) => ids.has(b.deviceId)).map((b) => ({ ...b, changes: [] })),
+    };
+  }
+
+  /**
+   * Takes the new storage's data in place of this device's. Anything edited since that was
+   * chosen (the switch may have been interrupted) is merged instead of dropped.
+   */
+  async function adoptTheirs(
+    deviceId: string,
+    theirs: readonly Received[],
+    own: readonly Received[],
+    upTo: number,
+  ): Promise<void> {
+    const edited = (await changelogTop(db)) > upTo;
+    const empty = !theirs.some((b) => b.changes.length > 0);
+    const start = edited || empty ? 'merge' : 'use_cloud';
+    await startCloudSync(db, deviceId, start, [...theirs, ...own], deps.nowUtc());
+  }
+
   /** Finishes a move that was interrupted after the switch. */
   async function resumeMove(deviceId: string): Promise<boolean> {
     type Marker = (Partial<CloudMoved> & { readonly takeTheirs?: boolean }) | null;
@@ -292,19 +324,32 @@ export function createCloudSync(deps: {
     }
     if (m?.deviceId !== deviceId) return false;
     if (m.takeTheirs) {
-      const r = await wire.pull({});
-      if (r.problems > 0) return false;
-      await startCloudSync(db, deviceId, 'use_cloud', decode(r.batches), deps.nowUtc());
+      try {
+        await wire.backupLocal();
+        const r = await wire.pull({});
+        if (r.problems > 0) return false;
+        const { theirs, own } = apart(decode(r.batches));
+        await adoptTheirs(deviceId, theirs, own, m.upTo ?? 0);
+      } catch {
+        return false;
+      }
     } else {
       await adoptCloudStore(db, m as CloudMoved, deps.nowUtc());
     }
     prefs.set(movedKey, '');
+    prefs.set(triedKey, '');
     remoteRows();
     return true;
   }
 
   async function refresh(): Promise<void> {
     const s = await wire.status();
+    // The data key was replaced but this database not yet told: upload everything again.
+    if (s.state === 'ready' && prefs.get(rotatingKey)) {
+      if (s.deviceId !== (await cloudDeviceId(db)))
+        await startCloudSync(db, s.deviceId, 'keep_local', [], deps.nowUtc());
+      prefs.set(rotatingKey, '');
+    }
     place = {
       ...(s.provider ? { provider: s.provider } : {}),
       ...(s.project !== undefined ? { project: s.project } : {}),
@@ -422,11 +467,17 @@ export function createCloudSync(deps: {
     try {
       const { canReplace } = await wire.unlock(secret);
       const r = await wire.pull({});
-      if (r.problems > 0) return { ok: false, ...unreadable(where()) };
+      damaged = r.problems > 0;
+      if (damaged && !canReplace) return { ok: false, ...unreadable(where()) };
       pulled = decode(r.batches);
       return {
         ok: true,
-        value: { mine: await syncCounts(db), theirs: countBatches(pulled), canReplace },
+        value: {
+          mine: await syncCounts(db),
+          theirs: countBatches(pulled),
+          canReplace,
+          ...(damaged ? { unreadable: true } : {}),
+        },
       };
     } catch (e) {
       return failure(e);
@@ -436,6 +487,7 @@ export function createCloudSync(deps: {
   async function finish(choice: SyncChoice): Promise<AccountResult> {
     const batches = pulled;
     if (!batches) return { ok: false, code: 'not_ready', message: 'Enter the code again.' };
+    if (damaged && choice !== 'keep_this') return { ok: false, ...unreadable(where()) };
     pulled = null;
     try {
       if (choice === 'use_other') await wire.backupLocal();
@@ -454,7 +506,7 @@ export function createCloudSync(deps: {
 
   function forgetMove(): void {
     movingTo = null;
-    attempt = null;
+    leftovers = [];
     pulled = null;
     place = { ...place, switchingTo: null };
     show({ ...view, switchingTo: null });
@@ -463,7 +515,8 @@ export function createCloudSync(deps: {
   /** What the new storage needs from the person before the upload. */
   async function lookAtNew(secret: string | null): Promise<ValueResult<CloudMoveStep>> {
     pulled = null;
-    attempt = null;
+    leftovers = [];
+    damaged = false;
     let found;
     try {
       found = await wire.unlock(secret, true);
@@ -473,9 +526,9 @@ export function createCloudSync(deps: {
     }
     if (found.needsKey) return done({ kind: 'need_key', canReplace: found.canReplace });
     const r = await wire.pull({}, { next: true });
-    if (r.problems > 0)
-      return { ok: false, ...unreadable(cloudProviderName(movingTo ?? undefined)) };
-    pulled = decode(r.batches);
+    damaged = r.problems > 0;
+    ({ theirs: pulled, own: leftovers } = apart(decode(r.batches)));
+    if (damaged) return done({ kind: 'unreadable' });
     // Nothing there that could be lost or duplicated: go on without asking.
     if (!pulled.length) return move('merge');
     return done({
@@ -488,11 +541,16 @@ export function createCloudSync(deps: {
 
   /**
    * Uploads to the new storage and switches. Until `commit` succeeds the old storage is in
-   * use and its bookkeeping here is untouched.
+   * use and its bookkeeping here is untouched. Every try starts afresh under a new device id:
+   * the choice or the data may differ, and a store never overwrites a batch.
    */
   async function move(choice: SyncChoice): Promise<ValueResult<CloudMoveStep>> {
+    if (damaged && choice !== 'keep_this')
+      return { ok: false, ...unreadable(cloudProviderName(movingTo ?? undefined)) };
     const takeTheirs = choice === 'use_other';
     const theirs = choice === 'keep_this' ? [] : (pulled ?? []);
+    const own = choice === 'keep_this' ? [] : leftovers;
+    const upToNow = await changelogTop(db);
     if (takeTheirs) {
       if (!theirs.some((b) => b.changes.length > 0))
         return {
@@ -502,40 +560,39 @@ export function createCloudSync(deps: {
         };
       await wire.backupLocal();
     }
-    const deviceId = attempt?.deviceId ?? (await wire.activate(choice === 'keep_this', true));
-    let moved: CloudMoved | { deviceId: string; takeTheirs: true };
+    const deviceId = await wire.activate(choice === 'keep_this', true);
+    let moved: CloudMoved | { deviceId: string; takeTheirs: true; upTo: number };
     if (takeTheirs) {
-      attempt = { deviceId, snapshot: { payloads: [], upTo: 0 } };
-      moved = { deviceId, takeTheirs: true };
+      moved = { deviceId, takeTheirs: true, upTo: upToNow };
     } else {
-      if (!attempt) {
-        if ((await applyCloudBatches(db, theirs)) > 0) {
-          // Should the move stop here, the old storage gets these rows too.
-          await requestCloudFullUpload(db);
-          remoteRows();
-        }
-        attempt = { deviceId, snapshot: await cloudSnapshot(db) };
+      if ((await applyCloudBatches(db, theirs)) > 0) {
+        // Should the move stop here, the old storage gets these rows too.
+        await requestCloudFullUpload(db);
+        remoteRows();
       }
-      const { payloads, upTo } = attempt.snapshot;
+      const { payloads, upTo } = await cloudSnapshot(db);
+      prefs.set(triedKey, [...tried(), deviceId].slice(-32).join(','));
       const total = payloads.length;
       for (const [i, payload] of payloads.entries()) {
         patch({ activity: { phase: 'upload', done: i, total } });
         await wire.push(i + 1, `{"from":"${deps.deviceLabel}","changes":${payload}}`, true);
       }
       const cursors: Record<string, number> = {};
-      for (const b of theirs) cursors[b.deviceId] = Math.max(b.seq, cursors[b.deviceId] ?? 0);
+      for (const b of [...theirs, ...own])
+        cursors[b.deviceId] = Math.max(b.seq, cursors[b.deviceId] ?? 0);
       moved = { deviceId, nextSeq: total + 1, upTo, cursors };
     }
     // Written before the switch: after a crash, `resumeMove` finishes from here.
     prefs.set(movedKey, JSON.stringify(moved));
     const { othersTold } = await wire.commit();
     if (takeTheirs) {
-      await startCloudSync(db, deviceId, 'use_cloud', theirs, deps.nowUtc());
+      await adoptTheirs(deviceId, theirs, own, upToNow);
       remoteRows();
     } else {
       await adoptCloudStore(db, moved as CloudMoved, deps.nowUtc());
     }
     prefs.set(movedKey, '');
+    prefs.set(triedKey, '');
     forgetMove();
     prefs.set(lastKey, String(deps.nowUtc()));
     patch({ error: null, note: null });
@@ -565,7 +622,6 @@ export function createCloudSync(deps: {
   async function signedIn(connected: CloudConnected | undefined): Promise<AccountResult> {
     if (connected?.next) {
       movingTo = connectingTo;
-      attempt = null;
       await refresh();
       // Offered even when the old storage needs a new sign-in: the move says it is unreachable.
       show({ ...view, switchingTo: movingTo });
@@ -701,23 +757,36 @@ export function createCloudSync(deps: {
       }
     },
     confirmKey: () =>
-      exclusive(async (): Promise<ValueResult<'active' | 'pending'>> => {
+      exclusive(async (): Promise<ValueResult<'active' | 'pending' | 'lost'>> => {
         try {
           const state = await wire.confirmKey();
           prefs.set(askedKey, '1');
           await refresh();
-          return { ok: true, value: state === 'active' ? 'active' : 'pending' };
+          return { ok: true, value: state === 'active' || state === 'lost' ? state : 'pending' };
         } catch (e) {
           return failure(e);
         }
       }),
-    async replaceExposedKey() {
+    async replaceExposedKey(anyway = false) {
       try {
-        await exclusive(async () => {
-          const deviceId = await wire.replaceExposed();
-          await startCloudSync(db, deviceId, 'keep_local', [], deps.nowUtc());
+        const stopped = await exclusive(async (): Promise<AccountResult | null> => {
+          // Replacing wipes the store: what only the other devices wrote comes here first.
+          try {
+            await download();
+          } catch (e) {
+            if (!anyway) {
+              const message = `What your other devices uploaded could not be read first, so nothing was changed. ${failure(e).message}`;
+              return { ok: false, code: 'unpulled', message };
+            }
+          } finally {
+            patch({ activity: null });
+          }
+          prefs.set(rotatingKey, '1');
+          await wire.replaceExposed();
           await refresh();
+          return null;
         });
+        if (stopped) return stopped;
       } catch (e) {
         await refresh().catch(() => undefined);
         return failure(e);
@@ -762,7 +831,7 @@ export function createCloudSync(deps: {
       try {
         pulled = null;
         movingTo = null;
-        attempt = null;
+        leftovers = [];
         stopTimer();
         await wire.disconnect();
         await refresh();

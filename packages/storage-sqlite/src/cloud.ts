@@ -249,6 +249,12 @@ export async function cloudPendingCount(db: SqlRunner): Promise<number> {
   return n;
 }
 
+/** The newest local change, to tell later whether anything was edited since. */
+export async function changelogTop(db: SqlRunner): Promise<number> {
+  const [top] = await db.query('SELECT max(seq) AS seq FROM sync_changelog');
+  return Number(top?.['seq'] ?? 0);
+}
+
 /** Everything on this device as batches, for a store that is being moved to. */
 export interface CloudSnapshot {
   readonly payloads: readonly string[];

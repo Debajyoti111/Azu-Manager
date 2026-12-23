@@ -316,7 +316,11 @@ fn an_oversized_or_garbled_row_is_refused() {
 fn a_busy_server_is_retried() {
     let calls = Arc::new(Mutex::new(0));
     let seen = calls.clone();
-    let origin = serve(move |_: &Request| {
+    let origin = serve(move |req: &Request| {
+        // The read-back after the upload.
+        if req.method == "GET" {
+            return Reply::json(200, json!([]));
+        }
         let mut n = seen.lock().unwrap();
         *n += 1;
         if *n < 3 {

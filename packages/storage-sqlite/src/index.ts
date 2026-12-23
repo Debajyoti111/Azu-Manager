@@ -55,6 +55,7 @@ export {
 export {
   adoptCloudStore,
   applyCloudBatches,
+  changelogTop,
   cloudBatchCount,
   cloudBatchSent,
   cloudCursors,

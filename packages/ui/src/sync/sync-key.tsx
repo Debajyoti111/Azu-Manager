@@ -22,6 +22,7 @@ export function SyncKeyTask({
   const [warned, setWarned] = useState(task !== 'exposed');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unpulled, setUnpulled] = useState(false);
   const cancel = () => {
     onDone(null);
   };
@@ -99,6 +100,50 @@ export function SyncKeyTask({
         onCancel={cancel}
       />
     );
+  const replace = (anyway: boolean) => {
+    setBusy(true);
+    setError(null);
+    void cloud.replaceExposedKey(anyway).then((r) => {
+      setBusy(false);
+      if (r.ok) onDone(`Uploaded again under new keys. Connect your other devices again.`);
+      else {
+        setError(r.message);
+        setUnpulled(r.code === 'unpulled');
+      }
+    });
+  };
+  if (unpulled)
+    return (
+      <div className="azu-form" role="alertdialog" aria-labelledby="azu-unpulled">
+        <p id="azu-unpulled" className="azu-error">
+          {error} If you continue, changes that are only online and on your other devices may be
+          lost.
+        </p>
+        <button
+          type="button"
+          className="azu-button"
+          disabled={busy}
+          onClick={() => {
+            replace(false);
+          }}
+        >
+          Try again
+        </button>
+        <button
+          type="button"
+          className="azu-button azu-button-danger"
+          disabled={busy}
+          onClick={() => {
+            replace(true);
+          }}
+        >
+          Continue anyway
+        </button>
+        <button type="button" className="azu-text-button" onClick={cancel}>
+          Cancel
+        </button>
+      </div>
+    );
   return (
     <>
       <SyncKeyCard
@@ -107,12 +152,7 @@ export function SyncKeyTask({
         action={task === 'exposed' ? 'Encrypt and upload again' : 'Use this key'}
         onSaved={() => {
           if (task === 'exposed') {
-            setBusy(true);
-            void cloud.replaceExposedKey().then((r) => {
-              setBusy(false);
-              if (r.ok) onDone(`Uploaded again under new keys. Connect your other devices again.`);
-              else setError(r.message);
-            });
+            replace(false);
             return;
           }
           run(
@@ -121,7 +161,9 @@ export function SyncKeyTask({
               onDone(
                 state === 'active'
                   ? 'The new sync key is active. The old one no longer works.'
-                  : 'New sync key saved. It takes effect at the next successful sync; until then the previous key still works.',
+                  : state === 'lost'
+                    ? 'Another device changed the sync key at the same moment. The key you just saved is not active: use the other one, or change it again.'
+                    : 'New sync key saved. It takes effect at the next successful sync; until then the previous key still works.',
               );
             },
           );

@@ -1187,7 +1187,14 @@ fn unlock<R: Runtime>(
         }
         let link = ctx.files().join()?.ok_or_else(expired)?;
         let key = parse_key(&link.key).ok_or_else(expired)?;
-        if !Survey::read(&own)?.holds(&link.key_id) {
+        let survey = Survey::read(&own)?;
+        keys::refuse_if_moved(
+            &ctx.p.profile_id,
+            &survey,
+            &key,
+            ctx.remote(false)?.project.as_ref(),
+        )?;
+        if !survey.holds(&link.key_id) {
             return Err(replaced());
         }
         return Ok(found(link.profile_id, link.key_id, key));
@@ -1223,6 +1230,11 @@ fn unlock<R: Runtime>(
             keys::open_copy(&profile_id, &survey, &typed)?.map(|(id, key)| (id, key, None))
         };
         if let Some((key_id, key, invite)) = opened {
+            // A move back is deliberate; a fresh connect to a store that was left is not.
+            if !next {
+                let here = ctx.remote(false)?.project;
+                keys::refuse_if_moved(&profile_id, &survey, &key, here.as_ref())?;
+            }
             return Ok(Pending {
                 sync_key,
                 invite,
@@ -1405,6 +1417,7 @@ pub async fn cloud_activate<R: Runtime>(
         let store = ctx.store(next)?;
         let profile_id = x.profile_id.clone();
         let s = ctx.session(&*store, &profile_id);
+        let mut again = x.clone();
         let (key_id, key) = keys::set_up_copy(
             &s,
             Plan {
@@ -1432,6 +1445,7 @@ pub async fn cloud_activate<R: Runtime>(
             label: remote.label,
             slots,
         };
+        let key_id_now = saved.key_id.clone();
         ctx.save_key(next, saved)?;
         if !next {
             ctx.files().drop_join()?;
@@ -1443,7 +1457,15 @@ pub async fn cloud_activate<R: Runtime>(
             }
         }
         let mut state = ctx.state();
-        (state.pending, state.made) = (None, None);
+        // A move that fails after this can be tried again, with another choice: the store
+        // now holds a copy under this key.
+        state.pending = next.then(|| {
+            (again.key_id, again.key) = (key_id_now, key);
+            (again.remote_exists, again.needs_key) = (true, false);
+            again.made = Instant::now();
+            again
+        });
+        state.made = None;
         Ok(device_id)
     })
     .await
@@ -1582,7 +1604,7 @@ pub async fn cloud_confirm_key<R: Runtime>(
             ));
         };
         k.slots.pending = Some(PendingSlot {
-            body,
+            body: body.clone(),
             base: k.slots.slot.as_ref().map(|_| k.slots.slot_seq),
         });
         k.slots.notice = None;
@@ -1591,10 +1613,13 @@ pub async fn cloud_confirm_key<R: Runtime>(
         let now = ctx
             .store(false)
             .and_then(|store| ctx.check(&*store, false, false));
-        if let Err(e) = now {
-            eprintln!("the new sync key waits for the next sync: {}", e.message);
+        match now {
+            // The key just saved can never go into force here: say so.
+            Err(e) if e.code == "replaced" || e.code == "moved" => return Err(e),
+            Err(e) => eprintln!("the new sync key waits for the next sync: {}", e.message),
+            Ok(_) => {}
         }
-        Ok(ctx.key(false)?.slots.state())
+        Ok(keys::outcome(&ctx.key(false)?.slots, &body))
     })
     .await
 }
@@ -1614,15 +1639,25 @@ pub async fn cloud_replace_exposed<R: Runtime>(app: AppHandle<R>) -> Result<Stri
         let store = ctx.store(false)?;
         let mut k = ctx.check(&*store, false, false)?;
         let s = ctx.session(&*store, &k.profile_id);
-        let (key_id, key) = keys::new_data_key(&s, &made, now_ms().max(0) as u64)?;
+        let (key_id, key, rotation) =
+            keys::plan_rotation(&s, &k.key_id, &made, now_ms().max(0) as u64)?;
         k.key_id = key_id;
         k.key = hex::encode(*key);
         k.device_id = crypto::new_id()?;
-        k.slots = Slots::default();
-        keys::check_copy(&s, &k.key_id, &key, &mut k.slots, true)?;
+        k.slots = Slots {
+            rotate: Some(rotation),
+            ..Slots::default()
+        };
+        // Saved before anything changes online: from here on it is finished, now or before
+        // the next exchange.
         ctx.save_key(false, k.clone())?;
         ctx.state().made = None;
-        s.wipe_data()?;
+        if let Err(e) = ctx.check(&*store, false, false) {
+            eprintln!(
+                "replacing the exposed key finishes with the next sync: {}",
+                e.message
+            );
+        }
         Ok(k.device_id)
     })
     .await

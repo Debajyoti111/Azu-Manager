@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCivilDate, unwrap } from '@azu/core';
 import { createCloudSync, memoryPrefs, type CloudWire } from '@azu/app-shell';
+import { cloudSnapshot } from '@azu/storage-sqlite';
 import type { CloudProject, CloudProvider } from '@azu/ui';
 import { testApi } from './support.js';
 
@@ -123,7 +124,9 @@ function world() {
                 .filter(([seq]) => seq > (cursors[deviceId] ?? 0))
                 .map(([seq, payload]) => ({ deviceId, seq, payload })),
         );
-        return { batches, problems: 0 };
+        // 'garbage' stands for a batch that no longer decrypts.
+        const good = batches.filter((b) => b.payload !== 'garbage');
+        return { batches: good, problems: batches.length - good.length };
       }),
     activate: (replace, isNext = false) =>
       call('activate', () => {
@@ -132,7 +135,7 @@ function world() {
         if (replace) store.blobs = new Map();
         store.keyId = unlocked!.keyId;
         const made = { provider, deviceId: `dev${String(++minted)}`, keyId: store.keyId };
-        unlocked = null;
+        if (!isNext) unlocked = null;
         if (isNext) next!.key = made;
         else saved = made;
         return made.deviceId;
@@ -149,7 +152,13 @@ function world() {
     addDeviceCode: () => Promise.resolve({ code: 'A', expiresAtMs: 1 }),
     changeKey: () => Promise.resolve('SU-X'),
     confirmKey: () => Promise.resolve('active'),
-    replaceExposed: () => Promise.reject(new Error('not used')),
+    replaceExposed: () =>
+      call('replaceExposed', () => {
+        const s = target(false);
+        stores[s.provider].blobs = new Map();
+        saved = { ...s, deviceId: `dev${String(++minted)}` };
+        return saved.deviceId;
+      }),
     checkKey: () => Promise.resolve(true),
     dismissKeyNotice: () => Promise.resolve(),
     disconnect: () => Promise.resolve(),
@@ -343,5 +352,123 @@ describe('a new storage that already has data', () => {
     w.calls.length = 0;
     expect((await sync.completeMove('merge')).ok).toBe(true);
     expect(w.remote()).toBe('drive');
+  });
+});
+
+/** Another device's data, already in `to` under the same data key. */
+async function otherDeviceIn(w: World, to: CloudProvider, title: string) {
+  const other = await device(w, 7);
+  await other.add(title);
+  const [payload] = (await cloudSnapshot(other.env.db)).payloads;
+  w.stores[to].keyId = 'key1';
+  w.stores[to].blobs.set('phone', new Map([[1, `{"from":"phone","changes":${payload}}`]]));
+}
+
+async function occupiedMove() {
+  const m = await linked('supabase');
+  await otherDeviceIn(m.w, 'firebase', 'from the phone');
+  await signIn(m.sync, 'firebase');
+  expect(await m.sync.prepareMove(false)).toMatchObject({ ok: true, value: { kind: 'choose' } });
+  return m;
+}
+
+const DONE = { ok: true, value: { kind: 'done' } };
+
+describe('a move tried again', () => {
+  it('after a failed merge, taking the other data still uploads what comes later', async () => {
+    const { w, d, sync } = await occupiedMove();
+    w.fail('commit');
+    expect((await sync.completeMove('merge')).ok).toBe(false);
+    expect(await sync.completeMove('use_other')).toMatchObject(DONE);
+    await d.add('made after the move');
+    expect((await sync.syncNow()).ok).toBe(true);
+    expect(w.text('firebase')).toContain('made after the move');
+  });
+
+  it('after a failed take-theirs, merging uploads this device', async () => {
+    const { w, sync } = await occupiedMove();
+    w.fail('commit');
+    expect((await sync.completeMove('use_other')).ok).toBe(false);
+    expect(await sync.completeMove('merge')).toMatchObject(DONE);
+    expect(w.text('firebase')).toContain('first task');
+  });
+
+  it('after a failed merge, keeping this device really replaces the new storage', async () => {
+    const { w, sync } = await occupiedMove();
+    w.fail('commit');
+    expect((await sync.completeMove('merge')).ok).toBe(false);
+    expect(await sync.completeMove('keep_this')).toMatchObject(DONE);
+    expect(w.stores.firebase.blobs.has('phone')).toBe(false);
+  });
+
+  it('uploads what was added between the tries', async () => {
+    const { w, d, sync } = await occupiedMove();
+    w.fail('commit');
+    expect((await sync.completeMove('merge')).ok).toBe(false);
+    await d.add('between the tries');
+    expect(await sync.completeMove('merge')).toMatchObject(DONE);
+    expect(w.text('firebase')).toContain('between the tries');
+  });
+
+  it("does not offer this device's own half-finished upload as other data", async () => {
+    const { w, d, sync } = await linked('supabase');
+    await signIn(sync, 'firebase');
+    w.fail('commit');
+    expect((await sync.prepareMove(false)).ok).toBe(false);
+    const reopened = await d.open();
+    await signIn(reopened, 'firebase');
+    expect(await reopened.prepareMove(false)).toMatchObject(DONE);
+  });
+
+  it('keeps edits made after an interrupted take-theirs switch', async () => {
+    const { w, d, sync } = await occupiedMove();
+    w.fail('afterCommit');
+    // The app dies there: nothing after the switch runs.
+    w.fail('status');
+    expect((await sync.completeMove('use_other')).ok).toBe(false);
+    await d.add('made while interrupted');
+    w.calls.length = 0;
+    const reopened = await d.open();
+    expect(w.calls).toContain('backup');
+    expect(d.titles()).toContain('made while interrupted');
+    expect(d.titles()).toContain('from the phone');
+    expect((await reopened.syncNow()).ok).toBe(true);
+    expect(w.text('firebase')).toContain('made while interrupted');
+  });
+});
+
+describe('an exposed key', () => {
+  it('pulls the other devices first, and stops when that fails', async () => {
+    const { w, d, sync } = await linked('supabase');
+    await otherDeviceIn(w, 'supabase', 'only on the phone');
+    w.fail('pull');
+    expect(await sync.replaceExposedKey()).toMatchObject({ ok: false, code: 'unpulled' });
+    expect(w.calls).not.toContain('replaceExposed');
+    expect((await sync.replaceExposedKey()).ok).toBe(true);
+    expect(d.titles()).toContain('only on the phone');
+    expect(w.text('supabase')).toContain('only on the phone');
+  });
+
+  it('goes on without them only when told to', async () => {
+    const { w, sync } = await linked('supabase');
+    w.fail('pull');
+    expect((await sync.replaceExposedKey(true)).ok).toBe(true);
+    expect(w.calls).toContain('replaceExposed');
+  });
+});
+
+describe('data that cannot be read', () => {
+  it('can be replaced by this device, and by nothing less', async () => {
+    const { w, sync } = await linked('supabase');
+    w.stores.firebase.keyId = 'key1';
+    w.stores.firebase.blobs.set('gone', new Map([[1, 'garbage']]));
+    await signIn(sync, 'firebase');
+    expect(await sync.prepareMove(false)).toMatchObject({
+      ok: true,
+      value: { kind: 'unreadable' },
+    });
+    expect((await sync.completeMove('merge')).ok).toBe(false);
+    expect(await sync.completeMove('keep_this')).toMatchObject(DONE);
+    expect(w.stores.firebase.blobs.has('gone')).toBe(false);
   });
 });

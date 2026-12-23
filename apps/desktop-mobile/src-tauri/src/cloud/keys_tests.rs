@@ -361,26 +361,86 @@ fn replacing_makes_a_new_data_key_under_the_typed_sync_key() {
     assert_eq!(other.check(&store).unwrap_err().code, "replaced");
 }
 
+/// What `cloud_replace_exposed` does: decide, keep it on this device, then carry it out.
+fn start_rotation(store: &MemoryStore, d: &mut Device, sync_key: &str) {
+    let (key_id, key, rotation) =
+        with(store, |s| plan_rotation(s, &d.key_id, sync_key, 3)).unwrap();
+    (d.key_id, d.key) = (key_id, key);
+    d.slots = Slots {
+        rotate: Some(rotation),
+        ..Slots::default()
+    };
+}
+
+fn left_behind(store: &MemoryStore, key: &Key) -> usize {
+    let pulled = with(store, |s| s.pull(key, None, &Default::default())).unwrap();
+    pulled.batches.len() + pulled.problems.len()
+}
+
 #[test]
 fn an_exposed_key_is_retired_with_the_data_key_it_wrapped() {
-    let store = MemoryStore::default();
     let (old, new) = (key(), key());
-    let mut other = Device::first(&store, &old);
-    with(&store, |s| s.push(&other.key, PC, 1, b"theirs")).unwrap();
-    store.fail_next([CloudError::Offline]);
-    assert!(with(&store, |s| new_data_key(s, &new, 3)).is_err());
-    assert!(opens_with(&store, &old).is_some(), "nothing changed");
-    let (_, data) = with(&store, |s| {
-        let made = new_data_key(s, &new, 3)?;
-        s.wipe_data()?;
-        Ok::<_, CloudCmdError>(made)
-    })
-    .unwrap();
-    assert!(opens_with(&store, &old).is_none());
-    assert_eq!(*opens_with(&store, &new).unwrap(), *data);
-    assert_eq!(other.check(&store).unwrap_err().code, "replaced");
-    let left = with(&store, |s| s.pull(&data, None, &Default::default())).unwrap();
-    assert!(left.batches.is_empty() && left.problems.is_empty());
+    for failing_call in 0..40 {
+        let store = MemoryStore::default();
+        let mut d = Device::first(&store, &old);
+        let mut other = d.twin();
+        with(&store, |s| s.push(&d.key, PC, 1, b"theirs")).unwrap();
+        start_rotation(&store, &mut d, &new);
+        store.succeed_next(failing_call);
+        store.fail_next([CloudError::Offline]);
+        let first = d.check(&store);
+        store.heal();
+        if first.is_err() {
+            // Whatever failed, one of the keys still opens the copy and the next check finishes.
+            assert!(opens_with(&store, &old).is_some() || opens_with(&store, &new).is_some());
+            d.check(&store).unwrap();
+        }
+        assert!(opens_with(&store, &old).is_none(), "call {failing_call}");
+        assert_eq!(*opens_with(&store, &new).unwrap(), *d.key);
+        assert_eq!(left_behind(&store, &d.key), 0, "call {failing_call}");
+        assert!(d.slots.rotate.is_none());
+        assert_eq!(other.check(&store).unwrap_err().code, "replaced");
+    }
+}
+
+#[test]
+fn leftovers_of_a_copy_that_lost_its_keys_do_not_block_the_next_one() {
+    let store = MemoryStore::default();
+    let gone = crypto::new_key().unwrap();
+    with(&store, |s| s.push(&gone, PC, 1, b"unreadable now")).unwrap();
+    let d = Device::first(&store, &key());
+    assert_eq!(left_behind(&store, &d.key), 0);
+}
+
+#[test]
+fn a_change_that_lost_or_was_replaced_is_never_reported_active() {
+    let store = MemoryStore::default();
+    let mut a = Device::first(&store, &key());
+    let mut b = a.twin();
+    a.change(&key(), 5);
+    let mine = a.slots.pending.clone().unwrap().body;
+    b.change(&key(), 6);
+    b.check(&store).unwrap();
+    a.check(&store).unwrap();
+    assert_eq!(outcome(&a.slots, &mine), "lost");
+    let theirs = b.slots.slot.clone().unwrap();
+    assert_eq!(outcome(&b.slots, &theirs), "active");
+}
+
+#[test]
+fn connecting_again_to_the_store_that_was_left_is_refused() {
+    let store = MemoryStore::default();
+    let d = Device::first(&store, &key());
+    let to = Project::Firebase {
+        api_key: format!("AIza{}", "a".repeat(35)),
+        project_id: "my-project".into(),
+    };
+    with(&store, |s| leave_moved_notice(s, &d.key, Some(&to), 50)).unwrap();
+    let survey = with(&store, Survey::read).unwrap();
+    let e = refuse_if_moved(P, &survey, &d.key, None).unwrap_err();
+    assert_eq!(e.code, "moved");
+    // A notice that names the very store being connected means nothing.
+    refuse_if_moved(P, &survey, &d.key, Some(&to)).unwrap();
 }
 
 #[test]

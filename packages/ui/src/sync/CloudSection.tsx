@@ -21,6 +21,7 @@ type Step =
   | { readonly kind: 'idle' }
   | { readonly kind: 'signing' }
   | { readonly kind: 'key' }
+  | { readonly kind: 'unreadable' }
   | { readonly kind: 'first_key'; readonly syncKey: string }
   | { readonly kind: 'task'; readonly task: KeyTask }
   | {
@@ -125,6 +126,10 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
         return;
       }
       const { mine, theirs, canReplace } = r.value;
+      if (r.value.unreadable) {
+        go({ kind: 'unreadable' });
+        return;
+      }
       const plan = consentPlan(mine, theirs);
       if (plan.kind === 'choose') go({ kind: 'choose', mine, theirs, canReplace });
       else if (plan.kind === 'confirm_send')
@@ -396,6 +401,27 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
             setMessage(text);
           }}
         />
+      )}
+
+      {step.kind === 'unreadable' && (
+        <div className="azu-form" role="alertdialog" aria-labelledby="azu-damaged">
+          <p id="azu-damaged" className="azu-error">
+            Some of the data in {where} cannot be read. Replace everything there with this
+            device&apos;s data?
+          </p>
+          <button
+            type="button"
+            className="azu-button azu-button-danger"
+            onClick={() => {
+              finish('keep_this');
+            }}
+          >
+            Replace
+          </button>
+          <button type="button" className="azu-text-button" onClick={idle}>
+            Cancel
+          </button>
+        </div>
       )}
 
       {step.kind === 'choose' && (

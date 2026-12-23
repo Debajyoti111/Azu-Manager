@@ -141,6 +141,8 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
     }
 
     /// Uploads batch `seq` of this device. Safe to repeat with the same `seq` and content.
+    /// A store never overwrites, so a different batch already at `seq` is an error: taken
+    /// for success, the new one would be marked as sent and be nowhere.
     pub fn push(
         &self,
         key: &Key,
@@ -154,7 +156,30 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
         let id = self.id(device_id, Kind::Ops, seq)?;
         let sealed = crypto::seal(key, &id, plain)?;
         self.retry
-            .run(self.cancel, || self.store.put(&id, &sealed, self.cancel))
+            .run(self.cancel, || self.store.put(&id, &sealed, self.cancel))?;
+        // Compared as plaintext: every encryption of the same batch differs. A store that
+        // does not list it yet is taken at its word.
+        let held = self.retry.run(self.cancel, || {
+            self.store.list_after(
+                self.profile_id,
+                device_id,
+                Kind::Ops,
+                Some(seq - 1),
+                1,
+                self.cancel,
+            )
+        })?;
+        match held.first() {
+            Some((at, body))
+                if at.seq == seq && crypto::open(key, &id, body).as_deref() != Some(plain) =>
+            {
+                Err(CloudError::Setup(
+                    "The online copy already holds different data at this place. Disconnect sync and connect again."
+                        .into(),
+                ))
+            }
+            _ => Ok(()),
+        }
     }
 
     fn devices(&self) -> Result<Vec<String>, CloudError> {
@@ -326,9 +351,18 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
     /// Removes every batch, snapshot, device record and invite, keeping the key slots. For a
     /// new data key: what was there cannot be opened with it.
     pub fn wipe_data(&self) -> Result<(), CloudError> {
-        let devices = self.devices()?;
+        self.wipe_devices(&self.device_ids()?)
+    }
+
+    /// Every device id that has something stored.
+    pub fn device_ids(&self) -> Result<Vec<String>, CloudError> {
+        self.devices()
+    }
+
+    /// [`Self::wipe_data`] for these devices only.
+    pub fn wipe_devices(&self, devices: &[String]) -> Result<(), CloudError> {
         for kind in [Kind::Invite, Kind::Ops, Kind::Snapshot, Kind::Device] {
-            for device in &devices {
+            for device in devices {
                 let id = self.id(device, kind, u64::MAX)?;
                 self.retry
                     .run(self.cancel, || self.store.delete_upto(&id, self.cancel))?;
@@ -414,6 +448,14 @@ mod tests {
     }
 
     #[test]
+    fn a_different_batch_at_the_same_place_is_not_taken_as_sent() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        with(&store, |s| s.push(&key, A, 1, b"first")).unwrap();
+        assert!(with(&store, |s| s.push(&key, A, 1, b"second")).is_err());
+        assert_eq!(texts(&pull(&store, &key, &[])), [(1, "first".into())]);
+    }
+
+    #[test]
     fn a_failed_upload_is_retried() {
         let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
         store.fail_next([
@@ -422,7 +464,8 @@ mod tests {
             CloudError::Server("503".into()),
         ]);
         with(&store, |s| s.push(&key, A, 1, b"x")).unwrap();
-        assert_eq!(store.calls(), 4);
+        // Four tries of the upload, then the read-back.
+        assert_eq!(store.calls(), 5);
         assert_eq!(store.len(), 1);
     }
 
@@ -431,7 +474,7 @@ mod tests {
         let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
         store.lose_next_ack(CloudError::Timeout);
         with(&store, |s| s.push(&key, A, 1, b"x")).unwrap();
-        assert_eq!(store.calls(), 2);
+        assert_eq!(store.calls(), 3);
         assert_eq!(store.len(), 1);
     }
 

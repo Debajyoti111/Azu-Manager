@@ -161,6 +161,26 @@ export function MovePanel({
           </button>
         </div>
       )}
+      {step.kind === 'unreadable' && (
+        <div className="azu-form" role="alertdialog" aria-labelledby="azu-move-damaged">
+          <p id="azu-move-damaged" className="azu-error">
+            Some of the data in {next} cannot be read. Replace everything there with this
+            device&apos;s data?
+          </p>
+          <button
+            type="button"
+            className="azu-button azu-button-danger"
+            onClick={() => {
+              run(() => cloud.completeMove('keep_this'));
+            }}
+          >
+            Replace
+          </button>
+          <button type="button" className="azu-text-button" onClick={keep}>
+            Keep {old}
+          </button>
+        </div>
+      )}
       {step.kind === 'choose' && (
         <ConsentPanel
           mine={step.mine}

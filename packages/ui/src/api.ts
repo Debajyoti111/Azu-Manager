@@ -327,6 +327,8 @@ export interface CloudUnlocked {
   readonly theirs: SyncCounts;
   /** False when unlocked with a code: replacing the cloud copy needs the sync key. */
   readonly canReplace: boolean;
+  /** Some of the online data does not decrypt: the only choices are to replace it or stop. */
+  readonly unreadable?: boolean;
 }
 
 /** Where a move to another storage stands. The old storage stays in use until "done". */
@@ -337,6 +339,7 @@ export type CloudMoveStep =
   /** The new storage has data under another key. */
   | { readonly kind: 'need_key'; readonly canReplace: boolean }
   | ({ readonly kind: 'choose' } & CloudUnlocked)
+  | { readonly kind: 'unreadable' }
   | { readonly kind: 'done'; readonly othersTold: boolean };
 
 /** An "Add a device" code, shown once. */
@@ -406,9 +409,11 @@ export interface CloudSyncApi {
   /** After the password: a new key to show once. Nothing changes until `confirmKey`. */
   changeKey(password: string): Promise<ValueResult<string>>;
   /** The person saved the key. "pending" means it uploads with the next sync. */
-  confirmKey(): Promise<ValueResult<'active' | 'pending'>>;
+  /** "lost": another device changed the key at the same moment, and theirs is in force. */
+  confirmKey(): Promise<ValueResult<'active' | 'pending' | 'lost'>>;
   /** Instead of `confirmKey` when the old key leaked: new data key, upload everything. */
-  replaceExposedKey(): Promise<AccountResult>;
+  /** Fails with `unpulled` when other devices' data cannot be read first, unless `anyway`. */
+  replaceExposedKey(anyway?: boolean): Promise<AccountResult>;
   checkKey(secret: string): Promise<ValueResult<boolean>>;
   dismissKeyNotice(): void;
   dismissKeyPrompt(): void;

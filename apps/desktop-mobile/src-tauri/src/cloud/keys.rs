@@ -179,6 +179,19 @@ pub(super) struct Slots {
     /// "lost" or "changed": the person's key is not the active one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notice: Option<String>,
+    /// A new data key that the store has not been fully switched to yet. Saved with that key,
+    /// before anything changes online, and finished before any exchange.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotate: Option<Rotation>,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub(super) struct Rotation {
+    /// The slot that wraps the new data key.
+    pub body: String,
+    pub old_key_id: String,
+    /// Who had data under the old key. Devices that reconnect later are left alone.
+    pub devices: Vec<String>,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -194,6 +207,7 @@ impl Slots {
             .pending
             .as_ref()
             .map(|p| &p.body)
+            .or(self.rotate.as_ref().map(|r| &r.body))
             .or(self.slot.as_ref())
             .map(|s| s.as_bytes().to_vec());
         let legacy: Vec<_> = self.legacy.iter().map(|s| s.as_bytes().to_vec()).collect();
@@ -201,7 +215,7 @@ impl Slots {
     }
 
     pub fn state(&self) -> &'static str {
-        if self.pending.is_some() {
+        if self.pending.is_some() || self.rotate.is_some() {
             "pending"
         } else if self.slot.is_some() {
             "active"
@@ -289,6 +303,90 @@ fn moved_to(profile_id: &str, survey: &Survey, key: &Key) -> Option<Option<Proje
     }
 }
 
+/// Stops a fresh connect to a store this profile was moved away from: connecting would erase
+/// the word left for the other devices and split them.
+pub(super) fn refuse_if_moved(
+    profile_id: &str,
+    survey: &Survey,
+    key: &Key,
+    here: Option<&Project>,
+) -> Result<(), CloudCmdError> {
+    let Some(to) = moved_to(profile_id, survey, key) else {
+        return Ok(());
+    };
+    let same = match (&to, here) {
+        (Some(a), Some(b)) => a.same_place(b),
+        (None, None) => true,
+        _ => false,
+    };
+    if same {
+        return Ok(());
+    }
+    Err(moved(to.as_ref()))
+}
+
+fn moved(to: Option<&Project>) -> CloudCmdError {
+    let name = to.map_or("Google Drive", Project::name);
+    CloudCmdError::new(
+        "moved",
+        format!(
+            "Another device moved this profile to {name}. Connect {name} on this device to keep syncing."
+        ),
+    )
+}
+
+/// What became of the sync key slot `body` that was waiting to go into force.
+pub(super) fn outcome(slots: &Slots, body: &str) -> &'static str {
+    if slots.pending.is_some() {
+        "pending"
+    } else if slots.slot.as_deref() == Some(body) {
+        "active"
+    } else {
+        "lost"
+    }
+}
+
+/// The new data key for an exposed one, under the just made sync key. Changes nothing: the
+/// caller saves all three on this device and then lets [`check_copy`] carry it out.
+pub(super) fn plan_rotation<S: CloudStore + ?Sized>(
+    s: &Session<'_, S>,
+    old_key_id: &str,
+    sync_key: &str,
+    now: u64,
+) -> Result<(String, Key, Rotation), CloudCmdError> {
+    let (key_id, key) = (crypto::new_id()?, crypto::new_key()?);
+    let body = sync_slot(s.profile_id, &key_id, &key, sync_key, now)?;
+    let rotation = Rotation {
+        body: String::from_utf8_lossy(&body).into_owned(),
+        old_key_id: old_key_id.into(),
+        devices: s.device_ids()?,
+    };
+    Ok((key_id, key, rotation))
+}
+
+/// The slot goes in first, then the old data goes. Safe to repeat from any point.
+fn finish_rotation<S: CloudStore + ?Sized>(
+    s: &Session<'_, S>,
+    key_id: &str,
+    slots: &mut Slots,
+) -> Result<(), CloudCmdError> {
+    let Some(r) = slots.rotate.clone() else {
+        return Ok(());
+    };
+    let survey = Survey::read(s)?;
+    if !survey.holds(&r.old_key_id) && !survey.holds(key_id) {
+        // Someone else replaced the copy meanwhile.
+        slots.rotate = None;
+        return Err(replaced());
+    }
+    if !keyslot::install(s, r.body.as_bytes())? {
+        return Err(busy());
+    }
+    s.wipe_devices(&r.devices)?;
+    slots.rotate = None;
+    Ok(())
+}
+
 /// Run before every exchange: stops if the copy moved or was replaced, puts a changed sync
 /// key into force, and remembers the slot. A change that cannot be uploaded stays pending and
 /// does not hold up sync. `leaving` is a move reading the old store.
@@ -301,13 +399,11 @@ pub(super) fn check_copy<S: CloudStore + ?Sized>(
 ) -> Result<(), CloudCmdError> {
     let mut survey = Survey::read(s)?;
     if !leaving && let Some(to) = moved_to(s.profile_id, &survey, key) {
-        let name = to.as_ref().map_or("Google Drive", Project::name);
-        return Err(CloudCmdError::new(
-            "moved",
-            format!(
-                "Another device moved this profile to {name}. Connect {name} on this device to keep syncing."
-            ),
-        ));
+        return Err(moved(to.as_ref()));
+    }
+    if slots.rotate.is_some() {
+        finish_rotation(s, key_id, slots)?;
+        survey = Survey::read(s)?;
     }
     if !survey.holds(key_id) {
         slots.pending = None;
@@ -339,22 +435,6 @@ pub(super) fn check_copy<S: CloudStore + ?Sized>(
     }
     slots.remember(&survey);
     Ok(())
-}
-
-/// For a sync key or data that was exposed: a new data key under the just made sync key.
-/// The new slot goes in first, so a failure before it changes nothing. The caller then saves
-/// the key and removes the old data with `Session::wipe_data`.
-pub(super) fn new_data_key<S: CloudStore + ?Sized>(
-    s: &Session<'_, S>,
-    sync_key: &str,
-    now: u64,
-) -> Result<(String, Key), CloudCmdError> {
-    let (key_id, key) = (crypto::new_id()?, crypto::new_key()?);
-    let slot = sync_slot(s.profile_id, &key_id, &key, sync_key, now)?;
-    if !keyslot::install(s, &slot)? {
-        return Err(busy());
-    }
-    Ok((key_id, key))
 }
 
 pub(super) struct Plan<'a> {
@@ -437,6 +517,9 @@ pub(super) fn set_up_copy<S: CloudStore + ?Sized>(
                 "Another device just turned sync on. Try again.",
             ));
         }
+        // Data without any key slot is left over from a replace that was cut off: nothing
+        // can open it, and it would block every later join.
+        s.wipe_data()?;
         s.register(plan.username)?;
         match (&plan.carried, plan.sync_key) {
             (Some(c), None) => put_carried(s, c)?,
