@@ -231,8 +231,27 @@ export type CloudActivity =
   | { readonly phase: 'download' }
   | { readonly phase: 'upload'; readonly done: number; readonly total: number };
 
+export type CloudProvider = 'drive' | 'supabase' | 'firebase';
+
+/** A project of the person's own. Public values only. */
+export type CloudProject =
+  | { readonly provider: 'supabase'; readonly url: string; readonly key: string }
+  | { readonly provider: 'firebase'; readonly apiKey: string; readonly projectId: string };
+
+/** Which storage a view is about. Absent means Google Drive. */
+export interface CloudPlace {
+  readonly provider?: CloudProvider;
+  readonly project?: CloudProject | null;
+  /** False in a build that has no Google sign-in. */
+  readonly driveAvailable?: boolean;
+  /** Another storage is signed in: move there, or keep this one. */
+  readonly switchingTo?: CloudProvider | null;
+}
+
 /** What cloud sync is doing for the open profile. */
-export type CloudView =
+export type CloudView = CloudPlace & CloudStateView;
+
+type CloudStateView =
   /** Still asking the platform, or this build has no cloud sync. */
   | { readonly state: 'loading' | 'unavailable' | 'disconnected' }
   /**
@@ -256,15 +275,34 @@ export type CloudView =
       readonly autoSync: boolean;
       /** A short line about changes that just arrived, until it is dismissed. */
       readonly note: string | null;
+      /**
+       * The sync key: in force, saved and waiting to upload, or not made yet (the copy still
+       * opens with recovery keys).
+       */
+      readonly keyState?: 'active' | 'pending' | 'none' | 'unknown';
+      /** The key this person has may not be the active one. */
+      readonly keyNotice?: 'lost' | 'changed' | null;
+      /** Ask once to make a sync key. */
+      readonly keyPrompt?: boolean;
     };
 
 /** What connecting will do, once the cloud copy is unlocked. */
 export interface CloudUnlocked {
   readonly mine: SyncCounts;
   readonly theirs: SyncCounts;
-  /** False when unlocked with a code: replacing the cloud copy needs a recovery key. */
+  /** False when unlocked with a code: replacing the cloud copy needs the sync key. */
   readonly canReplace: boolean;
 }
+
+/** Where a move to another storage stands. The old storage stays in use until "done". */
+export type CloudMoveStep =
+  | { readonly kind: 'old_unreachable'; readonly message: string }
+  /** This device cannot bring the old sync key along: make one for the new storage. */
+  | { readonly kind: 'new_key' }
+  /** The new storage has data under another key. */
+  | { readonly kind: 'need_key'; readonly canReplace: boolean }
+  | ({ readonly kind: 'choose' } & CloudUnlocked)
+  | { readonly kind: 'done'; readonly othersTold: boolean };
 
 /** An "Add a device" code, shown once. */
 export interface CloudDeviceCode {
@@ -303,6 +341,42 @@ export interface CloudSyncApi {
   dismissNote(): void;
   addDeviceCode(password: string): Promise<ValueResult<CloudDeviceCode>>;
   disconnect(): Promise<AccountResult>;
+
+  // ---- a project of one's own ----
+  setupText(): Promise<ValueResult<{ readonly sql: string; readonly rules: string }>>;
+  /** Supabase only: emails a sign-in code. */
+  sendCode(project: CloudProject, email: string): Promise<AccountResult>;
+  /**
+   * Signs in (`secret` is the emailed code or link, or the Firebase password), checks the
+   * project's access rules and keeps the session. `move` is true when another storage is in
+   * use and stays in use until the person chooses to move.
+   */
+  connectProject(
+    project: CloudProject,
+    email: string,
+    secret: string,
+    create: boolean,
+  ): Promise<ValueResult<{ readonly move: boolean }>>;
+
+  // ---- moving to another storage ----
+  /** Brings in what the old storage has (unless `skipOld`) and looks at the new one. */
+  prepareMove(skipOld: boolean): Promise<ValueResult<CloudMoveStep>>;
+  unlockMove(secret: string): Promise<ValueResult<CloudMoveStep>>;
+  completeMove(choice: SyncChoice): Promise<ValueResult<CloudMoveStep>>;
+  keepCurrent(): Promise<AccountResult>;
+
+  // ---- the sync key ----
+  /** For a storage with nothing in it yet: a key to show once, then pass to `unlock`. */
+  newSyncKey(): Promise<ValueResult<string>>;
+  /** After the password: a new key to show once. Nothing changes until `confirmKey`. */
+  changeKey(password: string): Promise<ValueResult<string>>;
+  /** The person saved the key. "pending" means it uploads with the next sync. */
+  confirmKey(): Promise<ValueResult<'active' | 'pending'>>;
+  /** Instead of `confirmKey` when the old key leaked: new data key, upload everything. */
+  replaceExposedKey(): Promise<AccountResult>;
+  checkKey(secret: string): Promise<ValueResult<boolean>>;
+  dismissKeyNotice(): void;
+  dismissKeyPrompt(): void;
 }
 
 export interface DeviceInfo {

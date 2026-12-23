@@ -28,7 +28,7 @@ function fakeCloud() {
         ),
       connect: () => {
         connected = true;
-        return Promise.resolve();
+        return Promise.resolve(undefined);
       },
       cancel: () => Promise.resolve(),
       lookup: () => Promise.resolve(blobs.size > 0),
@@ -77,6 +77,7 @@ function fakeCloud() {
         blobs.set(device.id, seqs);
         return Promise.resolve();
       },
+      ...unused,
       addDeviceCode: () => Promise.resolve({ code: 'AAAA-BBBB-CCCC-DDDD', expiresAtMs: 5 }),
       disconnect: () => {
         connected = false;
@@ -97,6 +98,21 @@ function fakeCloud() {
     },
   };
 }
+
+/** The parts of the wire that only projects, moves and key changes use. */
+const unused = {
+  connectProject: () => Promise.reject(new Error('not used')),
+  sendCode: () => Promise.resolve(),
+  setupText: () => Promise.resolve({ sql: '', rules: '' }),
+  discardNext: () => Promise.resolve(),
+  commit: () => Promise.resolve({ othersTold: true }),
+  newSyncKey: () => Promise.resolve('SU-X'),
+  changeKey: () => Promise.resolve('SU-X'),
+  confirmKey: () => Promise.resolve('active'),
+  replaceExposed: () => Promise.reject(new Error('not used')),
+  checkKey: () => Promise.resolve(false),
+  dismissKeyNotice: () => Promise.resolve(),
+};
 
 function manualTimers() {
   let pending: { fn: () => void; ms: number } | null = null;

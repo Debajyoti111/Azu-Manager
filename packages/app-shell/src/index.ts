@@ -16,6 +16,8 @@ export {
   type ReminderSyncDeps,
 } from './reminder-sync.js';
 export {
+  cloudProviderName,
+  type CloudConnected,
   createCloudSync,
   countBatches,
   watchWrites,

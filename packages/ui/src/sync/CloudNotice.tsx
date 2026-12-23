@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../context.js';
-import { pendingText, useCloudView } from './cloud-view.js';
+import { pendingText, providerName, useCloudView } from './cloud-view.js';
 import { SyncProgress, useShownActivity } from './SyncProgress.js';
 
 /**
@@ -28,7 +28,13 @@ export function CloudNotice() {
   let close = () => {
     setDismissed(id);
   };
-  if (view.state === 'signin_needed') {
+  const provider = view.provider ?? 'drive';
+  const short = provider === 'drive' ? 'Drive' : providerName(provider);
+  if (view.state === 'signin_needed' && provider !== 'drive') {
+    // A project sign-in needs an email and a code or password: that form is in Settings.
+    id = 'signin';
+    text = `Sign in to ${short} to keep syncing: Progress, Developer options`;
+  } else if (view.state === 'signin_needed') {
     id = 'signin';
     text = error ?? 'Sign in with Google to keep syncing';
     action = {
@@ -50,7 +56,7 @@ export function CloudNotice() {
   } else if (view.state === 'ready' && view.pending > 0 && !view.autoSync && !view.syncing) {
     id = `pending-${String(view.pending)}`;
     text = view.error ? view.error.message : pendingText(view.pending);
-    action = { label: 'Sync with Drive', run: () => void cloud.syncNow() };
+    action = { label: `Sync with ${short}`, run: () => void cloud.syncNow() };
   } else {
     return null;
   }

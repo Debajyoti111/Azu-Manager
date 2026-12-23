@@ -249,6 +249,61 @@ export async function cloudPendingCount(db: SqlRunner): Promise<number> {
   return n;
 }
 
+/** Everything on this device as batches, for a store that is being moved to. */
+export interface CloudSnapshot {
+  readonly payloads: readonly string[];
+  /** The last local change the payloads include. */
+  readonly upTo: number;
+}
+
+export function cloudSnapshot(
+  db: SqliteExecutor,
+  maxBytes = CLOUD_BATCH_BYTES,
+): Promise<CloudSnapshot> {
+  return db.transaction(async (tx) => {
+    const [top] = await tx.query('SELECT max(seq) AS seq FROM sync_changelog');
+    return { payloads: cut(await allChanges(tx), maxBytes), upTo: Number(top?.['seq'] ?? 0) };
+  });
+}
+
+/** Where this device stands in a store it has just moved to. */
+export interface CloudMoved {
+  readonly deviceId: string;
+  readonly nextSeq: number;
+  /** From the snapshot that was uploaded; later changes are still to be sent. */
+  readonly upTo: number;
+  readonly cursors: Readonly<Record<string, number>>;
+}
+
+/**
+ * Points this database at the store it moved to, in one transaction. Repeating it is safe,
+ * so a move interrupted right after the switch can finish on the next start.
+ */
+export async function adoptCloudStore(
+  db: SqliteExecutor,
+  moved: CloudMoved,
+  nowUtc: number,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.exec('DELETE FROM cloud_outbox');
+    await tx.exec('DELETE FROM cloud_cursors');
+    await tx.exec('DELETE FROM cloud_state');
+    await tx.exec(
+      'INSERT INTO cloud_state (id, device_id, next_seq, full_upload) VALUES (1, ?, ?, 0)',
+      [moved.deviceId, moved.nextSeq],
+    );
+    for (const [deviceId, seq] of Object.entries(moved.cursors))
+      await tx.exec('INSERT INTO cloud_cursors (device_id, last_seq) VALUES (?, ?)', [
+        deviceId,
+        seq,
+      ]);
+    await tx.exec(
+      'UPDATE sync_changelog SET synced_at_utc = ? WHERE synced_at_utc IS NULL AND seq <= ?',
+      [nowUtc, moved.upTo],
+    );
+  });
+}
+
 /** How many batches are waiting for the store, for upload progress. */
 export async function cloudBatchCount(db: SqlRunner): Promise<number> {
   const [r] = await db.query('SELECT count(*) AS n FROM cloud_outbox');

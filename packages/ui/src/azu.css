@@ -3065,3 +3065,8 @@ body {
     animation: none;
   }
 }
+
+.azu-steps {
+  padding-inline-start: 1.25rem;
+  margin: 0;
+}

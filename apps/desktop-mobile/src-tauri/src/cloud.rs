@@ -1129,7 +1129,10 @@ pub async fn cloud_unlock<R: Runtime>(
         let store = ctx.store(next)?;
         let pending = unlock(ctx, &*store, next, secret.as_ref().map(|s| s.as_str()))?;
         let found = Unlocked {
-            can_replace: pending.sync_key.is_some() || pending.carried.is_some(),
+            // In a move, a copy under the same data key belongs to this profile's own devices,
+            // which would not notice a wipe: it can only be merged or taken.
+            can_replace: pending.sync_key.is_some()
+                || (pending.needs_key && pending.carried.is_some()),
             needs_key: pending.needs_key,
             remote_exists: pending.remote_exists,
         };
