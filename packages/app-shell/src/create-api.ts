@@ -101,6 +101,7 @@ const TEST_PROFILE: AccountProfile = {
 
 const ONBOARDED = 'azu.onboarded';
 const THEME = 'azu.theme';
+const DEVELOPER = 'azu.developer';
 const MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
 
 /** The saved light/dark choice, for screens shown before an account opens. */
@@ -175,6 +176,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
   const accounts = deps.account?.accounts;
   // First-run state belongs to each account: a new account gets the welcome steps too.
   const onboarded = deps.account ? `${ONBOARDED}.${profile.id}` : ONBOARDED;
+  const developer = deps.account ? `${DEVELOPER}.${profile.id}` : DEVELOPER;
   const service = new TaskService({
     storage: new SqliteStore(db, clock),
     clock,
@@ -265,6 +267,10 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     theme: () => parseTheme(prefs.get(THEME)),
     setTheme: (t) => {
       prefs.set(THEME, JSON.stringify(t));
+    },
+    developerOptions: () => prefs.get(developer) === '1',
+    setDeveloperOptions: (on) => {
+      prefs.set(developer, on ? '1' : '0');
     },
     profile: () => profile,
     async updateProfile(patch) {

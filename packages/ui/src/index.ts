@@ -1,4 +1,5 @@
 export { tokens, type ThemeTokens } from './tokens.js';
+export { ConfirmProvider } from './components/Confirm.js';
 export {
   errorText,
   type AzuApi,
