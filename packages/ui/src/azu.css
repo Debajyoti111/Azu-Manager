@@ -441,6 +441,10 @@ textarea.azu-input {
   display: flex;
   gap: 0.5rem;
 }
+.azu-inline > .azu-input {
+  flex: 1;
+  min-width: 0;
+}
 .azu-days,
 .azu-segmented {
   display: flex;
@@ -484,6 +488,8 @@ textarea.azu-input {
 }
 .azu-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   justify-content: space-between;
 }
 .azu-error {
@@ -1373,13 +1379,16 @@ body {
   inset: 0;
   z-index: 60;
   display: grid;
-  place-items: center;
-  padding: 1.5rem;
+  grid-template-columns: minmax(0, 24rem);
+  place-content: center;
+  padding: min(1.5rem, 6vw);
 }
 .azu-confirm {
   position: relative;
-  width: 100%;
-  max-width: 24rem;
+  box-sizing: border-box;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   padding: 1.25rem;
   border: 1px solid var(--azu-danger);
   background: var(--azu-raised);
@@ -4653,16 +4662,12 @@ body {
   min-height: 2rem;
   overflow-wrap: anywhere;
 }
-.azu-confirm-items li::before {
-  content: '';
-  flex: none;
-  width: 0.625rem;
-  height: 0.625rem;
-  border: 2px solid var(--azu-muted);
-  transform: rotate(45deg);
-}
 
 /* Steps of a task */
+.azu-form fieldset,
+.azu-form section {
+  min-width: 0;
+}
 .azu-step {
   display: flex;
   align-items: center;
@@ -5157,6 +5162,8 @@ body {
 }
 .azu-task-views button {
   display: flex;
+  flex-wrap: wrap;
+  padding: 0 0.25rem;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
@@ -5339,6 +5346,7 @@ body {
 }
 .azu-things {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   margin-bottom: 1rem;
 }
@@ -5379,6 +5387,10 @@ body {
   font-size: 0.75rem;
   font-weight: 800;
 }
+.azu-letter.is-initial {
+  font-family: inherit;
+  font-size: 1.25rem;
+}
 [data-style='minimal'] .azu-letter {
   border-radius: var(--azu-radius);
 }
@@ -5388,10 +5400,12 @@ body {
   flex-direction: column;
 }
 .azu-thing-text > strong {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .azu-thing-text > span {
   color: var(--azu-muted);
@@ -5429,6 +5443,7 @@ body {
 /* Project settings */
 .azu-project-settings {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   justify-items: stretch;
 }
@@ -5445,15 +5460,21 @@ body {
   position: absolute;
   right: 0.75rem;
   bottom: 0.75rem;
+  left: 0.75rem;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.5rem;
 }
 .azu-cover-actions .azu-outline-button {
   min-height: var(--azu-touch);
   background: var(--azu-surface);
 }
+.azu-project-settings .azu-inline {
+  flex-wrap: wrap;
+}
 .azu-project-settings .azu-inline > .azu-field {
-  flex: 1;
+  flex: 1 1 10rem;
   min-width: 0;
 }
 .azu-project-settings > .azu-text-button {
@@ -6256,7 +6277,9 @@ body {
   margin-bottom: 0.625rem;
 }
 .azu-page-date {
+  min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
 }
@@ -6378,6 +6401,7 @@ body {
   z-index: 6;
   bottom: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.25rem;
@@ -6385,7 +6409,7 @@ body {
   background: var(--azu-surface);
 }
 .azu-pager-place {
-  flex: 1;
+  flex: 1 1 6.5rem;
   min-width: 0;
   display: flex;
   flex-direction: column;

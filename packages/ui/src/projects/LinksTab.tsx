@@ -27,7 +27,7 @@ export function LinkRow({ link }: { readonly link: ProjectLink }) {
           });
         }}
       >
-        <span className="azu-letter" style={badgeHue(host)} aria-hidden="true">
+        <span className="azu-letter is-initial" style={badgeHue(host)} aria-hidden="true">
           {(link.title || host).slice(0, 1).toUpperCase()}
         </span>
         <span className="azu-thing-text">
