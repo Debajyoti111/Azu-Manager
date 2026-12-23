@@ -818,11 +818,12 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
 - **Text is Markdown** (`format = 'markdown'`), read and written by `core/rich-text.ts`. The dialect is small: paragraphs, three headings, lists, checklists, quotes, code, dividers, pictures, links, bold, italic, `++underline++`, strike, `==highlight==` and named styles `[text]{.glow}`. Raw HTML is text. Writing what was read gives the same Markdown, so opening a log changes nothing.
 - **Older notes** keep `format = 'plain'` and show exactly as typed. They become Markdown on their first edit.
 - The editor is ProseMirror (`ui/logs`), loaded when first needed. It never sees HTML from storage: Markdown becomes blocks, and blocks become its document.
+- One log holds 100,000 characters of Markdown. The editor refuses a change that would not fit and says so, because the store would refuse it later.
 - A log saves 700 ms after the last key, and when the screen closes. Repeated saves of one log keep one outbox entry.
 
 **Files** (`attachments`, `attachment_chunks`) belong to a project (`file`, `cover`) or a log (`inline`).
 - Limits (`ATTACHMENT` in core): 10 MB for one file, 60 MB for one profile. Above that the app asks for a link to Google Drive or another site. Pictures in logs are made at most 2048 px wide before they are stored, GIFs are kept.
-- **The bytes are in the encrypted database**, in base64 parts of 256 KiB, not in the vault of §9.1. *Why:* encryption at rest, backup, Trash and sync then work for files with no second system. The size limits keep this reasonable; larger files need the vault.
+- **The bytes are in the database**, in base64 parts of 256 KiB, not in the vault of §9.1. *Why:* backup, Trash and sync (with their encryption) then work for files with no second system. The size limits keep this reasonable; larger files need the vault. Like all data of a profile, files are not encrypted on the device itself.
 - Every picture has a preview of at most 480 px in its row. Lists show only previews. The full picture is loaded when it comes near the screen and dropped later.
 - A picture taken out of a text goes to the Trash with 30 days to come back. `purgeFiles` clears old ones and parts without a file at start-up.
 - Only PNG, JPEG, WebP and GIF are shown. SVG and everything else can only be saved.

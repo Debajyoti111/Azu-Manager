@@ -28,9 +28,13 @@ import { PictureFigure } from '../components/Picture.js';
 import { readPicture } from '../files.js';
 import type { PickedFile } from '../api.js';
 import { toBlocks, toDoc } from './convert.js';
+import { makeRoom } from './room.js';
 import { schema } from './schema.js';
 
 const { nodes, marks } = schema;
+
+const FULL =
+  'This is as long as one note or page can be, so that was not added. Continue in a new one.';
 
 export interface RichEditorProps {
   readonly api: AzuApi;
@@ -351,6 +355,7 @@ export default function RichEditor(props: RichEditorProps) {
     const { api, blocks, label, placeholder, autoFocus } = latest.current;
     const pictures = (list: FileList | undefined) =>
       [...(list ?? [])].filter((f) => f.type.startsWith('image/'));
+    const fits = makeRoom();
     const v = new EditorView(host.current, {
       state: EditorState.create({ doc: toDoc(blocks), plugins }),
       attributes: {
@@ -383,12 +388,17 @@ export default function RichEditor(props: RichEditorProps) {
         return true;
       },
       dispatchTransaction(tr) {
+        if (!fits(tr)) {
+          setMessage(FULL);
+          return;
+        }
         const state = v.state.apply(tr);
         v.updateState(state);
         mark(state);
         setActive(activeIn(state));
         if (tr.docChanged) {
           const { doc } = state;
+          setMessage(null);
           latest.current.onChange(() => toBlocks(doc));
         }
       },
@@ -474,7 +484,7 @@ export default function RichEditor(props: RichEditorProps) {
     <div className="azu-write">
       <div ref={host} />
       <div className="azu-tools">
-        {(tray || active.link) && (
+        {(tray || active.link || message) && (
           <div className="azu-tray" role="group" aria-label="More formatting">
             {message && (
               <p className="azu-error" role="alert">

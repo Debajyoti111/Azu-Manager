@@ -2,12 +2,37 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseMarkdown, toMarkdown } from '@azu/core';
 import { roadShare } from '../src/projects/groups.js';
+import { EditorState } from 'prosemirror-state';
 import { toBlocks, toDoc } from '../src/logs/convert.js';
+import { makeRoom } from '../src/logs/room.js';
 
 /** What a note becomes when it is opened in the editor and saved without a change. */
 const reopened = (md: string) => toMarkdown(toBlocks(toDoc(parseMarkdown(md))));
 
 describe('the editor', () => {
+  it('never lets in more than one log can store, and always lets text go', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.tuple(fc.constantFrom('*', 'a', '_*_*_', 'word '), fc.nat()), {
+          minLength: 40,
+          maxLength: 120,
+        }),
+        (keys) => {
+          const max = 150;
+          const fits = makeRoom(max);
+          let state = EditorState.create({ doc: toDoc([]) });
+          for (const [text, at] of keys) {
+            const tr = state.tr.insertText(text, 1 + (at % state.doc.content.size));
+            if (fits(tr)) state = state.apply(tr);
+            expect(toMarkdown(toBlocks(state.doc)).length).toBeLessThanOrEqual(max);
+          }
+          expect(fits(state.tr.insertText('a'.repeat(max + 1), 1))).toBe(false);
+          expect(fits(state.tr.delete(1, state.doc.content.size - 1))).toBe(true);
+        },
+      ),
+    );
+  });
+
   it('saves a note it only opened exactly as it was', () => {
     const md = [
       '# Title',
