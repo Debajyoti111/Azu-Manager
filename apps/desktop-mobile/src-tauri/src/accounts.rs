@@ -132,10 +132,6 @@ impl From<&Account> for AccountSummary {
     }
 }
 
-/// The profile an import created, if any.
-#[derive(Serialize)]
-pub struct AccountSummaryOrNone(pub Option<AccountSummary>);
-
 /// The open account, if any. Every database command goes through it.
 pub struct Session {
     pub id: String,
