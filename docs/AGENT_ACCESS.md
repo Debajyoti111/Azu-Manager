@@ -51,7 +51,9 @@ Start Claude Code and say "add a task to buy milk". `claude mcp list` shows the 
 3. When asked for the connection token, paste the key from Questline.
 4. Start a new chat and say "add a task to buy milk".
 
-The file holds no token and can be shared without giving anyone access.
+The file holds no token, so it gives nobody access. It names Questline's location with
+`${HOME}` in place of your user folder, which Claude Desktop fills in, so your Windows user name
+is not in it. (If Questline is installed outside your user folder, the file holds that full path.)
 
 ### Claude Desktop or another MCP client: configuration
 
@@ -91,6 +93,10 @@ In Claude Desktop: **Settings > Developer > Edit Config**. Add the `questline` e
 
 Each tool is separate, so you can allow or block them one by one in your assistant.
 
+The assistant is shown only the tools its level allows. It reads that list when it connects, so
+after raising a level, restart the assistant. If Questline is closed at that moment, every tool is
+listed; calls above the level are refused all the same.
+
 | Level | Tools |
 | :--- | :--- |
 | Read | `get_day`, `get_day_loads`, `list_inbox`, `search_tasks`, `list_projects`, `list_project_tasks`, `list_milestones`, `get_task`, `list_habits`, `list_notes`, `get_note`, `list_trash`, `get_stats` |
@@ -117,8 +123,16 @@ its own `query`); pause or end a habit.
   One that was picked up and runs past 30 seconds is reported as "may have been applied".
 - `request_id` on the creating tools makes a retry safe for an hour, while Questline stays open
   (the memory is lost when the app closes).
-- Lists return 50 items by default, 200 at most. Message size: 1 MB in, 2 MB out.
-- Up to 10 connections per profile. The activity list keeps the last 30 calls (tool names only).
+- Lists return 50 items by default, 200 at most, and `truncated` says when there are more. A day's
+  plan holds 200 per group. Project descriptions and note bodies are cut short in lists.
+- A change reported as "may have been applied" keeps its `request_id`: repeating it returns the
+  same answer and runs nothing.
+- Messages: 1 MB in, 2 MB out. Protocol versions 2026-07-28, 2025-11-25, 2025-06-18 and
+  2024-11-05. Not 2025-03-26, which requires JSON-RPC batches; such a client is offered 2025-11-25.
+- Up to 10 connections per profile. The activity list keeps the last 30 calls (tool names only),
+  each as running, done, not done, or "may have been applied". A call is logged before it runs.
+- If the access file is damaged, assistants are refused. **Turn off assistant access** replaces
+  it with an empty one; connections then have to be added again.
 - One Windows user, one serving Questline window. A second window says assistants cannot
   connect through it.
 - An update of Questline may ask to close the `azu-manager.exe` an assistant keeps running; quit
