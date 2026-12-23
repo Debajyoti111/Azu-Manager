@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { AzuApp, type AgentLevel, type AgentStatus, type AgentsApi, type AzuApi } from '@azu/ui';
+import { claudeCodeCommand, claudeDesktopConfig } from '../../../packages/ui/src/agents/setup.js';
+import { testApi } from './support.js';
+
+afterEach(cleanup);
+
+const EXE = 'C:\\Program Files\\Questline\\azu-manager.exe';
+
+function fake(initial: Partial<AgentStatus> = {}) {
+  const calls: string[] = [];
+  let status: AgentStatus = {
+    enabled: false,
+    connections: [],
+    activity: [],
+    exePath: EXE,
+    problem: null,
+    ...initial,
+  };
+  const ok = Promise.resolve({ ok: true as const });
+  const agents: AgentsApi = {
+    status: () => Promise.resolve(status),
+    setEnabled: (enabled, password) => {
+      calls.push(`enabled:${String(enabled)}:${password ?? '-'}`);
+      if (password === 'wrong')
+        return Promise.resolve({ ok: false, code: 'wrong_password', message: 'Wrong password.' });
+      status = { ...status, enabled };
+      return ok;
+    },
+    add: (name, level: AgentLevel, password) => {
+      calls.push(`add:${name}:${level}:${password ?? '-'}`);
+      status = {
+        ...status,
+        connections: [{ id: 'c1', name, level, createdMs: 1, lastUsedMs: null }],
+      };
+      return Promise.resolve({ ok: true, value: { token: 'qlt_secret' } });
+    },
+    setLevel: (id, level, password) => {
+      calls.push(`level:${id}:${level}:${password ?? '-'}`);
+      return ok;
+    },
+    revoke: (id) => {
+      calls.push(`revoke:${id}`);
+      status = { ...status, connections: [] };
+      return ok;
+    },
+    saveBundle: () => Promise.resolve({ ok: true, value: true }),
+    onChanged: () => () => undefined,
+  };
+  return { agents, calls };
+}
+
+async function open(agents: AgentsApi | undefined, locked = false) {
+  const { api } = await testApi();
+  const profile = { ...api.profile(), hasPassword: locked };
+  const shown: AzuApi = { ...api, agents, profile: () => profile };
+  render(<AzuApp api={shown} appVersion="test" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Profiles and settings/ }));
+  fireEvent.click(screen.getByRole('menuitem', { name: /Settings/ }));
+  return within(await screen.findByRole('region', { name: 'Connect AI assistants' }));
+}
+
+const connection = { id: 'c1', name: 'Claude', level: 'edit', createdMs: 1, lastUsedMs: null };
+
+describe('Connect AI assistants', () => {
+  it('says it is a Windows feature where there is no support', async () => {
+    const section = await open(undefined);
+    expect(section.getByText(/works in the Questline app for Windows/)).toBeTruthy();
+    expect(section.queryByRole('button')).toBeNull();
+  });
+
+  it('turns on, adds a connection and shows its setup text once', async () => {
+    const { agents, calls } = fake();
+    const section = await open(agents);
+    fireEvent.click(await section.findByRole('button', { name: 'Turn on' }));
+    fireEvent.click(await section.findByRole('button', { name: 'Add connection' }));
+    const command = await section.findByRole<HTMLTextAreaElement>('textbox', { name: 'command' });
+    expect(command.value).toBe(claudeCodeCommand(EXE, 'qlt_secret'));
+    expect(calls).toEqual(['enabled:true:-', 'add:Claude:edit:-']);
+    fireEvent.click(section.getByRole('button', { name: 'Done' }));
+    expect(section.queryByRole('textbox', { name: 'command' })).toBeNull();
+    expect(section.queryByDisplayValue(/qlt_secret/)).toBeNull();
+  });
+
+  it('asks the password before turning on or widening, not before narrowing', async () => {
+    const { agents, calls } = fake({ enabled: false });
+    const section = await open(agents, true);
+    fireEvent.click(await section.findByRole('button', { name: 'Turn on' }));
+    expect(calls).toEqual([]);
+    const input = section.getByLabelText('Your password');
+    fireEvent.change(input, { target: { value: 'wrong' } });
+    fireEvent.click(section.getByRole('button', { name: 'Turn on' }));
+    expect((await section.findByRole('alert')).textContent).toBe('Wrong password.');
+    fireEvent.change(input, { target: { value: 'right' } });
+    fireEvent.click(section.getByRole('button', { name: 'Turn on' }));
+    await section.findByRole('button', { name: 'Add connection' });
+    expect(calls).toEqual(['enabled:true:wrong', 'enabled:true:right']);
+  });
+
+  it('changes levels and revokes after a confirmation', async () => {
+    const { agents, calls } = fake({ enabled: true, connections: [connection as never] });
+    const section = await open(agents, true);
+    const level = await section.findByRole('combobox', { name: 'Allowed for Claude' });
+    fireEvent.change(level, { target: { value: 'read' } });
+    await vi.waitFor(() => {
+      expect(calls).toEqual(['level:c1:read:-']);
+    });
+    fireEvent.change(await section.findByRole('combobox', { name: 'Allowed for Claude' }), {
+      target: { value: 'full' },
+    });
+    expect(section.getByLabelText('Your password')).toBeTruthy();
+    fireEvent.click(section.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(section.getByRole('button', { name: 'Revoke Claude' }));
+    const ask = screen.getByRole('alertdialog');
+    expect(calls).toHaveLength(1);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Revoke' }));
+    await vi.waitFor(() => {
+      expect(calls).toContain('revoke:c1');
+    });
+  });
+});
+
+describe('setup text', () => {
+  it('quotes the path and keeps the token in an environment variable', () => {
+    expect(claudeCodeCommand(EXE, 't')).toBe(
+      `claude mcp add --env QUESTLINE_TOKEN=t --transport stdio --scope user questline -- "${EXE}" mcp`,
+    );
+    expect(JSON.parse(claudeDesktopConfig(EXE, 't'))).toEqual({
+      mcpServers: {
+        questline: { command: EXE, args: ['mcp'], env: { QUESTLINE_TOKEN: 't' } },
+      },
+    });
+  });
+});

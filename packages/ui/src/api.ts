@@ -305,6 +305,56 @@ export interface CloudSyncApi {
   disconnect(): Promise<AccountResult>;
 }
 
+/** What an assistant connection may do (docs/AGENT_ACCESS.md). */
+export type AgentLevel = 'read' | 'edit' | 'full';
+
+export interface AgentConnection {
+  readonly id: string;
+  readonly name: string;
+  readonly level: AgentLevel;
+  readonly createdMs: number;
+  readonly lastUsedMs: number | null;
+}
+
+export interface AgentActivity {
+  readonly atMs: number;
+  readonly connection: string;
+  readonly tool: string;
+  readonly ok: boolean;
+}
+
+export interface AgentStatus {
+  readonly enabled: boolean;
+  readonly connections: readonly AgentConnection[];
+  /** Newest first. */
+  readonly activity: readonly AgentActivity[];
+  /** The installed app, which assistants start to connect. */
+  readonly exePath: string;
+  /** Why assistants cannot connect although access is on. */
+  readonly problem: string | null;
+}
+
+/**
+ * Lets AI assistants on this PC work with the open profile (Windows only). Passwords are asked
+ * before access is turned on or widened; Rust checks them.
+ */
+export interface AgentsApi {
+  status(): Promise<AgentStatus>;
+  setEnabled(enabled: boolean, password: string | null): Promise<AccountResult>;
+  /** The token is returned once and cannot be read again. */
+  add(
+    name: string,
+    level: AgentLevel,
+    password: string | null,
+  ): Promise<ValueResult<{ readonly token: string }>>;
+  setLevel(id: string, level: AgentLevel, password: string | null): Promise<AccountResult>;
+  revoke(id: string): Promise<AccountResult>;
+  /** Saves the Claude Desktop extension file. False when the person cancels. */
+  saveBundle(): Promise<ValueResult<boolean>>;
+  /** Called after an assistant changed something, so screens reload. */
+  onChanged(listener: () => void): () => void;
+}
+
 export interface DeviceInfo {
   /** `Build.MANUFACTURER`, lower case, e.g. "samsung". */
   readonly maker: string;
@@ -416,6 +466,8 @@ export interface AzuApi {
   readonly sync?: SyncSessionApi | undefined;
   /** Cloud sync for the open profile; absent on the web build. */
   readonly cloud?: CloudSyncApi | undefined;
+  /** Windows app only. */
+  readonly agents?: AgentsApi | undefined;
 }
 
 export function errorText(e: DomainError): string {

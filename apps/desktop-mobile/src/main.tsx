@@ -21,6 +21,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { PICK_FLAG, tauriAccounts } from './adapters/accounts.js';
 import { tauriCloud } from './adapters/cloud.js';
 import { tauriLanSync } from './adapters/lan-sync.js';
+import { tauriAgents } from './adapters/agents.js';
 
 /** UI preferences only (first run, theme, picture); tasks and secrets never go in localStorage. */
 const webviewPrefs: PrefsPort = {
@@ -120,6 +121,7 @@ async function boot(intro: boolean): Promise<void> {
     cloud: tauriCloud,
     notifications: android ? androidNotifications : windowsNotifications,
     ...(android ? { device: androidDevice } : {}),
+    ...(/Windows/.test(navigator.userAgent) ? { agents: tauriAgents } : {}),
   });
   autoBackupIfDue(Date.now()).catch((e: unknown) => {
     // A revoked folder permission lands here; Settings shows "last backup" going stale.

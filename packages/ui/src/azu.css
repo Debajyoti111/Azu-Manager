@@ -3065,3 +3065,30 @@ body {
     animation: none;
   }
 }
+
+/* Connect AI assistants */
+.azu-agent,
+.azu-agent-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.azu-agent-setup .azu-button,
+.azu-agent-setup .azu-outline-button {
+  align-self: flex-start;
+}
+
+.azu-agent-text {
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  resize: vertical;
+  width: 100%;
+}
+
+.azu-agents summary {
+  min-height: 3rem;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
