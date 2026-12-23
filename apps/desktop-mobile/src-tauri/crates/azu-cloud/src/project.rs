@@ -274,24 +274,33 @@ impl<V: Vault> TokenSource for ProjectTokens<V> {
     }
 }
 
-/// A backend in a project the person controls, so its access rules have to be checked.
-pub trait ProjectStore: CloudStore {
-    /// Whether a request without the person's sign-in can read this blob.
-    fn readable_by_strangers(&self, id: &BlobId, cancel: &Cancel) -> Result<bool, CloudError>;
-
-    /// Removes what [`self_test`] wrote.
-    fn forget_test(&self, id: &BlobId, cancel: &Cancel) -> Result<(), CloudError> {
-        self.delete_upto(id, cancel)
-    }
+/// Who gets further than a correct setup lets them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Exposure {
+    /// Someone with only the project's public key.
+    Strangers,
+    /// Someone signed in to the project under another account.
+    OtherAccounts,
 }
 
-/// Writes a blob, reads it back and tries to read it as a stranger. Sync stays off unless the
-/// first two work and the third does not.
+/// A backend in a project the person controls, so its access rules have to be checked.
+pub trait ProjectStore: CloudStore {
+    /// Tries what must be refused against the test blob `id` and its test profile: reading,
+    /// adding and deleting without a sign-in, and reading and adding under another account.
+    fn exposed(&self, id: &BlobId, cancel: &Cancel) -> Result<Option<Exposure>, CloudError>;
+
+    /// Removes what [`self_test`] wrote, the blob and the profile.
+    fn forget_test(&self, id: &BlobId, cancel: &Cancel) -> Result<(), CloudError>;
+}
+
+/// Writes a blob and a profile, reads them back and tries what others must not be able to.
+/// Sync stays off unless the first works and nothing of the second does.
 pub fn self_test(
     store: &dyn ProjectStore,
     cancel: &Cancel,
     retry: &Retry,
 ) -> Result<(), CloudError> {
+    const PROFILE: &str = "questline.selftest";
     let id = BlobId {
         profile_id: crypto::new_id()?,
         device_id: crypto::new_id()?,
@@ -299,8 +308,8 @@ pub fn self_test(
         seq: 0,
     };
     let body = b"questline self-test";
-    retry.run(cancel, || store.put(&id, body, cancel))?;
     let checked = (|| {
+        retry.run(cancel, || store.put(&id, body, cancel))?;
         let back = retry.run(cancel, || {
             store.list_after(&id.profile_id, &id.device_id, id.kind, None, 1, cancel)
         })?;
@@ -309,15 +318,21 @@ pub fn self_test(
                 "The project did not return what was just written to it. Run the setup script again.",
             ));
         }
-        // Also proves the second table or collection is there.
-        retry.run(cancel, || store.find_profiles("questline.selftest", cancel))?;
-        if retry.run(cancel, || store.readable_by_strangers(&id, cancel))? {
-            return Err(bad(
-                "Anyone with the project key can read your rows, so sync stays off. Run the setup script (SQL or rules) from Developer options again, then try once more.",
-            ));
+        retry.run(cancel, || {
+            store.register_profile(&id.profile_id, PROFILE, cancel)
+        })?;
+        retry.run(cancel, || store.find_profiles(PROFILE, cancel))?;
+        match retry.run(cancel, || store.exposed(&id, cancel))? {
+            None => Ok(()),
+            Some(Exposure::Strangers) => Err(bad(
+                "Anyone with the project key can read or change your rows, so sync stays off. Run the setup script (SQL or rules) from Developer options again, then try once more.",
+            )),
+            Some(Exposure::OtherAccounts) => Err(bad(
+                "Anyone who signs up to this project can read or add to other accounts' rows, so sync stays off. Run the setup script (SQL or rules) from Developer options again, then try once more.",
+            )),
         }
-        Ok(())
     })();
+    // Also after a failure: a write whose answer was lost is still there.
     let removed = retry.run(cancel, || store.forget_test(&id, cancel));
     checked.and(removed)
 }

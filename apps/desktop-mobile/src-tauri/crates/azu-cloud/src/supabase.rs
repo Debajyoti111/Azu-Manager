@@ -8,8 +8,9 @@ use serde::Deserialize;
 use ureq::Agent;
 use ureq::http::Response;
 
+use crate::crypto;
 use crate::drive::{TokenSource, agent};
-use crate::project::{Answer, Grant, ProjectStore};
+use crate::project::{Answer, Exposure, Grant, ProjectStore};
 use crate::{BlobId, Cancel, CloudError, CloudStore, Kind, is_id};
 
 pub const SETUP_SQL: &str = include_str!("supabase.sql");
@@ -490,29 +491,159 @@ impl<T: TokenSource> CloudStore for SupabaseStore<T> {
     }
 }
 
-impl<T: TokenSource> ProjectStore for SupabaseStore<T> {
-    fn readable_by_strangers(&self, id: &BlobId, cancel: &Cancel) -> Result<bool, CloudError> {
-        cancel.check()?;
-        checked(&id.profile_id, &id.device_id)?;
-        let mut r = self
-            .agent
-            .get(self.table("azu_blobs"))
-            .header("apikey", &self.key)
-            .query("select", "seq")
-            .query("limit", "1");
-        for (k, v) in of(&id.profile_id, &id.device_id, id.kind) {
-            r = r.query(k, v);
-        }
-        let a = Answer::read(r.call(), MAX_JSON)?;
-        if a.ok() {
-            let rows: Vec<serde_json::Value> = a.json()?;
-            return Ok(!rows.is_empty());
-        }
-        // Refused is what a correct setup answers.
-        if matches!(a.status, 401 | 403) && Fault::of(&a).code.as_str() == Some("42501") {
+/// A user id nobody has.
+fn nobody() -> Result<String, CloudError> {
+    let h = hex::encode(crypto::random::<16>()?);
+    Ok(format!(
+        "{}-{}-{}-{}-{}",
+        &h[..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..]
+    ))
+}
+
+/// The answer a correct setup gives: no grant, or the row policy said no.
+fn refused(a: &Answer) -> bool {
+    matches!(a.status, 401 | 403) && Fault::of(a).code.as_str() == Some("42501")
+}
+
+impl<T: TokenSource> SupabaseStore<T> {
+    /// Rows a GET or DELETE got at; none when refused.
+    fn reached(&self, a: Answer) -> Result<bool, CloudError> {
+        if refused(&a) {
             return Ok(false);
         }
+        if !a.ok() {
+            return Err(rest_error(&a));
+        }
+        Ok(!a.json::<Vec<serde_json::Value>>()?.is_empty())
+    }
+
+    /// Whether an insert got past the access rules. Rules are checked before constraints,
+    /// so a row turned down by a constraint was let through by them.
+    fn inserted(
+        &self,
+        table: &str,
+        row: &serde_json::Value,
+        auth: Option<&str>,
+    ) -> Result<bool, CloudError> {
+        let mut r = self
+            .agent
+            .post(self.table(table))
+            .header("apikey", &self.key)
+            .header("Content-Type", "application/json")
+            .header("Prefer", "return=minimal");
+        if let Some(auth) = auth {
+            r = r.header("Authorization", auth);
+        }
+        let a = Answer::read(r.send(row.to_string().as_str()), MAX_JSON)?;
+        if refused(&a) {
+            return Ok(false);
+        }
+        let constraint = Fault::of(&a)
+            .code
+            .as_str()
+            .is_some_and(|c| c.starts_with("23"));
+        if a.ok() || constraint {
+            return Ok(true);
+        }
         Err(rest_error(&a))
+    }
+}
+
+impl<T: TokenSource> ProjectStore for SupabaseStore<T> {
+    fn exposed(&self, id: &BlobId, cancel: &Cancel) -> Result<Option<Exposure>, CloudError> {
+        cancel.check()?;
+        checked(&id.profile_id, &id.device_id)?;
+        let blob = of(&id.profile_id, &id.device_id, id.kind);
+        let profile = [("profile_id", format!("eq.{}", id.profile_id))];
+        let tables: [(&str, &str, &[(&str, String)]); 2] = [
+            ("azu_blobs", "seq", &blob),
+            ("azu_profiles", "profile_id", &profile),
+        ];
+        let other = nobody()?;
+        let row = |table: &str| {
+            if table == "azu_blobs" {
+                serde_json::json!({
+                    "user_id": other, "profile_id": id.profile_id, "device_id": id.device_id,
+                    "kind": id.kind.as_str(), "seq": 1, "body": "",
+                })
+            } else {
+                serde_json::json!({
+                    "user_id": other, "profile_id": id.profile_id, "username": "questline.selftest",
+                })
+            }
+        };
+
+        // Without a sign-in: read, add, delete.
+        for (table, column, filter) in tables {
+            cancel.check()?;
+            let mut read = self
+                .agent
+                .get(self.table(table))
+                .header("apikey", &self.key)
+                .query("select", column)
+                .query("limit", "1");
+            let mut delete = self
+                .agent
+                .delete(self.table(table))
+                .header("apikey", &self.key)
+                .header("Prefer", "return=representation");
+            for (k, v) in filter {
+                read = read.query(*k, v);
+                delete = delete.query(*k, v);
+            }
+            if self.reached(Answer::read(read.call(), MAX_JSON)?)?
+                || self.inserted(table, &row(table), None)?
+                || self.reached(Answer::read(delete.call(), MAX_JSON)?)?
+            {
+                return Ok(Some(Exposure::Strangers));
+            }
+        }
+
+        // Signed in: nothing of another account's, neither seen nor added.
+        let auth = format!("Bearer {}", self.tokens.token(cancel)?);
+        for (table, _, filter) in tables {
+            cancel.check()?;
+            let mine: Vec<serde_json::Value> = {
+                let mut query = vec![("select", "user_id".to_owned()), ("limit", "1".to_owned())];
+                query.extend_from_slice(filter);
+                self.get(table, &query, MAX_JSON, cancel)?.json()?
+            };
+            let Some(me) = mine.first().and_then(|r| r["user_id"].as_str()) else {
+                return Err(CloudError::Protocol("the test row is gone".into()));
+            };
+            let theirs = self
+                .agent
+                .get(self.table(table))
+                .header("apikey", &self.key)
+                .header("Authorization", &auth)
+                .query("select", "user_id")
+                .query("user_id", format!("neq.{me}"))
+                .query("limit", "1");
+            if self.reached(Answer::read(theirs.call(), MAX_JSON)?)?
+                || self.inserted(table, &row(table), Some(&auth))?
+            {
+                return Ok(Some(Exposure::OtherAccounts));
+            }
+        }
+        Ok(None)
+    }
+
+    fn forget_test(&self, id: &BlobId, cancel: &Cancel) -> Result<(), CloudError> {
+        self.delete_upto(id, cancel)?;
+        let url = self.table("azu_profiles");
+        self.send(cancel, MAX_JSON, |agent, auth| {
+            agent
+                .delete(&url)
+                .header("apikey", &self.key)
+                .header("Authorization", auth)
+                .query("profile_id", format!("eq.{}", id.profile_id))
+                .call()
+        })?;
+        Ok(())
     }
 }
 

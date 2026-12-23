@@ -17,8 +17,9 @@ use sha2::{Digest, Sha256};
 use ureq::Agent;
 use ureq::http::Response;
 
+use crate::crypto;
 use crate::drive::{TokenSource, agent};
-use crate::project::{Answer, Grant, ProjectStore};
+use crate::project::{Answer, Exposure, Grant, ProjectStore};
 use crate::{BlobId, Cancel, CloudError, CloudStore, Kind, is_id};
 
 pub const RULES: &str = include_str!("firestore.rules");
@@ -591,28 +592,98 @@ impl<T: TokenSource> CloudStore for FirestoreStore<T> {
 }
 
 impl<T: TokenSource> ProjectStore for FirestoreStore<T> {
-    fn readable_by_strangers(&self, id: &BlobId, cancel: &Cancel) -> Result<bool, CloudError> {
+    fn exposed(&self, id: &BlobId, cancel: &Cancel) -> Result<Option<Exposure>, CloudError> {
         cancel.check()?;
-        let device = self.device(&id.profile_id, &id.device_id)?;
-        let path = format!("{device}/{}/{:020}", id.kind.as_str(), id.seq);
-        let a = Answer::read(
+        let profile = self.profile(&id.profile_id)?;
+        let kind = format!(
+            "{}/{}",
+            self.device(&id.profile_id, &id.device_id)?,
+            id.kind.as_str()
+        );
+        let blob = format!("{kind}/{:020}", id.seq);
+        let body = json!({ "fields": { "body": bytes_field(b"probe") } }).to_string();
+        // Refused is what published rules answer; anything else means they let it through.
+        let open = |a: Answer| match a.status {
+            401 | 403 => Ok(false),
+            200..=299 | 404 | 409 => Ok(true),
+            _ => Err(store_error(&a)),
+        };
+        let read = |path: &str| {
+            Answer::read(
+                self.agent
+                    .get(self.url(path))
+                    .query("key", &self.api_key)
+                    .call(),
+                MAX_JSON,
+            )
+        };
+
+        // Without a sign-in: read, add, delete.
+        if open(read(&blob)?)? || open(read(&profile)?)? {
+            return Ok(Some(Exposure::Strangers));
+        }
+        let probe = format!("{:020}", 1);
+        let added = Answer::read(
             self.agent
-                .get(self.url(&path))
+                .post(self.url(&kind))
+                .header("Content-Type", "application/json")
+                .query("key", &self.api_key)
+                .query("documentId", &probe)
+                .send(body.as_str()),
+            MAX_JSON,
+        )?;
+        if open(added)? {
+            self.remove(&format!("{kind}/{probe}"), cancel)?;
+            return Ok(Some(Exposure::Strangers));
+        }
+        let deleted = Answer::read(
+            self.agent
+                .delete(self.url(&blob))
                 .query("key", &self.api_key)
                 .call(),
             MAX_JSON,
         )?;
-        match a.status {
-            // Refused is what published rules answer.
-            401 | 403 => Ok(false),
-            200..=299 | 404 => Ok(true),
-            _ => Err(store_error(&a)),
+        if open(deleted)? {
+            return Ok(Some(Exposure::Strangers));
         }
+
+        // Signed in: nothing of another account's, neither seen nor added.
+        let others = format!("users/{}/profiles", crypto::new_id()?);
+        let theirs = format!("{others}/{}", id.profile_id);
+        let url = self.url(&theirs);
+        let seen = self.send(cancel, |agent, auth| {
+            agent
+                .get(&url)
+                .header("Authorization", auth)
+                .query("key", &self.api_key)
+                .call()
+        })?;
+        if open(seen)? {
+            return Ok(Some(Exposure::OtherAccounts));
+        }
+        let url = self.url(&others);
+        let fields = json!({ "fields": { "username": { "stringValue": "questline.selftest" } } })
+            .to_string();
+        let added = self.send(cancel, |agent, auth| {
+            agent
+                .post(&url)
+                .header("Authorization", auth)
+                .header("Content-Type", "application/json")
+                .query("key", &self.api_key)
+                .query("documentId", &id.profile_id)
+                .send(fields.as_str())
+        })?;
+        if open(added)? {
+            self.remove(&theirs, cancel)?;
+            return Ok(Some(Exposure::OtherAccounts));
+        }
+        Ok(None)
     }
 
     fn forget_test(&self, id: &BlobId, cancel: &Cancel) -> Result<(), CloudError> {
         self.delete_upto(id, cancel)?;
-        self.remove(&self.device(&id.profile_id, &id.device_id)?, cancel)
+        self.remove(&self.device(&id.profile_id, &id.device_id)?, cancel)?;
+        self.remove(&self.profile(&id.profile_id)?, cancel)
     }
 }
 

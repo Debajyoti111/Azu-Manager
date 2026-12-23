@@ -41,6 +41,8 @@ struct Fake {
     docs: BTreeMap<String, Value>,
     open_to_anyone: bool,
     page_size: usize,
+    /// One rule left too wide: "anon_add", "anon_profiles", "other_read", "other_add".
+    hole: &'static str,
 }
 
 fn fail(status: u16, message: &str) -> Reply {
@@ -62,7 +64,15 @@ fn fake(state: Fake) -> (String, Arc<Mutex<Fake>>) {
             .strip_prefix(&format!("/v1/{ROOT}/"))
             .unwrap()
             .to_owned();
-        if !req.headers.contains_key("authorization") && !db.open_to_anyone {
+        let signed_in = req.headers.contains_key("authorization");
+        let anon_allowed = db.open_to_anyone
+            || (db.hole == "anon_add" && req.method == "POST")
+            || (db.hole == "anon_profiles" && req.method == "GET" && path.split('/').count() == 4);
+        let others = !path.starts_with("users/user1/");
+        let other_allowed = db.open_to_anyone
+            || (db.hole == "other_read" && req.method == "GET")
+            || (db.hole == "other_add" && req.method != "GET");
+        if (!signed_in && !anon_allowed) || (signed_in && others && !other_allowed) {
             return fail(403, "Missing or insufficient permissions.");
         }
         let doc = |name: &str, fields: &Value| json!({ "name": format!("{ROOT}/{name}"), "fields": fields });
@@ -255,6 +265,24 @@ fn the_self_test_refuses_open_rules() {
     let e = self_test(&store(&origin), &Cancel::default(), &retry()).unwrap_err();
     assert!(e.to_string().contains("Anyone with the project key"), "{e}");
     assert!(state.lock().unwrap().docs.is_empty());
+}
+
+#[test]
+fn the_self_test_refuses_each_rule_left_too_wide() {
+    for (hole, says) in [
+        ("anon_add", "Anyone with the project key"),
+        ("anon_profiles", "Anyone with the project key"),
+        ("other_read", "Anyone who signs up"),
+        ("other_add", "Anyone who signs up"),
+    ] {
+        let (origin, state) = fake(Fake {
+            hole,
+            ..Fake::default()
+        });
+        let e = self_test(&store(&origin), &Cancel::default(), &retry()).unwrap_err();
+        assert!(e.to_string().contains(says), "{hole}: {e}");
+        assert!(state.lock().unwrap().docs.is_empty(), "{hole}");
+    }
 }
 
 #[test]

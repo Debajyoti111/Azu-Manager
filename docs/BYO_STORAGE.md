@@ -71,7 +71,7 @@ Connect the second storage while the first is in use. The app asks **Move to ...
 | paused | Resume the Supabase project in its dashboard. |
 | project key, API key | Copy the current key and sign in again. |
 | tables, rules | Run the SQL, or publish the rules, again. |
-| the check without sign-in | The rules let strangers read. Run the SQL or publish the rules exactly as below. |
+| sync stays off | The rules let others read or write. Run the SQL or publish the rules exactly as below. |
 | sign in | The session ended. Sign in again in Developer options. |
 
 ## Setup SQL (Supabase)

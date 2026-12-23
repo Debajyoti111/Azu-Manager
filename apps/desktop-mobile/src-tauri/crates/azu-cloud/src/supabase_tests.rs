@@ -44,6 +44,8 @@ struct Fake {
     /// The server's own row cap.
     max_rows: usize,
     open_to_anyone: bool,
+    /// One rule left too wide: "anon_add", "anon_profiles", "other_read", "other_add".
+    hole: &'static str,
 }
 
 /// Enough of PostgREST for the two tables: eq/gt/lte filters, order, limit, ignore-duplicates.
@@ -55,7 +57,10 @@ fn fake(state: Fake) -> (String, Arc<Mutex<Fake>>) {
         let (path, q) = req.split_query();
         assert_eq!(req.headers["apikey"], KEY);
         let signed_in = req.headers.contains_key("authorization");
-        if !signed_in && !db.open_to_anyone {
+        let anon_allowed = db.open_to_anyone
+            || (db.hole == "anon_add" && req.method == "POST")
+            || (db.hole == "anon_profiles" && path == "/rest/v1/azu_profiles");
+        if !signed_in && !anon_allowed {
             return Reply::json(
                 401,
                 json!({ "code": "42501", "message": "permission denied" }),
@@ -84,6 +89,34 @@ fn fake(state: Fake) -> (String, Arc<Mutex<Fake>>) {
             .collect();
         let limit = q.get("limit").map_or(usize::MAX, |l| l.parse().unwrap());
         let limit = limit.min(if db.max_rows == 0 { 1000 } else { db.max_rows });
+        // The self-test's probes: a row for a user id that is not the caller's.
+        if req.method == "POST"
+            && serde_json::from_slice::<Value>(&req.body)
+                .is_ok_and(|row| row.get("user_id").is_some())
+        {
+            let through = db.open_to_anyone
+                || (signed_in && db.hole == "other_add")
+                || (!signed_in && db.hole == "anon_add");
+            return if through {
+                Reply::json(409, json!({ "code": "23503", "message": "no such user" }))
+            } else {
+                Reply::json(
+                    403,
+                    json!({ "code": "42501", "message": "row-level security" }),
+                )
+            };
+        }
+        if q.get("user_id").is_some() {
+            let rows = if db.hole == "other_read" {
+                json!([{ "user_id": "someone" }])
+            } else {
+                json!([])
+            };
+            return Reply::json(200, rows);
+        }
+        if q.get("select").is_some_and(|s| s == "user_id") {
+            return Reply::json(200, json!([{ "user_id": "me" }]));
+        }
         match (req.method.as_str(), path.as_str()) {
             ("POST", "/rest/v1/azu_blobs") => {
                 assert!(req.headers["prefer"].contains("ignore-duplicates"));
@@ -123,6 +156,12 @@ fn fake(state: Fake) -> (String, Arc<Mutex<Fake>>) {
                     row["username"].as_str().unwrap().into(),
                 );
                 Reply::bytes(201, Vec::new())
+            }
+            ("DELETE", "/rest/v1/azu_profiles") => {
+                if let Some(id) = q.get("profile_id").and_then(|f| f.strip_prefix("eq.")) {
+                    db.profiles.remove(id);
+                }
+                Reply::json(200, json!([]))
             }
             ("GET", "/rest/v1/azu_profiles") => {
                 let rows: Vec<Value> = db
@@ -223,6 +262,25 @@ fn the_self_test_refuses_a_project_anyone_can_read() {
     let e = self_test(&store(&origin), &Cancel::default(), &retry()).unwrap_err();
     assert!(e.to_string().contains("Anyone with the project key"), "{e}");
     assert!(state.lock().unwrap().blobs.is_empty());
+}
+
+#[test]
+fn the_self_test_refuses_each_rule_left_too_wide() {
+    for (hole, says) in [
+        ("anon_add", "Anyone with the project key"),
+        ("anon_profiles", "Anyone with the project key"),
+        ("other_read", "Anyone who signs up"),
+        ("other_add", "Anyone who signs up"),
+    ] {
+        let (origin, state) = fake(Fake {
+            hole,
+            ..Fake::default()
+        });
+        let e = self_test(&store(&origin), &Cancel::default(), &retry()).unwrap_err();
+        assert!(e.to_string().contains(says), "{hole}: {e}");
+        let db = state.lock().unwrap();
+        assert!(db.blobs.is_empty() && db.profiles.is_empty(), "{hole}");
+    }
 }
 
 #[test]
