@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { DeviceInfo } from '../api.js';
 import { useApp } from '../context.js';
+import { QuestPath } from '../components/QuestPath.js';
 import { batteryTipFor } from '../onboarding.js';
 import { useCloudView } from '../sync/cloud-view.js';
 import { SampleHabits } from './SampleHabits.js';
@@ -85,7 +86,7 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
           ))}
         </ol>
         <div className="azu-onb-card" key={step}>
-          {step && <OnbIcon step={step} />}
+          {step === 'habits' ? <QuestPath icon="star" /> : step && <OnbIcon step={step} />}
           {step === 'habits' && (
             <>
               <h1 id="azu-onb-title">Welcome to Questline</h1>

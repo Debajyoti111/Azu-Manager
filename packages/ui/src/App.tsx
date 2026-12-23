@@ -1,10 +1,13 @@
 import type { AzuApi } from './api.js';
-import { AppProvider, useApp } from './context.js';
+import { AppProvider, useApp, useData } from './context.js';
 import { NavigationProvider, useNav, type Overlay, type Tab } from './navigation.js';
 import { ToastProvider } from './components/UndoToast.js';
 import { ConfirmProvider } from './components/Confirm.js';
 import { Avatar, useAvatar } from './components/Avatar.js';
 import { AccountMenu } from './components/AccountMenu.js';
+import { Hud } from './components/Hud.js';
+import { Icon } from './components/Icon.js';
+import { Dial } from './components/Dial.js';
 import { Intro } from './components/Intro.js';
 import { HabitsScreen } from './screens/HabitsScreen.js';
 import { InboxScreen } from './screens/InboxScreen.js';
@@ -21,17 +24,7 @@ import { NewProjectSheet } from './sheets/NewProjectSheet.js';
 import { QuickAddSheet } from './sheets/QuickAddSheet.js';
 import { TaskEditorSheet } from './sheets/TaskEditorSheet.js';
 import { Onboarding } from './sheets/Onboarding.js';
-import { useEffect, useState } from 'react';
-
-/** 24px stroke icons; decorative, so the label carries the name. */
-const ICONS: Record<Tab, string> = {
-  today:
-    'M4 7h16M4 7v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7M4 7V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1M8 2v4M16 2v4M9 14l2 2 4-4',
-  habits: 'M12 21a9 9 0 1 1 9-9M12 7v5l3 2M17 17l2 2 3-4',
-  projects: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
-  notes: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5',
-  profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
-};
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const TABS: readonly { tab: Tab; label: string }[] = [
   { tab: 'today', label: 'Today' },
@@ -43,12 +36,15 @@ const TABS: readonly { tab: Tab; label: string }[] = [
 ];
 
 /** The + button makes the thing the current tab lists. */
-const ADD: Record<Exclude<Tab, 'profile'>, { label: string; overlay: Overlay }> = {
+const ADD: Record<Tab, { label: string; overlay: Overlay }> = {
   today: { label: 'Add task', overlay: { kind: 'quickAdd' } },
   habits: { label: 'Add habit', overlay: { kind: 'quickAdd', habit: true } },
   projects: { label: 'Add project', overlay: { kind: 'newProject' } },
   notes: { label: 'Add note', overlay: { kind: 'note' } },
+  profile: { label: 'Add task', overlay: { kind: 'quickAdd' } },
 };
+
+const placeOf = (tab: Tab): number => TABS.findIndex((t) => t.tab === tab);
 
 function OverlayView({
   overlay,
@@ -117,7 +113,13 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
     };
   }, [api]);
   const covered = nav.stack.length > 0;
-  const add = nav.tab === 'profile' ? null : ADD[nav.tab];
+  // Which way the new tab comes in from: the side its button is on.
+  const [shown, setShown] = useState<{ tab: Tab; from: 'left' | 'right' | null }>({
+    tab: nav.tab,
+    from: null,
+  });
+  if (shown.tab !== nav.tab)
+    setShown({ tab: nav.tab, from: placeOf(nav.tab) > placeOf(shown.tab) ? 'right' : 'left' });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Escape closes the top sheet or screen, as the back gesture does on Android.
@@ -156,49 +158,90 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
   return (
     <div className="azu-app">
       {/* Kept mounted under overlays so scroll position survives; hidden from assistive tech. */}
-      <main className="azu-main" aria-hidden={covered} inert={covered}>
+      <main
+        className="azu-main"
+        data-from={shown.from ?? undefined}
+        aria-hidden={covered}
+        inert={covered}
+      >
         {nav.tab === 'today' && <TodayScreen />}
         {nav.tab === 'habits' && <HabitsScreen />}
         {nav.tab === 'projects' && <ProjectsScreen />}
         {nav.tab === 'notes' && <NotesScreen />}
         {nav.tab === 'profile' && <ProgressScreen version={appVersion} asTab />}
       </main>
-      <nav className="azu-tabs" aria-label="Main" aria-hidden={covered} inert={covered}>
-        <div className="azu-brand" aria-hidden="true">
-          <span className="azu-brand-mark">Q</span>
-          Questline
-        </div>
-        {TABS.map(({ tab, label }) =>
-          tab === 'profile' ? (
-            <ProfileMenuTab key={tab} />
-          ) : (
-            <TabButton key={tab} tab={tab} label={label} />
-          ),
-        )}
-      </nav>
-      {add && (
-        <div className="azu-fab-dock" aria-hidden={covered} inert={covered}>
-          <span className="azu-fab-halo" aria-hidden="true" />
-          <button
-            type="button"
-            className="azu-fab"
-            aria-label={add.label}
-            title={add.label}
-            onClick={() => {
-              nav.open(add.overlay);
-            }}
+      <TabBar covered={covered} />
+      {[...nav.stack, ...(nav.leaving ? [nav.leaving] : [])].map((o, i) => {
+        const gone = o === nav.leaving;
+        return (
+          <div
+            key={o.id}
+            className={`azu-overlay${gone ? ' is-leaving' : ''}`}
+            inert={gone || i < nav.stack.length - 1}
+            aria-hidden={gone || undefined}
           >
-            +
-          </button>
-        </div>
-      )}
-      {nav.stack.map((o, i) => (
-        <div key={i} className="azu-overlay" inert={i < nav.stack.length - 1}>
-          <OverlayView overlay={o} appVersion={appVersion} />
-        </div>
-      ))}
+            <OverlayView overlay={o.overlay} appVersion={appVersion} />
+          </div>
+        );
+      })}
+      <Hud />
       {intro && <Intro />}
     </div>
+  );
+}
+
+/** The bar at the bottom on phones, the sidebar on wide screens. + makes what the tab lists. */
+function TabBar({ covered }: { readonly covered: boolean }) {
+  const nav = useNav();
+  const add = ADD[nav.tab];
+  const bar = useRef<HTMLElement>(null);
+  const glow = useRef<HTMLSpanElement>(null);
+  // One lit shape slides between the tabs. Measured, so it fits both layouts and any text size.
+  useLayoutEffect(() => {
+    const place = () => {
+      const at = bar.current?.querySelector<HTMLElement>('[data-tab][aria-current="page"]');
+      const g = glow.current;
+      if (!g) return;
+      g.style.opacity = at ? '1' : '0';
+      if (!at) return;
+      g.style.width = `${String(at.offsetWidth)}px`;
+      g.style.height = `${String(at.offsetHeight)}px`;
+      g.style.transform = `translate(${String(at.offsetLeft)}px, ${String(at.offsetTop)}px)`;
+    };
+    place();
+    if (typeof ResizeObserver !== 'function' || !bar.current) return;
+    const watch = new ResizeObserver(place);
+    watch.observe(bar.current);
+    return () => {
+      watch.disconnect();
+    };
+  }, [nav.tab]);
+  const tabs = TABS.filter((t) => t.tab !== 'profile').map(({ tab, label }) => (
+    <TabButton key={tab} tab={tab} label={label} />
+  ));
+  return (
+    <nav ref={bar} className="azu-tabs" aria-label="Main" aria-hidden={covered} inert={covered}>
+      <span ref={glow} className="azu-tab-glow" aria-hidden="true" />
+      <div className="azu-brand" aria-hidden="true">
+        <span className="azu-brand-mark">Q</span>
+        Questline
+      </div>
+      {tabs.slice(0, 2)}
+      <button
+        type="button"
+        className="azu-fab"
+        aria-label={add.label}
+        title={add.label}
+        onClick={() => {
+          nav.open(add.overlay);
+        }}
+      >
+        <Icon name="plus" />
+        <span className="azu-fab-label">{add.label}</span>
+      </button>
+      {tabs.slice(2)}
+      <ProfileMenuTab />
+    </nav>
   );
 }
 
@@ -207,9 +250,11 @@ function ProfileMenuTab() {
   const nav = useNav();
   const { api } = useApp();
   const avatar = useAvatar();
+  const stats = useData((a) => a.stats(), 'stats');
+  const s = stats.state === 'ready' ? stats.data : null;
   return (
     <AccountMenu
-      className="azu-tab"
+      className="azu-tab azu-tab-me"
       current={nav.tab === 'profile'}
       placement="up"
       label={`${api.profile().nickname}: profiles and settings`}
@@ -217,49 +262,39 @@ function ProfileMenuTab() {
         nav.setTab('profile');
       }}
     >
-      {avatar.kind !== 'none' ? (
-        <Avatar pref={avatar} size="sm" />
-      ) : (
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d={ICONS.profile} />
-        </svg>
-      )}
-      <span className="azu-tab-name">{api.profile().nickname}</span>
+      <Dial
+        done={s?.xpIntoLevel ?? 0}
+        total={s?.xpForNextLevel ?? 1}
+        smooth
+        label={`Level ${String(s?.level ?? 1)} progress`}
+      >
+        {avatar.kind !== 'none' ? <Avatar pref={avatar} size="sm" /> : (s?.level ?? 1)}
+      </Dial>
+      <span className="azu-tab-who">
+        <span className="azu-tab-name">{api.profile().nickname}</span>
+        {s && (
+          <span className="azu-muted">
+            Level {s.level} · {s.xpIntoLevel} of {s.xpForNextLevel} XP
+          </span>
+        )}
+      </span>
     </AccountMenu>
   );
 }
 
 function TabButton({ tab, label }: { readonly tab: Tab; readonly label: string }) {
   const nav = useNav();
-  const current = nav.tab === tab;
   return (
     <button
       type="button"
       className="azu-tab"
-      aria-current={current ? 'page' : undefined}
+      data-tab={tab}
+      aria-current={nav.tab === tab ? 'page' : undefined}
       onClick={() => {
         nav.setTab(tab);
       }}
     >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d={ICONS[tab]} />
-      </svg>
+      <Icon name={tab} />
       {label}
     </button>
   );

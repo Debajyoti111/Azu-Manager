@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { EntityId, Task } from '@azu/core';
 import { useData } from '../context.js';
 
@@ -38,9 +39,12 @@ export function projectHue(id: EntityId): string {
 export function Lens({
   value,
   onChange,
+  children,
 }: {
   readonly value: LensValue;
   readonly onChange: (v: LensValue) => void;
+  /** Shortcuts shown after the two fixed choices. */
+  readonly children?: ReactNode;
 }) {
   const projects = useData((a) => a.projects(), 'lens-projects');
   const projectId = value.kind === 'project' ? value.id : null;
@@ -54,13 +58,6 @@ export function Lens({
   return (
     <div className="azu-lens">
       <div className="azu-lens-row" role="group" aria-label="Show tasks from">
-        <span className="azu-lens-label" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <circle cx="11" cy="11" r="6" />
-            <path d="m20 20-4.5-4.5" />
-          </svg>
-          Lens
-        </span>
         <button
           type="button"
           className="azu-chip"
@@ -82,6 +79,7 @@ export function Lens({
         >
           Habits
         </button>
+        {children}
         {list.map((p) => (
           <button
             key={p.project.id}
