@@ -10,6 +10,7 @@ import type {
   SyncCounts,
 } from '../api.js';
 import { useApp } from '../context.js';
+import { PasswordFirst } from './PasswordFirst.js';
 import { pendingText, providerName, useCloudView } from './cloud-view.js';
 import { MovePanel } from './MovePanel.js';
 import { SecretAsk } from './SecretAsk.js';
@@ -67,9 +68,7 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
 
   if (view.state === 'loading' || view.state === 'unavailable') return null;
 
-  const blocked = api.profile().hasPassword
-    ? null
-    : 'First set a password for this profile, in Account.';
+  const blocked = !api.profile().hasPassword;
   const provider = view.provider ?? 'drive';
   const where = providerName(provider);
   const short = provider === 'drive' ? 'Drive' : where;
@@ -191,17 +190,22 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
 
       {step.kind === 'idle' && view.state === 'disconnected' && driveMissing && (
         <p className="azu-muted">
-          To sync online, use your own Supabase or Firebase project under Developer options.
+          To sync online, use your own Supabase or Firebase project: turn on Developer options at
+          the bottom of Settings.
         </p>
       )}
       {step.kind === 'idle' && view.state === 'disconnected' && !driveMissing && (
         <>
           <p className="azu-lead">Keep your phone and PC the same. Encrypted before it leaves.</p>
-          <div className="azu-form">
-            <button type="button" className="azu-button" onClick={connect}>
-              Sign in with Google
-            </button>
-          </div>
+          {blocked ? (
+            <PasswordFirst why="Set a password for this profile first. Then sign in with Google here." />
+          ) : (
+            <div className="azu-form">
+              <button type="button" className="azu-button" onClick={connect}>
+                Sign in with Google
+              </button>
+            </div>
+          )}
         </>
       )}
 
@@ -221,7 +225,7 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
             </div>
           ) : (
             <p className="azu-callout" role="note">
-              Open Developer options below. The project is already filled in.
+              Turn on Developer options at the bottom of Settings. The project is already filled in.
             </p>
           )}
           {more(disconnect)}
@@ -233,9 +237,7 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
           <p className="azu-lead">One more step to start syncing.</p>
           <p className="azu-muted azu-cloud-account">Signed in as {view.account}</p>
           {blocked ? (
-            <p className="azu-callout" role="note">
-              {blocked}
-            </p>
+            <PasswordFirst why="Set a password for this profile first. Then finish the setup here." />
           ) : (
             <div className="azu-form">
               <button type="button" className="azu-button" onClick={look}>

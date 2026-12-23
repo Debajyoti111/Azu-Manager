@@ -801,9 +801,11 @@ async fn operation<R: Runtime, T: Send + 'static>(
 pub struct CloudStatus {
     /// "unavailable", "disconnected", "signinNeeded", "connected" or "ready".
     state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
     account: Option<String>,
     /// The data key is already here, so no code or key is needed.
     joined: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     device_id: Option<String>,
     provider: &'static str,
     /// Public values only.

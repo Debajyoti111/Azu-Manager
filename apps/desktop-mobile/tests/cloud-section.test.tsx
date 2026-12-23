@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   AppProvider,
+  AzuApp,
   CloudSection,
+  ConfirmProvider,
   DeveloperSection,
   type CloudSyncApi,
   type CloudView,
@@ -148,7 +150,24 @@ describe('CloudSection', () => {
   it('asks for a password first on an open profile', async () => {
     await show(fake(setup).cloud, false);
     expect(screen.queryByRole('button', { name: 'Finish setup' })).toBeNull();
-    expect(screen.getByText(/set a password for this profile/)).toBeTruthy();
+    expect(screen.getByText(/Set a password for this profile first/)).toBeTruthy();
+  });
+
+  it('shows a profile without a password one next step, and no Disconnect', async () => {
+    const { cloud, calls } = fake({ state: 'disconnected' });
+    await show(cloud, false);
+    expect(screen.queryByText(/Signed in as/)).toBeNull();
+    expect(screen.queryByText('Disconnect')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign in with Google' })).toBeNull();
+    // The button opens the password form that Account has higher up in Settings.
+    const target = document.body.appendChild(document.createElement('button'));
+    target.id = 'azu-set-password';
+    let opened = 0;
+    target.addEventListener('click', () => (opened += 1));
+    click('Set a password');
+    target.remove();
+    expect(opened).toBe(1);
+    expect(calls).toEqual([]);
   });
 
   it('shows a new sync key once and waits for it to be saved', async () => {
@@ -346,15 +365,44 @@ describe('CloudSection', () => {
   });
 });
 
+describe('Onboarding', () => {
+  const reachSync = async (hasPassword: boolean) => {
+    const { api } = await testApi(undefined, { onboarded: false });
+    const profile = { ...api.profile(), hasPassword };
+    const { cloud } = fake({ state: 'disconnected' });
+    render(<AzuApp api={{ ...api, cloud, profile: () => profile }} appVersion="t" />);
+    await screen.findByRole('heading', { name: 'Welcome to Questline' });
+    click('Skip');
+  };
+
+  it('does not offer or claim a Google sign-in on a profile without a password', async () => {
+    await reachSync(false);
+    await screen.findByRole('heading', { name: 'Sync your devices later' });
+    expect(screen.queryByText(/You are signed in/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+  });
+
+  it('offers the Google sign-in on a profile with a password', async () => {
+    await reachSync(true);
+    await screen.findByRole('heading', { name: 'Sign in with Google to sync' });
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy();
+  });
+});
+
 describe('DeveloperSection', () => {
-  const open = async (cloud: CloudSyncApi) => {
+  const open = async (cloud: CloudSyncApi, on = true) => {
     const { api } = await testApi();
+    api.setDeveloperOptions(on);
     const profile = { ...api.profile(), hasPassword: true };
     render(
       <AppProvider api={{ ...api, cloud, profile: () => profile }} now={() => 0}>
-        <DeveloperSection />
+        <ConfirmProvider>
+          <DeveloperSection />
+        </ConfirmProvider>
       </AppProvider>,
     );
+    return api;
   };
   const type = (label: string, value: string) => {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -364,6 +412,34 @@ describe('DeveloperSection', () => {
   it('is absent where there is no online sync', async () => {
     await open(fake({ state: 'unavailable' }).cloud);
     expect(screen.queryByText('Developer options')).toBeNull();
+  });
+
+  it('is off at first and turns on only after a yes', async () => {
+    const api = await open(fake({ state: 'disconnected' }).cloud, false);
+    const toggle = screen.getByRole<HTMLInputElement>('switch');
+    expect(toggle.checked).toBe(false);
+    expect(screen.queryByLabelText('Project URL')).toBeNull();
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByText('Cancel'));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(api.developerOptions()).toBe(false);
+    fireEvent.click(toggle);
+    click('Turn on');
+    await screen.findByLabelText('Project URL');
+    expect(api.developerOptions()).toBe(true);
+  });
+
+  it('turning it off hides the form and leaves a storage in use alone', async () => {
+    const project = { provider: 'supabase', url, key: 'sb_publishable_0123456789abcdef' } as const;
+    const { cloud, calls } = fake(ready({ provider: 'supabase', project }));
+    const api = await open(cloud);
+    fireEvent.click(screen.getByRole('switch'));
+    expect(await screen.findByText(/Still syncing with Supabase/)).toBeTruthy();
+    expect(screen.queryByLabelText('Project URL')).toBeNull();
+    expect(api.developerOptions()).toBe(false);
+    expect(calls).toEqual([]);
   });
 
   it('refuses a secret key and clears the field', async () => {

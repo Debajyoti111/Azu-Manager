@@ -7,7 +7,7 @@ Questline encrypts everything before it leaves the device. Your project holds bl
 ## Before you start
 
 - Set a password for your profile (Account).
-- Open **Settings → Developer options**. The copy buttons there give the same text as the end of this page.
+- Open **Settings** and turn on **Developer options** at the bottom. Turning it off later only hides the form; a storage in use keeps syncing. The copy buttons there give the same text as the end of this page.
 
 ## Supabase
 

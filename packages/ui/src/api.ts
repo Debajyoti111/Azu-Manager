@@ -582,6 +582,9 @@ export interface AzuApi {
   /** A UI preference on this device; not synced. */
   theme(): ThemePref;
   setTheme(t: ThemePref): void;
+  /** Whether this profile shows Developer options in Settings; off until switched on. */
+  developerOptions(): boolean;
+  setDeveloperOptions(on: boolean): void;
   /** The open account: name, picture, style. */
   profile(): AccountProfile;
   updateProfile(patch: ProfilePatch): Promise<AccountResult>;

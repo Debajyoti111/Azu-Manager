@@ -110,7 +110,8 @@ export type CloudNativeStatus = {
   readonly keyState?: 'active' | 'pending' | 'none' | 'unknown';
   readonly keyNotice?: 'lost' | 'changed' | null;
 } & (
-  | { readonly state: 'unavailable' | 'disconnected' }
+  | { readonly state: 'unavailable' }
+  | { readonly state: 'disconnected' }
   | { readonly state: 'signinNeeded'; readonly account: string }
   | { readonly state: 'connected'; readonly account: string; readonly joined: boolean }
   | { readonly state: 'ready'; readonly account: string; readonly deviceId: string }
@@ -363,7 +364,8 @@ export function createCloudSync(deps: {
       ...(movingTo ? { switchingTo: movingTo } : {}),
       ...(left ? { moved: left.message } : {}),
     };
-    if (!('account' in s)) {
+    // By name, never by which fields are present: the native side may send an empty `account`.
+    if (s.state === 'unavailable' || s.state === 'disconnected') {
       show({ ...place, state: s.state });
     } else if (s.state === 'signinNeeded') {
       show({ ...place, state: 'signin_needed', account: s.account });

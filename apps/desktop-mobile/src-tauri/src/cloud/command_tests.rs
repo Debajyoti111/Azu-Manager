@@ -140,3 +140,20 @@ fn errors_name_the_storage_in_use() {
     let e = CloudCmdError::from(CloudError::Unauthorized).worded("Firebase");
     assert_eq!(e.message, "Sign in to Firebase again to keep syncing.");
 }
+
+/// A new profile has nothing linked, and the webview must not see an account field at all:
+/// an empty one once read as "signed in".
+#[test]
+fn an_unlinked_profile_reports_no_account() {
+    let tmp = tempfile::tempdir().unwrap();
+    let f = files(tmp.path());
+    let status = serde_json::to_value(status_of(&f, true).unwrap()).unwrap();
+    assert_eq!(status["state"], "disconnected");
+    assert!(status.get("account").is_none());
+    assert!(status.get("deviceId").is_none());
+
+    f.save_remote(&remote(None, "me")).unwrap();
+    let status = serde_json::to_value(status_of(&f, true).unwrap()).unwrap();
+    assert_eq!(status["state"], "connected");
+    assert_eq!(status["account"], "me@example.test");
+}
