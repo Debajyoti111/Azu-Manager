@@ -160,7 +160,7 @@ const plugins = [
       wrappingInputRule(/^\[ ?\]\s$/, nodes.check),
       wrappingInputRule(/^>\s$/, nodes.quote),
       textblockTypeInputRule(/^(#{1,3})\s$/, nodes.heading, (m) => ({ level: m[1]?.length ?? 1 })),
-      textblockTypeInputRule(/^```$/, nodes.code),
+      textblockTypeInputRule(/^```$/, nodes.code_block),
     ],
   }),
   keymap({

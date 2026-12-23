@@ -93,6 +93,13 @@ function Diary({
   });
   const [fresh, setFresh] = useState(start.fresh);
   const [current, setCurrent] = useState(start.key);
+  // The id a new page got. The page under it stays until the list has it.
+  const [made, setMade] = useState<EntityId | null>(null);
+  if (made !== null && stored.some((p) => p.id === made)) {
+    setMade(null);
+    setFresh(false);
+    if (current === 'new') setCurrent(made);
+  }
   const [editing, setEditing] = useState<string | null>(start.edit ? start.key : null);
   const [mode, setMode] = useState<'pages' | 'scroll'>('pages');
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' });
@@ -142,15 +149,12 @@ function Diary({
     setEditing('new');
   };
   /** Back to reading. The page it was on is stored by now, or was left empty. */
-  const doneWriting = async (flush: () => Promise<void>, id: () => EntityId | undefined) => {
-    await flush();
+  const doneWriting = async (flush: () => Promise<EntityId | undefined>) => {
+    const id = await flush();
     refresh();
-    const made = id();
     if (editing === 'new') {
-      if (made !== undefined) {
-        setCurrent(made);
-        setFresh(false);
-      } else if (stored.length > 0) {
+      if (id !== undefined) setMade(id);
+      else if (stored.length > 0) {
         setFresh(false);
         setCurrent(stored.at(-1)?.id ?? 'new');
       }
@@ -187,7 +191,7 @@ function Diary({
           diaryId={diary.id}
           page={p}
           onState={setSaveState}
-          onDone={(flush, id) => void doneWriting(flush, id)}
+          onDone={(flush) => void doneWriting(flush)}
         />
       ) : (
         <PageView
@@ -294,7 +298,9 @@ function Diary({
         </ol>
       ) : (
         <div className="azu-open-book" {...swipes}>
-          <div className={`azu-spread${wide ? ' is-wide' : ''}`}>
+          <div
+            className={`azu-spread${wide ? ' is-wide' : ''}${turn?.dir === -1 ? ' is-turning-back' : ''}`}
+          >
             {spread.map((p, i) => sheet(p, first + i))}
             {wide && spread.length === 1 && (
               <div className="azu-page azu-page-blank" aria-hidden="true" />
@@ -433,7 +439,7 @@ function PageEditor({
   readonly diaryId: EntityId;
   readonly page: Page;
   readonly onState: (s: SaveState) => void;
-  readonly onDone: (flush: () => Promise<void>, id: () => EntityId | undefined) => void;
+  readonly onDone: (flush: () => Promise<EntityId | undefined>) => void;
 }) {
   const { api } = useApp();
   const nav = useNav();
@@ -442,14 +448,10 @@ function PageEditor({
   const [blocks] = useState(() => (note ? noteBlocks(note) : []));
   const [date, setDate] = useState<CivilDate>(dateOf(page));
   const body = useRef<HTMLDivElement>(null);
-  const { state, saved } = log;
-  const id = useRef<EntityId | undefined>(note?.id);
+  const { state } = log;
   useEffect(() => {
     onState(state);
   }, [onState, state]);
-  useEffect(() => {
-    id.current = saved?.id;
-  }, [saved]);
   return (
     <div className="azu-page-in">
       <div className="azu-page-head">
@@ -471,7 +473,7 @@ function PageEditor({
           type="button"
           className="azu-button"
           onClick={() => {
-            onDone(log.flush, () => id.current);
+            onDone(log.flush);
           }}
         >
           Done

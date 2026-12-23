@@ -45,7 +45,7 @@ function blockNode(b: RichBlock): Node {
         b.paragraphs.map((p) => nodes.paragraph.create(null, inline(p))),
       );
     case 'code':
-      return nodes.code.create(null, b.text ? schema.text(b.text) : null);
+      return nodes.code_block.create(null, b.text ? schema.text(b.text) : null);
     case 'divider':
       return nodes.divider.create();
     case 'picture':
@@ -95,7 +95,7 @@ export function toBlocks(doc: Node): RichBlock[] {
         return { type: 'heading', level: n.attrs['level'] as 1 | 2 | 3, spans: spansOf(n) };
       case nodes.quote:
         return { type: 'quote', paragraphs: children(n).map(spansOf) };
-      case nodes.code:
+      case nodes.code_block:
         return { type: 'code', text: n.textContent };
       case nodes.divider:
         return { type: 'divider' };

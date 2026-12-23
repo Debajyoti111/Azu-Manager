@@ -30,11 +30,12 @@ export const monthYear = (d: CivilDate): string => {
   return `${MONTHS[month - 1] ?? ''} ${String(year)}`;
 };
 
-/** "23 Dec", with the year when it is another one than today's. */
+/** "23 Dec", with the year when the day is too far away to be sure which one is meant. */
 export function shortDate(d: CivilDate, today: CivilDate): string {
   const { year, month, day } = civilDateParts(d);
+  const near = Math.abs(diffDays(today, d)) < 180;
   const text = `${String(day)} ${(MONTHS[month - 1] ?? '').slice(0, 3)}`;
-  return year === civilDateParts(today).year ? text : `${text} ${String(year)}`;
+  return near ? text : `${text} ${String(year)}`;
 }
 
 /** "Today", "Yesterday", a weekday within the last week, then the date. */

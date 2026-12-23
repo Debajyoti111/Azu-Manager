@@ -4611,9 +4611,17 @@ body {
 }
 
 /* A habit that rests today: a quiet red, never an alarm. */
+/* Floats, so with very large text the name goes below it instead of being squeezed. */
+.azu-habit-name.is-resting {
+  display: block;
+  padding-right: 0;
+}
+.azu-habit-name.is-resting > :not(.azu-rest-pill) {
+  display: block;
+}
 .azu-rest-pill {
-  flex: none;
-  align-self: center;
+  float: right;
+  margin-left: 0.75rem;
   padding: 0.375rem 0.625rem;
   background: color-mix(in srgb, var(--azu-danger) 12%, var(--azu-raised));
   color: var(--azu-soft-red);
@@ -4913,7 +4921,11 @@ body {
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: linear-gradient(transparent 15%, var(--azu-surface));
+  background: linear-gradient(
+    transparent 10%,
+    color-mix(in srgb, var(--azu-surface) 82%, transparent) 62%,
+    var(--azu-surface) 88%
+  );
 }
 .has-cover > .azu-project-title {
   position: absolute;
@@ -5038,11 +5050,11 @@ body {
   position: relative;
   min-height: 10rem;
 }
-.azu-road-map svg {
+.azu-road-map > svg {
   position: absolute;
   inset: 0 auto auto 0;
 }
-.azu-road-map path {
+.azu-road-map > svg path {
   fill: none;
   stroke-width: 3;
 }
@@ -5320,6 +5332,7 @@ body {
 .azu-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 100%;
   gap: 0.375rem;
   height: 5rem;
   margin-bottom: 0.5rem;
@@ -5590,6 +5603,7 @@ body {
 }
 .azu-note-columns > ul {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.625rem;
 }
 .azu-note-card {
@@ -5763,8 +5777,22 @@ body {
 .azu-pin-button[aria-pressed='true'] {
   color: var(--azu-gold);
 }
+.azu-log {
+  display: flex;
+  flex-direction: column;
+}
+.azu-log-page,
+.azu-log-body,
+.azu-page-in,
+.azu-write,
+.azu-write > div:first-child {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
 .azu-log-page {
   box-sizing: border-box;
+  width: 100%;
   max-width: 44rem;
   margin: 0 auto;
   padding: 0.5rem 1.125rem 0;
@@ -5968,8 +5996,9 @@ body {
   letter-spacing: 0.01em;
 }
 .azu-editor {
-  min-height: 45dvh;
-  padding-bottom: 6rem;
+  flex: 1 0 auto;
+  min-height: 8rem;
+  padding-bottom: 2rem;
   outline: none;
   white-space: pre-wrap;
 }
@@ -6073,10 +6102,6 @@ body {
 }
 
 /* The editor's tools: at the foot, over the keyboard; at the top on a wide screen */
-.azu-write {
-  display: flex;
-  flex-direction: column;
-}
 .azu-tools {
   position: sticky;
   z-index: 6;
@@ -6203,7 +6228,9 @@ body {
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  perspective: 120rem;
+  overflow: clip;
+  overflow-clip-margin: 1rem;
+  perspective: 240rem;
   /* Edges of the pages below. */
   box-shadow:
     0.25rem 0.25rem 0 -1px var(--azu-line),
@@ -6217,9 +6244,6 @@ body {
   min-width: 0;
   padding: 1rem 1rem 0.5rem 1.375rem;
   background: linear-gradient(90deg, var(--azu-hue) 0.4375rem, var(--azu-raised) 0.4375rem);
-}
-.azu-page-in {
-  flex: 1;
 }
 .is-writing .azu-page {
   padding-bottom: 0;
@@ -6306,25 +6330,47 @@ body {
   grid-template-columns: inherit;
   overflow: hidden;
   transform-origin: left;
-  backface-visibility: hidden;
   animation: azu-page-turn 380ms cubic-bezier(0.45, 0.05, 0.4, 1) forwards;
 }
-.azu-turning.is-back {
-  animation-name: azu-page-back;
+.is-turning-back > .azu-turning {
+  z-index: 0;
+  animation: none;
+}
+.is-turning-back > .azu-page {
+  z-index: 1;
+  transform-origin: left;
+  animation: azu-page-turn 380ms cubic-bezier(0.45, 0.05, 0.4, 1) reverse backwards;
+}
+/* An open book turns one page around the spine; the other side lies still. */
+.is-wide > .azu-turning {
+  animation: none;
+}
+.is-wide > .azu-turning > .azu-page:first-child {
+  visibility: hidden;
+}
+.is-wide > .azu-turning > .azu-page:nth-child(2) {
+  transform-origin: left;
+  animation: azu-page-turn 380ms cubic-bezier(0.45, 0.05, 0.4, 1) forwards;
+}
+.is-wide.is-turning-back > .azu-turning > .azu-page {
+  visibility: visible;
+  animation: none;
+}
+.is-wide.is-turning-back > .azu-page:first-child {
+  transform-origin: right;
+  animation-name: azu-page-over;
+}
+.is-wide.is-turning-back > .azu-page:nth-child(2) {
+  animation: none;
 }
 @keyframes azu-page-turn {
-  70% {
-    opacity: 1;
-  }
   to {
-    opacity: 0;
-    transform: rotateY(-92deg);
+    transform: rotateY(-90deg);
   }
 }
-@keyframes azu-page-back {
+@keyframes azu-page-over {
   to {
-    opacity: 0;
-    transform: translateX(12%);
+    transform: rotateY(90deg);
   }
 }
 .azu-pager {
@@ -6403,6 +6449,7 @@ body {
   flex-direction: column;
 }
 .azu-viewer-stage {
+  position: relative;
   flex: 1;
   display: grid;
   place-items: center;
@@ -6414,8 +6461,8 @@ body {
   cursor: zoom-in;
 }
 .azu-viewer-stage .azu-picture-box {
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 0;
   max-height: none;
   aspect-ratio: auto !important;
   background: none;
@@ -6426,6 +6473,7 @@ body {
   cursor: zoom-out;
 }
 .azu-viewer-stage.is-large .azu-picture-box {
+  position: static;
   width: 250%;
   max-width: none;
   height: auto;
@@ -6433,6 +6481,8 @@ body {
 
 @media (min-width: 840px) {
   .azu-screen-layer > .azu-log-head {
+    box-sizing: border-box;
+    width: 100%;
     max-width: none;
     padding: 0.75rem 1rem;
   }
@@ -6568,6 +6618,9 @@ body {
   }
   .azu-turning {
     display: none;
+  }
+  .is-turning-back > .azu-page {
+    animation: none !important;
   }
   .azu-book,
   .azu-project > .azu-cover,

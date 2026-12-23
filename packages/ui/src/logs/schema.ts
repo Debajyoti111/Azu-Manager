@@ -36,7 +36,7 @@ export const schema = new Schema({
       parseDOM: [{ tag: 'blockquote' }],
       toDOM: () => ['blockquote', 0],
     },
-    code: {
+    code_block: {
       group: 'block',
       content: 'text*',
       marks: '',

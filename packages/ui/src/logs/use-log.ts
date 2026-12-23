@@ -83,11 +83,13 @@ export function useLog(note: Note | null, start: Omit<NoteDraft, 'title'>) {
     }
   }, [api]);
 
-  const flush = useCallback((): Promise<void> => {
+  /** Stores what is waiting. Resolves the log's id, or undefined when nothing was written. */
+  const flush = useCallback(async (): Promise<EntityId | undefined> => {
     const n = now.current;
     clearTimeout(n.timer);
     n.saves = n.saves.then(() => (n.dirty ? write() : undefined));
-    return n.saves;
+    await n.saves;
+    return n.id;
   }, [write]);
 
   const touch = useCallback(

@@ -82,7 +82,8 @@ function HabitCard({ habit }: { readonly habit: HabitView }) {
           nav.open({ kind: 'editor', taskId: task.id });
         }}
       >
-        <span className="azu-habit-name">
+        <span className={`azu-habit-name${rests ? ' is-resting' : ''}`}>
+          {rests && <span className="azu-rest-pill">Not due today</span>}
           <span className="azu-row-title">
             {task.title}
             {paused ? ' (paused)' : ''}
@@ -119,7 +120,6 @@ function HabitCard({ habit }: { readonly habit: HabitView }) {
           </span>
         </span>
       </button>
-      {rests && <span className="azu-rest-pill">Not due today</span>}
       {today && !paused && (done || today.state === 'open') && (
         <button
           type="button"
