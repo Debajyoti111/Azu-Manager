@@ -537,7 +537,8 @@ describe('from beta 9', () => {
     const [change] = (await allChanges(env.db)).filter((c) => c.entityType === 'project');
     if (!change) throw new Error('no project');
     const hlc = '2796819733543-0000-abcd';
-    const { cover_id: _c, attachments_on: _a, diaries_on: _d, ...row } = change.row;
+    const added = ['cover_id', 'attachments_on', 'diaries_on'];
+    const row = Object.fromEntries(Object.entries(change.row).filter(([k]) => !added.includes(k)));
     await applyRemoteChanges(env.db, [
       { ...change, hlc, row: { ...row, title: 'Renamed', hlc }, fields: { title: hlc } },
     ]);

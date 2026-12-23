@@ -94,6 +94,19 @@ describe('rich text', () => {
     );
   });
 
+  it('writes a line with outer spaces the same way the second time', () => {
+    for (const text of ['a~ ', ' ~a', 'a* ', 'a_ \n']) {
+      const md = toMarkdown([
+        {
+          type: 'list',
+          kind: 'bullet',
+          items: [{ spans: [{ text, marks: {} }], checked: false, children: [] }],
+        },
+      ]);
+      expect(toMarkdown(parseMarkdown(md))).toBe(md);
+    }
+  });
+
   it('gives back every document it wrote', () => {
     const text = fc
       .array(

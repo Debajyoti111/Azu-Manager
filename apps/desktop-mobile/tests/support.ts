@@ -57,18 +57,24 @@ export async function testApi(
     exec: (sql, params = []) =>
       Promise.resolve({ changes: Number(raw.prepare(sql).run(...(params as SqlValue[])).changes) }),
   };
+  let tail: Promise<unknown> = Promise.resolve();
   const db: SqliteExecutor = {
     ...runner,
-    async transaction(fn) {
-      raw.exec('BEGIN IMMEDIATE');
-      try {
-        const r = await fn(runner);
-        raw.exec('COMMIT');
-        return r;
-      } catch (e) {
-        raw.exec('ROLLBACK');
-        throw e;
-      }
+    // One at a time: like the Rust side and the web worker, a second one waits for the first.
+    transaction(fn) {
+      const run = tail.then(async () => {
+        raw.exec('BEGIN IMMEDIATE');
+        try {
+          const r = await fn(runner);
+          raw.exec('COMMIT');
+          return r;
+        } catch (e) {
+          raw.exec('ROLLBACK');
+          throw e;
+        }
+      });
+      tail = run.catch(() => undefined);
+      return run;
     },
   };
   const clock = new FakeClock(nowUtc);

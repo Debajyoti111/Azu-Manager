@@ -54,8 +54,7 @@ export class LogService {
         if (book?.kind !== 'diary' || book.deletedAtUtc !== null)
           return err({ kind: 'not_found', entity: 'diary', id: d.bookId });
       }
-      const projectId =
-        kind === 'page' ? null : (d.projectId ?? null);
+      const projectId = kind === 'page' ? null : (d.projectId ?? null);
       if (projectId !== null && projectId !== old?.projectId) {
         const p = await uow.getProject(projectId);
         if (p?.deletedAtUtc !== null)

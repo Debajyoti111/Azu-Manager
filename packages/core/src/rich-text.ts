@@ -272,15 +272,26 @@ function writeSpans(spans: readonly Span[], oneLine: boolean, depth = 0): string
 
 /** Marks never start or end on a space: Markdown would not read them back. */
 function trimMarks(spans: readonly Span[]): Span[] {
-  const parts = spans.flatMap((s): Span[] =>
-    s.marks.code || Object.keys(s.marks).length === 0
-      ? [s]
-      : s.text
-          .split(/(\s+)/)
-          .filter((t) => t !== '')
-          .map((t) => ({ text: t, marks: s.marks })),
-  );
   const blank = (s: Span) => !s.marks.code && s.text.trim() === '';
+  const parts: Span[] = [];
+  for (const s of spans) {
+    const plain = s.marks.code || Object.keys(s.marks).length === 0;
+    const pieces = plain ? [s.text] : s.text.split(/(\s+)/).filter((t) => t !== '');
+    for (const text of pieces) {
+      const part: Span = { text, marks: s.marks };
+      const last = parts.at(-1);
+      // Spaces next to each other count as one, with the marks they share.
+      if (last && blank(last) && blank(part)) {
+        const shared = Object.entries(last.marks).filter(
+          ([k, v]) => part.marks[k as keyof Marks] === v,
+        );
+        parts[parts.length - 1] = {
+          text: last.text + text,
+          marks: Object.fromEntries(shared),
+        };
+      } else parts.push(part);
+    }
+  }
   /** For each part, the marks of the nearest words after it. */
   const after: Marks[] = [];
   let near: Marks = {};
@@ -302,7 +313,7 @@ function trimMarks(spans: readonly Span[]): Span[] {
         if (before[k] !== p.marks[k] || after[i]?.[k] !== p.marks[k]) break;
         if (p.marks[k] !== undefined) kept.push([k, p.marks[k]]);
       }
-      return { text: p.text, marks: Object.fromEntries(kept) as Marks };
+      return { text: p.text, marks: Object.fromEntries(kept) };
     }),
   );
 }
@@ -448,15 +459,35 @@ const guardLine = (line: string): string =>
     .replace(/^(\s*)(#{1,6} |>|[-+]\s|-{3,}$|!\[)/, '$1\\$2')
     .replace(/^(\s*\d{1,9})([.)]\s)/, '$1\\$2');
 
+/** What is cut off goes before escaping, which looks at what stands next to a sign. */
+function trimEnds(spans: readonly Span[], start: RegExp, end: RegExp): Span[] {
+  const out = [...spans];
+  const cut = (i: number, what: RegExp): boolean => {
+    const s = out.at(i);
+    if (!s || s.marks.code) return false;
+    const text = s.text.replace(what, '');
+    out.splice(i, 1, ...(text === '' ? [] : [{ ...s, text }]));
+    return text === '';
+  };
+  while (cut(0, start));
+  while (cut(-1, end));
+  return out;
+}
+
+/** Lines of a paragraph; the empty ones at its ends would be dropped. */
+const writeLines = (spans: readonly Span[]): string =>
+  writeSpans(trimEnds(trimMarks(spans), /^\s*\n/, /\n\s*$/), false);
+
 const writeParagraph = (spans: readonly Span[]): string =>
-  writeSpans(trimMarks(spans), false)
+  writeLines(spans)
     .split('\n')
     // A blank line would end the paragraph; an empty one inside it is dropped.
     .filter((l) => l.trim() !== '')
     .map(guardLine)
     .join('\n');
 
-const writeLine = (spans: readonly Span[]): string => writeSpans(trimMarks(spans), true).trim();
+const writeLine = (spans: readonly Span[]): string =>
+  writeSpans(trimEnds(trimMarks(spans), /^\s+/, /\s+$/), true).trim();
 
 function writeList(list: ListBlock, depth: number): string[] {
   const pad = '    '.repeat(depth);
@@ -483,7 +514,7 @@ export function toMarkdown(blocks: readonly RichBlock[]): string {
         return `${'#'.repeat(b.level)} ${writeLine(b.spans)}`;
       case 'quote':
         return b.paragraphs
-          .map((p) => writeSpans(trimMarks(p), false))
+          .map(writeLines)
           .map((p) =>
             p
               .split('\n')

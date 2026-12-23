@@ -61,9 +61,8 @@ export function validateAttachmentDraft(
   d: AttachmentDraft,
 ): Result<AttachmentDraft, ValidationError> {
   // Path parts and control characters never belong in a file name.
-  const name = [...(d.name.split(/[\\/]/).at(-1) ?? '')]
-    .filter((c) => c >= ' ' && c !== '\u007f')
-    .join('')
+  const name = (d.name.split(/[\\/]/).at(-1) ?? '')
+    .replace(/\p{Cc}/gu, '')
     .trim()
     .slice(0, 200);
   if (name === '') return err(validation('name', 'the file needs a name'));
