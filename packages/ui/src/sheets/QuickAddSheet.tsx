@@ -263,13 +263,15 @@ export function QuickAddSheet({
             {error}
           </p>
         )}
-        <button
-          type="submit"
-          className="azu-button azu-submit"
-          disabled={title === '' || titleError !== null || busy}
-        >
-          Add
-        </button>
+        <div className="azu-submit-bar">
+          <button
+            type="submit"
+            className="azu-button azu-submit"
+            disabled={title === '' || titleError !== null || busy}
+          >
+            Add
+          </button>
+        </div>
       </form>
     </Sheet>
   );

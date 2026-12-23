@@ -3332,7 +3332,7 @@ body {
 .azu-lens-row .azu-chip[aria-pressed='true'],
 .azu-map-jumps .azu-chip[aria-pressed='true'] {
   border-color: transparent;
-  background: color-mix(in srgb, var(--azu-accent) 22%, var(--azu-raised));
+  background: color-mix(in srgb, var(--azu-accent) 20%, var(--azu-raised));
   box-shadow: none;
   color: var(--azu-accent);
 }
@@ -3976,13 +3976,21 @@ body {
   padding-left: 0;
 }
 .azu-submit:disabled {
-  /* It floats over the form, so it dims without letting the fields show through. */
   opacity: 1;
   background: color-mix(in srgb, var(--azu-accent) 45%, var(--azu-raised));
 }
-.azu-submit {
+/* Solid down to the sheet's edge, so the fields scroll away under it instead of around it. */
+.azu-submit-bar {
+  --edge: calc(1rem + var(--azu-bottom));
   position: sticky;
-  bottom: 0;
+  z-index: 1;
+  bottom: calc(-1 * var(--edge));
+  margin-bottom: calc(-1 * var(--edge));
+  padding: 0.5rem 0 var(--edge);
+  background: var(--azu-raised);
+}
+.azu-submit {
+  width: 100%;
   min-height: 3.25rem;
   font-size: 1.0625rem;
 }
@@ -3997,7 +4005,7 @@ body {
   margin-bottom: 0.625rem;
   padding: 0.625rem 1rem;
   clip-path: var(--azu-cut);
-  background: var(--azu-lift);
+  background: var(--azu-raised);
   text-align: left;
   cursor: pointer;
   transition:
@@ -4008,7 +4016,7 @@ body {
   transform: scale(0.985);
 }
 .azu-pick.is-done label {
-  background: color-mix(in srgb, var(--azu-accent) 22%, var(--azu-raised));
+  background: color-mix(in srgb, var(--azu-accent) 20%, var(--azu-raised));
 }
 .azu-pick.is-done .azu-row-title {
   color: inherit;
@@ -4028,7 +4036,7 @@ body {
   flex-direction: column;
 }
 .azu-pick .azu-check-mark::before {
-  background: var(--azu-lift);
+  background: var(--azu-raised);
 }
 [data-style='minimal'] .azu-pick label {
   border-radius: var(--azu-radius-lg);
@@ -4150,9 +4158,12 @@ body {
   pointer-events: none;
   color: var(--azu-accent-2);
   font-family: var(--azu-font-display);
-  font-size: 1.125rem;
+  font-size: 1rem;
   font-weight: 800;
-  text-shadow: 0 1px 0 var(--azu-surface);
+  /* On its own plate, because it can rise over any text. */
+  padding: 0.125rem 0.5rem;
+  background: var(--azu-raised);
+  clip-path: var(--azu-cut-sm);
 }
 .azu-reward {
   position: fixed;
@@ -4579,4 +4590,15 @@ body {
   .azu-pick label {
     transition: none;
   }
+}
+
+/* First run: the way on is one wide button, the way out sits quietly under it */
+.azu-onb-dots li.is-current::before,
+.azu-onb-icon {
+  box-shadow: none;
+}
+.azu-onb-card .azu-link {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
 }
