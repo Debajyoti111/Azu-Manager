@@ -12,7 +12,8 @@ const CLOSE_PX = 110;
 const CLOSE_PX_PER_MS = 0.6;
 
 /** Lets a finger pull the sheet down by its head; it follows 1:1 and springs back if let go early. */
-function usePullDown(sheet: { readonly current: HTMLElement | null }, onClose: () => void) {
+function usePullDown(onClose: () => void) {
+  const sheet = useRef<HTMLDivElement>(null);
   const pull = useRef<{ y: number; t: number; dy: number; v: number } | null>(null);
   const end = () => {
     const p = pull.current;
@@ -24,7 +25,7 @@ function usePullDown(sheet: { readonly current: HTMLElement | null }, onClose: (
       sheet.current.style.transform = '';
     }
   };
-  return {
+  const head = {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       if (e.pointerType === 'mouse' || (e.target as Element).closest('button')) return;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -42,17 +43,17 @@ function usePullDown(sheet: { readonly current: HTMLElement | null }, onClose: (
     onPointerUp: end,
     onPointerCancel: end,
   };
+  return { sheet, head };
 }
 
 /** A bottom sheet. Back, the backdrop and a pull down close it; focus moves into it on open. */
 export function Sheet({ title, onClose, children }: SheetProps) {
   const id = useId();
-  const ref = useRef<HTMLDivElement>(null);
-  const pull = usePullDown(ref, onClose);
+  const { sheet: ref, head } = usePullDown(onClose);
   useEffect(() => {
     const first = ref.current?.querySelector<HTMLElement>('[data-autofocus]');
     (first ?? ref.current)?.focus();
-  }, []);
+  }, [ref]);
   return (
     <div className="azu-sheet-layer">
       <button
@@ -70,7 +71,7 @@ export function Sheet({ title, onClose, children }: SheetProps) {
         aria-labelledby={id}
         tabIndex={-1}
       >
-        <div className="azu-sheet-head" {...pull}>
+        <div className="azu-sheet-head" {...head}>
           <h2 id={id}>{title}</h2>
           <button type="button" className="azu-icon-button" aria-label="Close" onClick={onClose}>
             <Icon name="close" />

@@ -1,4 +1,11 @@
-import { describeSchedule, type HabitDay, type HabitView, weekdayOf } from '@azu/core';
+import {
+  describeSchedule,
+  type HabitDay,
+  type HabitView,
+  maskDays,
+  type TaskSchedule,
+  weekdayOf,
+} from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { sparkBurst } from '../effects.js';
@@ -18,6 +25,20 @@ const LABEL: Record<HabitDay, string> = {
   open: 'still open',
   not_due: 'not due',
 };
+
+/** When the habit is due, in words short enough for a card. */
+function habitDays(s: TaskSchedule): string {
+  if (s.kind !== 'recurring') return describeSchedule(s);
+  const days = maskDays(s.weekdays);
+  const names = days.map((d) => DAY[d]);
+  const which =
+    days.length === 7
+      ? 'Every day'
+      : names.length > 1
+        ? `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
+        : names.join('');
+  return s.horizon === 'intraday' ? `${which} at ${s.startTime}` : which;
+}
 
 /** The week ends today, so its last day is the one the big button ticks. */
 const todayOf = (h: HabitView) => h.week.at(-1);
@@ -44,7 +65,7 @@ function HabitCard({ habit }: { readonly habit: HabitView }) {
             {task.title}
             {paused ? ' (paused)' : ''}
           </span>
-          <span className="azu-row-detail">{describeSchedule(task.schedule)}</span>
+          <span className="azu-row-detail">{habitDays(task.schedule)}</span>
         </span>
         <span className="azu-habit-foot">
           <span className="azu-week">

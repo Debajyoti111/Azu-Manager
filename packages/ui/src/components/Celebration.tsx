@@ -55,7 +55,7 @@ const PIECES = 30;
 /** Pieces fly out in a ring and stop outside the middle, so they never cover the words. */
 const CONFETTI = Array.from({ length: PIECES }, (_, i) => {
   const angle = (i / PIECES) * 2 * Math.PI + (i % 3) * 0.09;
-  const reach = 42 + ((i * 17) % 26);
+  const reach = 54 + ((i * 17) % 26);
   return {
     '--x': `${(Math.cos(angle) * reach).toFixed(1)}vmin`,
     '--y': `${(Math.sin(angle) * reach * 1.25).toFixed(1)}vmin`,
