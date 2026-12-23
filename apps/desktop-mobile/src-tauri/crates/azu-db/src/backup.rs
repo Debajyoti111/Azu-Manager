@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read, Write};
 
-use rusqlite::{Connection, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, params_from_iter};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 use sha2::{Digest, Sha256};
@@ -372,11 +372,24 @@ fn build_restored(
         }
 
         // Keep this device's identity; move its clock past every imported HLC (§9.2).
-        let (device_id, last_hlc, first_day): (String, String, i64) = live.query_row(
-            "SELECT device_id, last_hlc, first_day_of_week FROM device_state WHERE id = 1",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )?;
+        let own: Option<(String, String, i64)> = live
+            .query_row(
+                "SELECT device_id, last_hlc, first_day_of_week FROM device_state WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        // A profile an import has just created was never opened by the app, so it has no
+        // identity yet: it gets one here, in the app's form (8 random bytes, hex).
+        let (device_id, last_hlc, first_day) = match own {
+            Some(own) => own,
+            None => {
+                let id: String =
+                    fresh.query_row("SELECT lower(hex(randomblob(8)))", [], |r| r.get(0))?;
+                let clock = format!("{now_ms:013}-0000-{id}");
+                (id, clock, 1)
+            }
+        };
         let newest: Option<String> = fresh.query_row(
             "SELECT max(h) FROM (SELECT max(hlc) AS h FROM settings UNION ALL SELECT max(hlc) FROM projects
              UNION ALL SELECT max(hlc) FROM milestones UNION ALL SELECT max(hlc) FROM tasks

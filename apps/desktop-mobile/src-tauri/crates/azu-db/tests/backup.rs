@@ -442,3 +442,34 @@ fn stored_entries_are_measured_by_what_is_read() {
         .unwrap_err();
     assert_eq!(err.code(), "invalid_backup");
 }
+
+/// "Import existing profile" restores into a database made moments earlier: the app has not
+/// opened it yet, so it has no `device_state` row (DESIGN.md §9.3.1).
+#[test]
+fn a_copy_imports_into_a_brand_new_profile() {
+    let source = Env::new("devicea");
+    seed(&source);
+    let bytes = source.db.export_backup("test", NOW).unwrap();
+
+    let dir = TempDir::new().unwrap();
+    let db = Db::open(
+        &DbOptions::new(dir.path().join("azu.sqlite"), dir.path().join("snapshots")),
+        migrations::EMBEDDED,
+        NOW,
+    )
+    .unwrap();
+    let report = db
+        .import_backup(&bytes, "test", NOW + 1, &dir.path().join("backups"), &Limits::default())
+        .unwrap();
+    assert!(report.rows["tasks"] > 0);
+    let state = db
+        .query("SELECT device_id, last_hlc, first_day_of_week FROM device_state", &[], None)
+        .unwrap();
+    let id = state[0]["device_id"].as_str().unwrap();
+    assert_eq!(id.len(), 16);
+    assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+    // Its clock starts past every imported row, under its own id.
+    let clock = state[0]["last_hlc"].as_str().unwrap();
+    assert!(clock.ends_with(id));
+    assert!(clock[..18] >= HLC_A[..18]);
+}
