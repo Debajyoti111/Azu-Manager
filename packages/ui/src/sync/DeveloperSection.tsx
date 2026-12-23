@@ -1,7 +1,9 @@
 import { useEffect, useState, type SyntheticEvent } from 'react';
 import type { CloudProject, CloudSyncApi, CloudView } from '../api.js';
+import { useConfirm } from '../components/Confirm.js';
 import { useApp } from '../context.js';
 import { providerName, useCloudView } from './cloud-view.js';
+import { PasswordFirst } from './PasswordFirst.js';
 import {
   fromFirebaseConfig,
   isSecretKey,
@@ -17,19 +19,64 @@ export function DeveloperSection() {
 }
 
 function DeveloperPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
+  const { api } = useApp();
+  const confirm = useConfirm();
   const view = useCloudView(cloud);
+  const [on, setOn] = useState(() => api.developerOptions());
   if (view.state === 'loading' || view.state === 'unavailable') return null;
-  // A project linked over Wi-Fi only waits for its sign-in: show where to do it.
-  const finishHere = view.state === 'signin_needed' && !!view.project;
+  const set = (next: boolean) => {
+    api.setDeveloperOptions(next);
+    setOn(next);
+  };
+  const toggle = async (next: boolean) => {
+    if (
+      !next ||
+      (await confirm({
+        title: 'Turn on Developer options?',
+        message:
+          'They are for people who run their own Supabase or Firebase project. Google Drive sync does not need them.',
+        confirmLabel: 'Turn on',
+        harmless: true,
+      }))
+    )
+      set(next);
+  };
   return (
-    <details className="azu-group azu-more" open={finishHere || undefined}>
-      <summary>Developer options</summary>
-      <ProjectForm
-        key={view.project ? JSON.stringify(view.project) : 'none'}
-        cloud={cloud}
-        view={view}
-      />
-    </details>
+    <section className="azu-group" aria-labelledby="azu-developer">
+      <h2 id="azu-developer" className="azu-group-title">
+        Developer options
+      </h2>
+      <label className="azu-toggle-row">
+        <span>
+          Use my own online storage
+          <small className="azu-muted">Supabase or Firebase, for advanced users</small>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={on}
+          onChange={(e) => {
+            void toggle(e.target.checked);
+          }}
+        />
+      </label>
+      {on ? (
+        <ProjectForm
+          key={view.project ? JSON.stringify(view.project) : 'none'}
+          cloud={cloud}
+          view={view}
+        />
+      ) : (
+        // The switch only hides the form: a storage in use keeps syncing.
+        view.project &&
+        view.state === 'ready' && (
+          <p className="azu-muted">
+            Still syncing with {providerName(view.provider)}. To stop, use Disconnect in the sync
+            section above.
+          </p>
+        )
+      )}
+    </section>
   );
 }
 
@@ -155,9 +202,7 @@ function ProjectForm({ cloud, view }: { readonly cloud: CloudSyncApi; readonly v
       </p>
       <p className="azu-lead">{inUse(view)}</p>
       {!api.profile().hasPassword ? (
-        <p className="azu-callout" role="note">
-          First set a password for this profile, in Account.
-        </p>
+        <PasswordFirst why="Set a password for this profile first." />
       ) : (
         <>
           <label className="azu-field">

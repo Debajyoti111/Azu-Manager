@@ -14,6 +14,8 @@ interface ConfirmRequest {
   readonly message?: string;
   /** Names the action, e.g. "Delete"; never a bare "OK". */
   readonly confirmLabel: string;
+  /** The answer destroys nothing, so its button is not red. */
+  readonly harmless?: boolean;
 }
 
 type Confirm = (request: ConfirmRequest) => Promise<boolean>;
@@ -100,7 +102,7 @@ function ConfirmDialog({
           </button>
           <button
             type="button"
-            className="azu-button azu-button-danger"
+            className={request.harmless ? 'azu-button' : 'azu-button azu-button-danger'}
             onClick={() => {
               onAnswer(true);
             }}

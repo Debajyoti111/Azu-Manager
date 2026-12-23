@@ -53,6 +53,8 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
     sync: 'Sync',
   };
   const signedIn = cloud.state === 'setup' || cloud.state === 'ready';
+  // Sync needs a profile password, so a Google sign-in now would lead nowhere.
+  const needsPassword = !signedIn && !api.profile().hasPassword;
   const connect = () => {
     setNote(null);
     setSigning(true);
@@ -165,13 +167,17 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
           )}
           {step === 'sync' && (
             <>
-              <h1 id="azu-onb-title">Sign in with Google to sync</h1>
+              <h1 id="azu-onb-title">
+                {needsPassword ? 'Sync your devices later' : 'Sign in with Google to sync'}
+              </h1>
               <p className="azu-lead">
                 {signedIn
                   ? 'You are signed in. Finish in Settings, under Google Drive sync.'
-                  : 'Keep your phone and PC the same. Encrypted, in your own Google Drive.'}
+                  : needsPassword
+                    ? 'Sync needs a password on this profile. When you want it, set one in Settings under Account, then sign in with Google there.'
+                    : 'Keep your phone and PC the same. Encrypted, in your own Google Drive.'}
               </p>
-              {!signedIn && (
+              {!signedIn && !needsPassword && (
                 <button
                   type="button"
                   className="azu-button azu-onb-main"
@@ -193,7 +199,7 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
           <button type="button" className="azu-text-button" onClick={next}>
             {step === 'habits'
               ? 'Skip'
-              : step === 'sync' && !signedIn
+              : step === 'sync' && !signedIn && !needsPassword
                 ? 'Not now'
                 : index + 1 >= steps.length
                   ? 'Done'

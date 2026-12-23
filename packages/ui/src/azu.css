@@ -2909,6 +2909,10 @@ body {
 .azu-more {
   margin-top: 0.5rem;
 }
+.azu-more .azu-text-button {
+  align-self: flex-start;
+  padding-inline: 0;
+}
 .azu-more summary {
   display: flex;
   align-items: center;

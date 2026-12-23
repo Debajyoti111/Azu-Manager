@@ -175,6 +175,24 @@ async function device(
 }
 
 describe('cloud sync', () => {
+  it('never takes an unlinked profile for a signed-in one', async () => {
+    const env = await testApi();
+    const wire = fakeCloud().wire('disconnected');
+    // What the Rust side of beta 8 sent for a profile that was never linked.
+    const status = { state: 'disconnected', account: null, joined: false, deviceId: null } as const;
+    const sync = createCloudSync({
+      wire: { ...wire, status: () => Promise.resolve(status) },
+      db: env.db,
+      nowUtc: () => env.clock.nowUtcMs(),
+      prefs: memoryPrefs(),
+      profileKey: 'p',
+      deviceLabel: 'PC',
+      timers: manualTimers().timers,
+    });
+    await sync.start();
+    expect(sync.view().state).toBe('disconnected');
+  });
+
   it('reads and uploads nothing before a Google sign-in', async () => {
     const cloud = fakeCloud();
     const a = await device(cloud, 1);
