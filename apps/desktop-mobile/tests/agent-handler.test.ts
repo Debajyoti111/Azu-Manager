@@ -280,3 +280,51 @@ describe('tool calls', () => {
     expect(JSON.stringify(r)).not.toContain('secret');
   });
 });
+
+describe('after the write', () => {
+  const broken = () => Promise.reject(new Error('disk read failed'));
+
+  it('a failing read does not turn a saved change into a failure', async () => {
+    const { api, call } = await setup();
+    const made = id(task(await call('create_task', { title: 'a', date: '2026-12-09' })));
+    api.projects = broken;
+    api.stats = broken;
+    expect((await call('create_task', { title: 'b' })).ok).toBe(true);
+    expect((await call('update_task', { task_id: made, title: 'c' })).ok).toBe(true);
+    expect((await call('complete_task', { task_id: made })).ok).toBe(true);
+    data(await call('trash_task', { task_id: made }));
+    expect((await call('restore_task', { task_id: made })).ok).toBe(true);
+  });
+
+  it('an unexpected error in a write says it may have been applied', async () => {
+    const { api, call } = await setup();
+    api.createTask = broken;
+    api.inbox = broken;
+    expect(await call('create_task', { title: 'a' })).toMatchObject({ code: 'maybe_applied' });
+    expect(await call('list_inbox')).toMatchObject({ code: 'internal' });
+  });
+});
+
+describe('long lists', () => {
+  it('cut projects and milestones at the limit and shorten descriptions', async () => {
+    const { call } = await setup();
+    for (const title of ['one', 'two'])
+      data(await call('create_project', { title, description: 'd'.repeat(500) }));
+    const out = data(await call('list_projects', { limit: 1 }));
+    const [first] = out['projects'] as { id: string; description: string }[];
+    expect(out).toMatchObject({ total: 2, truncated: true });
+    expect(first?.description.length).toBeLessThan(250);
+    const none = data(await call('list_milestones', { project_id: first?.id, limit: 1 }));
+    expect(none).toMatchObject({ total: 0, truncated: false });
+  });
+
+  it('says when a day has more than it lists', async () => {
+    const { call } = await setup();
+    expect(data(await call('get_day'))['truncated']).toBe(false);
+    for (let i = 0; i < 201; i++)
+      data(await call('create_task', { title: `t${i}`, date: '2026-12-09' }));
+    const day = data(await call('get_day'));
+    expect(day['truncated']).toBe(true);
+    expect(day['anytime']).toHaveLength(200);
+  });
+});

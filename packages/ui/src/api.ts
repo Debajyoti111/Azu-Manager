@@ -320,7 +320,8 @@ export interface AgentActivity {
   readonly atMs: number;
   readonly connection: string;
   readonly tool: string;
-  readonly ok: boolean;
+  /** `unknown`: it may or may not have been applied. */
+  readonly outcome: 'started' | 'done' | 'failed' | 'unknown';
 }
 
 export interface AgentStatus {

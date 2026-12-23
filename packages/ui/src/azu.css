@@ -3092,3 +3092,8 @@ body {
   align-items: center;
   cursor: pointer;
 }
+
+/* Each entry wraps on a phone; the gap keeps one apart from the next. */
+.azu-agents details li {
+  padding-block: 0.25rem;
+}

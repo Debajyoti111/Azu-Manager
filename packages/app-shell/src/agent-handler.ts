@@ -171,6 +171,16 @@ type Names = ReadonlyMap<EntityId, string>;
 const projectNames = async (api: AzuApi): Promise<Names> =>
   new Map((await api.projects()).map((p) => [p.project.id, p.project.title]));
 
+/**
+ * A read that only decorates the answer of a write. Failing it must not report a saved change as
+ * failed, or the assistant would make the change again.
+ */
+const bestEffort = <T>(read: Promise<T>): Promise<T | null> =>
+  read.catch((e: unknown) => {
+    console.error('assistant could not read back a change', e);
+    return null;
+  });
+
 /** Leaves out what a task does not have, to keep answers short. */
 const compact = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined));
@@ -227,6 +237,10 @@ const noteOut = (n: Note, body: string): Record<string, unknown> =>
   compact({ id: n.id, title: n.title, pinned: n.pinned, project_id: n.projectId, body });
 
 const EXCERPT = 200;
+const excerpt = (text: string): string =>
+  text.length > EXCERPT ? `${text.slice(0, EXCERPT)}…` : text;
+/** Most items of one kind in a day's plan. */
+const DAY_MAX = 200;
 
 // ---- lookups ----
 
@@ -249,7 +263,7 @@ async function liveProject(api: AzuApi, id: EntityId) {
 }
 
 async function savedTask(api: AzuApi, task: Task): Promise<Record<string, unknown>> {
-  return { task: taskOut(task, await projectNames(api)) };
+  return { task: taskOut(task, (await bestEffort(projectNames(api))) ?? new Map()) };
 }
 
 // ---- schedules and reminders ----
@@ -487,12 +501,10 @@ async function setCompleted(api: AzuApi, a: Args, completed: boolean) {
   const id = a.id('task_id');
   a.end();
   const task = unwrap(await api.setCompleted(id, completed));
-  const stats = await api.stats();
+  const stats = await bestEffort(api.stats());
   return {
     ...(await savedTask(api, task)),
-    xp_today: stats.xpToday,
-    total_xp: stats.totalXp,
-    level: stats.level,
+    ...(stats ? { xp_today: stats.xpToday, total_xp: stats.totalXp, level: stats.level } : {}),
   };
 }
 
@@ -506,19 +518,21 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
       const date = a.optDate('date');
       a.end();
       const [day, names] = await Promise.all([api.today(date), projectNames(api)]);
-      const items = (list: typeof day.view.timed) =>
-        list.slice(0, 200).map((i) => ({
+      const { overdue, timed, anytime, done } = day.view;
+      const items = (list: typeof timed) =>
+        list.slice(0, DAY_MAX).map((i) => ({
           ...taskOut(i.task, names),
           ...(i.occurrence ? { habit_day: i.occurrence.state } : {}),
         }));
       return {
         date: day.view.date,
         today: day.today,
-        overdue: day.view.overdue.slice(0, 200).map((t) => taskOut(t, names)),
-        timed: items(day.view.timed),
-        anytime: items(day.view.anytime),
-        done: items(day.view.done),
+        overdue: overdue.slice(0, DAY_MAX).map((t) => taskOut(t, names)),
+        timed: items(timed),
+        anytime: items(anytime),
+        done: items(done),
         inbox_count: day.inboxCount,
+        truncated: [overdue, timed, anytime, done].some((list) => list.length > DAY_MAX),
       };
     },
   },
@@ -562,12 +576,13 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
   list_projects: {
     level: 'read',
     async run(api, a) {
+      const limit = limitOf(a);
       a.end();
       const projects = (await api.projects()).map((p) =>
         compact({
           id: p.project.id,
           title: p.project.title,
-          description: p.project.description || null,
+          description: excerpt(p.project.description) || null,
           start_date: p.project.dates.start,
           end_date: p.project.dates.end,
           status: p.project.status,
@@ -576,7 +591,7 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
           progress_percent: Math.round(p.progress * 100),
         }),
       );
-      return { projects };
+      return listOut('projects', projects, limit);
     },
   },
   list_project_tasks: {
@@ -598,6 +613,7 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
     level: 'read',
     async run(api, a) {
       const id = a.id('project_id');
+      const limit = limitOf(a);
       a.end();
       await liveProject(api, id);
       const milestones = (await api.milestones(id)).map((m) =>
@@ -609,7 +625,7 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
           end_date: m.end,
         }),
       );
-      return { milestones };
+      return listOut('milestones', milestones, limit);
     },
   },
   get_task: {
@@ -654,7 +670,7 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
       const notes = (await api.notes())
         .filter((n) => projectId === undefined || n.projectId === projectId)
         .filter((n) => !query || `${n.title}\n${n.body}`.toLowerCase().includes(query))
-        .map((n) => noteOut(n, n.body.length > EXCERPT ? `${n.body.slice(0, EXCERPT)}…` : n.body));
+        .map((n) => noteOut(n, excerpt(n.body)));
       return listOut('notes', notes, limit);
     },
   },
@@ -846,8 +862,11 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
     async run(api, a) {
       const id = a.id('task_id');
       a.end();
-      if (!(await api.task(id))) unwrap(await api.restoreTask(id));
-      return savedTask(api, (await liveTask(api, id)).task);
+      const live = await api.task(id);
+      if (live) return savedTask(api, live.task);
+      unwrap(await api.restoreTask(id));
+      const back = await bestEffort(api.task(id));
+      return back ? savedTask(api, back.task) : { task_id: id, restored: true };
     },
   },
   restore_note: {
@@ -855,10 +874,14 @@ export const AGENT_TOOLS: Readonly<Record<string, { level: AgentLevel; run: Tool
     async run(api, a) {
       const id = a.id('note_id');
       a.end();
-      if (!(await api.notes()).some((n) => n.id === id))
+      let note = (await api.notes()).find((n) => n.id === id);
+      if (!note) {
         unwrap(await api.setNoteDeleted(id, false));
-      const note = await liveNote(api, id);
-      return { note: { id: note.id, title: note.title, pinned: note.pinned } };
+        note = (await bestEffort(api.notes()))?.find((n) => n.id === id);
+      }
+      return note
+        ? { note: { id: note.id, title: note.title, pinned: note.pinned } }
+        : { note_id: id, restored: true };
     },
   },
 
@@ -903,8 +926,8 @@ export async function runAgentTool(
   args: unknown,
   level: AgentLevel,
 ): Promise<AgentOutcome> {
+  const found = Object.hasOwn(AGENT_TOOLS, tool) ? AGENT_TOOLS[tool] : undefined;
   try {
-    const found = Object.hasOwn(AGENT_TOOLS, tool) ? AGENT_TOOLS[tool] : undefined;
     if (!found) return { ok: false, code: 'unknown_tool', message: 'There is no such tool.' };
     // An unknown level ranks below everything: fail closed.
     const rank = Object.hasOwn(RANK, level) ? RANK[level] : -1;
@@ -914,7 +937,14 @@ export async function runAgentTool(
   } catch (e) {
     if (e instanceof Refused) return { ok: false, code: e.code, message: e.message };
     console.error('assistant tool failed', tool, e);
-    return { ok: false, code: 'internal', message: 'Questline hit an error while doing this.' };
+    if (found?.level === 'read')
+      return { ok: false, code: 'internal', message: 'Questline hit an error while doing this.' };
+    return {
+      ok: false,
+      code: 'maybe_applied',
+      message:
+        'Questline hit an error while doing this. The change may have been applied: list the items before trying again.',
+    };
   }
 }
 

@@ -122,6 +122,35 @@ describe('Connect AI assistants', () => {
   });
 });
 
+describe('when things go wrong', () => {
+  it('labels how each call ended', async () => {
+    const entry = (outcome: 'started' | 'done' | 'failed' | 'unknown', atMs: number) => ({
+      atMs,
+      connection: 'Claude',
+      tool: `t_${outcome}`,
+      outcome,
+    });
+    const { agents } = fake({
+      enabled: true,
+      activity: [entry('started', 4), entry('done', 3), entry('failed', 2), entry('unknown', 1)],
+    });
+    const section = await open(agents);
+    const rows = (await section.findAllByRole('listitem')).map((li) => li.textContent);
+    expect(rows[0]).toMatch(/t started \(running\)$/);
+    expect(rows[1]).toMatch(/t done$/);
+    expect(rows[2]).toMatch(/t failed \(not done\)$/);
+    expect(rows[3]).toMatch(/t unknown \(may have been applied\)$/);
+  });
+
+  it('can still turn access off when the settings cannot be read', async () => {
+    const { agents, calls } = fake();
+    const status = () => Promise.reject(new Error('The assistant access file is damaged.'));
+    const section = await open({ ...agents, status });
+    fireEvent.click(await section.findByRole('button', { name: 'Turn off assistant access' }));
+    expect(calls).toEqual(['enabled:false:-']);
+  });
+});
+
 describe('setup text', () => {
   it('quotes the path and keeps the token in an environment variable', () => {
     expect(claudeCodeCommand(EXE, 't')).toBe(

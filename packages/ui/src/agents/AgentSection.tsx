@@ -13,6 +13,13 @@ const LEVELS: readonly (readonly [AgentLevel, string])[] = [
 
 const when = (ms: number | null): string => (ms === null ? 'never' : new Date(ms).toLocaleString());
 
+const ENDED: Readonly<Record<AgentStatus['activity'][number]['outcome'], string>> = {
+  started: ' (running)',
+  done: '',
+  failed: ' (not done)',
+  unknown: ' (may have been applied)',
+};
+
 /** A change that widens access, held until the password is typed. */
 interface Asked {
   readonly action: string;
@@ -51,9 +58,32 @@ function Agents({ agents }: { readonly agents: AgentsApi }) {
   if (loaded.state === 'loading') return <p className="azu-muted">Checking…</p>;
   if (loaded.state === 'error')
     return (
-      <p className="azu-error" role="alert">
-        Could not read the assistant settings: {loaded.error}
-      </p>
+      <>
+        <p className="azu-error" role="alert">
+          Could not read the assistant settings: {loaded.error}
+        </p>
+        {/* Also the way out of a damaged file: turning off replaces it with an empty one. */}
+        <button
+          type="button"
+          className="azu-text-button azu-danger"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void agents.setEnabled(false, null).then((r) => {
+              setBusy(false);
+              if (r.ok) refresh();
+              else setError(r.message);
+            });
+          }}
+        >
+          Turn off assistant access
+        </button>
+        {error && (
+          <p className="azu-error" role="alert">
+            {error}
+          </p>
+        )}
+      </>
     );
   const status = loaded.data;
 
@@ -401,7 +431,7 @@ function Activity({ status }: { readonly status: AgentStatus }) {
         {status.activity.slice(0, 15).map((a, i) => (
           <li key={`${a.atMs}-${i}`} className="azu-muted">
             {when(a.atMs)} · {a.connection} · {a.tool.replaceAll('_', ' ')}
-            {a.ok ? '' : ' (not done)'}
+            {ENDED[a.outcome]}
           </li>
         ))}
       </ul>
