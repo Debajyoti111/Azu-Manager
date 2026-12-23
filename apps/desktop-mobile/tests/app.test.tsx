@@ -54,9 +54,7 @@ describe('Phase 1 screens on the real api', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Mark Read done today' }));
     await screen.findByText('1 of 1 done today');
     const states = () =>
-      env.raw
-        .prepare('SELECT state AS s FROM task_occurrences WHERE deleted_at_utc IS NULL')
-        .all();
+      env.raw.prepare('SELECT state AS s FROM task_occurrences WHERE deleted_at_utc IS NULL').all();
     expect(states()).toEqual([{ s: 'done' }]);
     fireEvent.click(screen.getByRole('button', { name: 'Mark Read not done today' }));
     await screen.findByText('0 of 1 done today');
