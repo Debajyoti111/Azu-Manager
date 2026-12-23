@@ -110,6 +110,9 @@ describe('loadProjects and loadProjectTasks', () => {
         status: 'active',
         colorToken: 'indigo',
         iconToken: 'folder',
+        coverId: null,
+        attachmentsOn: true,
+        diariesOn: true,
       };
       await uow.putProject(p);
       return p;

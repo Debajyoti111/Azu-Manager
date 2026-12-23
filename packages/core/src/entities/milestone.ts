@@ -15,6 +15,8 @@ export interface Milestone extends SyncMeta {
   readonly start: CivilDate;
   readonly end: CivilDate;
   readonly sortKey: string;
+  /** When it was marked as reached. */
+  readonly doneAtUtc: number | null;
 }
 
 export interface MilestoneDraft {

@@ -2,6 +2,7 @@ import {
   formatHlc,
   parseHlc,
   tickHlc,
+  type Attachment,
   type CivilDate,
   type ClockPort,
   type EntityId,
@@ -10,20 +11,26 @@ import {
   type Milestone,
   type Note,
   type Project,
+  type ProjectLink,
   type Reminder,
   type StoragePort,
   type Subtask,
   type Task,
   type TaskOccurrence,
+  type TreeRoot,
   type UnitOfWork,
   type XpAward,
 } from '@azu/core';
-import type { SqlRunner, SqliteExecutor } from '../driver.js';
-import { stampChangedFields } from '../sync.js';
+import type { Row, SqlRunner, SqliteExecutor } from '../driver.js';
+import { CHUNK, stampChangedFields } from '../sync.js';
 import {
+  attachmentToRow,
+  linkToRow,
   occurrenceToRow,
   projectToRow,
   reminderToRow,
+  rowToAttachment,
+  rowToLink,
   rowToOccurrence,
   rowToProject,
   rowToMilestone,
@@ -48,6 +55,8 @@ type SyncedTable =
   | 'subtasks'
   | 'task_occurrences'
   | 'reminders'
+  | 'attachments'
+  | 'project_links'
   | 'xp_awards';
 
 const ENTITY_TYPE: Record<SyncedTable, string> = {
@@ -58,7 +67,55 @@ const ENTITY_TYPE: Record<SyncedTable, string> = {
   subtasks: 'subtask',
   task_occurrences: 'occurrence',
   reminders: 'reminder',
+  attachments: 'attachment',
+  project_links: 'link',
   xp_awards: 'xp_award',
+};
+
+const ROOT_TABLE = {
+  task: 'tasks',
+  project: 'projects',
+  milestone: 'milestones',
+  note: 'notes',
+  attachment: 'attachments',
+  link: 'project_links',
+} as const satisfies Record<TreeRoot['type'], SyncedTable>;
+
+const TASK_CHILDREN = (tasks: string): [SyncedTable, string][] => [
+  ['subtasks', `task_id IN (${tasks})`],
+  ['task_occurrences', `task_id IN (${tasks})`],
+  ['reminders', `target_type = 'task' AND target_id IN (${tasks})`],
+];
+
+/**
+ * What goes to the Trash with each kind of root, children first; ?1 is the root's id. A
+ * milestone's tasks stay: they keep its id, so restoring it groups them again.
+ */
+const DESCENDANTS: Record<TreeRoot['type'], readonly (readonly [SyncedTable, string])[]> = {
+  task: TASK_CHILDREN('?1'),
+  project: [
+    ...TASK_CHILDREN('SELECT id FROM tasks WHERE project_id = ?1 AND deleted_at_utc IS NULL'),
+    ['tasks', 'project_id = ?1'],
+    [
+      'attachments',
+      `project_id = ?1 OR note_id IN (SELECT id FROM notes WHERE deleted_at_utc IS NULL AND
+         (project_id = ?1 OR book_id IN (SELECT id FROM notes WHERE project_id = ?1 AND deleted_at_utc IS NULL)))`,
+    ],
+    ['notes', 'book_id IN (SELECT id FROM notes WHERE project_id = ?1 AND deleted_at_utc IS NULL)'],
+    ['notes', 'project_id = ?1'],
+    ['project_links', 'project_id = ?1'],
+    ['milestones', 'project_id = ?1'],
+  ],
+  note: [
+    [
+      'attachments',
+      'note_id = ?1 OR note_id IN (SELECT id FROM notes WHERE book_id = ?1 AND deleted_at_utc IS NULL)',
+    ],
+    ['notes', 'book_id = ?1'],
+  ],
+  milestone: [],
+  attachment: [],
+  link: [],
 };
 
 /** Creates device_state on first run (random device id, HLC seeded from the clock). */
@@ -123,6 +180,13 @@ class SqliteUnitOfWork implements UnitOfWork {
       cols.map((c) => row[c] ?? null),
     );
     if (this.deviceId === '') await this.nextHlcPrime();
+    // A log is saved every few seconds while it is typed. Only its newest entry is ever sent,
+    // so the earlier ones, each with the whole text, are not kept.
+    if (table === 'notes')
+      await this.tx.exec('DELETE FROM sync_changelog WHERE entity_type = ? AND entity_id = ?', [
+        ENTITY_TYPE[table],
+        row[pk] ?? null,
+      ]);
     await this.tx.exec(
       'INSERT INTO sync_changelog (entity_type, entity_id, operation, changed_fields_json, hlc, origin_device_id, changed_at_utc) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [
@@ -149,6 +213,13 @@ class SqliteUnitOfWork implements UnitOfWork {
   }
   putTask(task: Task): Promise<void> {
     return this.write('tasks', 'id', taskToRow(task));
+  }
+  async listProjectTasks(projectId: EntityId): Promise<Task[]> {
+    const rows = await this.tx.query(
+      'SELECT * FROM tasks WHERE project_id = ? AND deleted_at_utc IS NULL ORDER BY sort_key, id',
+      [projectId],
+    );
+    return rows.map(rowToTask);
   }
   async getProject(id: EntityId): Promise<Project | null> {
     const [r] = await this.tx.query('SELECT * FROM projects WHERE id = ?', [id]);
@@ -177,6 +248,45 @@ class SqliteUnitOfWork implements UnitOfWork {
   }
   putNote(note: Note): Promise<void> {
     return this.write('notes', 'id', noteToRow(note));
+  }
+  async getAttachment(id: EntityId): Promise<Attachment | null> {
+    const [r] = await this.tx.query('SELECT * FROM attachments WHERE id = ?', [id]);
+    return r ? rowToAttachment(r) : null;
+  }
+  async listInlineAttachments(noteId: EntityId): Promise<Attachment[]> {
+    const rows = await this.tx.query('SELECT * FROM attachments WHERE note_id = ? ORDER BY id', [
+      noteId,
+    ]);
+    return rows.map(rowToAttachment);
+  }
+  async addAttachment(attachment: Attachment, chunks: readonly string[]): Promise<void> {
+    await this.write('attachments', 'id', attachmentToRow(attachment));
+    for (const [seq, data] of chunks.entries()) {
+      const id = `${attachment.id}:${String(seq)}`;
+      await this.tx.exec(
+        'INSERT INTO attachment_chunks (id, attachment_id, seq, data, hlc) VALUES (?, ?, ?, ?, ?)',
+        [id, attachment.id, seq, data, attachment.hlc],
+      );
+      // The entry only names the part: its bytes are read from the table when they are sent.
+      await this.tx.exec(
+        'INSERT INTO sync_changelog (entity_type, entity_id, operation, changed_fields_json, hlc, origin_device_id, changed_at_utc) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [CHUNK, id, 'upsert', JSON.stringify({ id }), attachment.hlc, this.deviceId, this.nowUtcMs],
+      );
+    }
+  }
+  async attachmentBytes(): Promise<{ live: number; stored: number }> {
+    const [r] = await this.tx.query(
+      `SELECT coalesce(sum(size), 0) AS stored,
+         coalesce(sum(CASE WHEN deleted_at_utc IS NULL THEN size END), 0) AS live FROM attachments`,
+    );
+    return { live: Number(r?.['live'] ?? 0), stored: Number(r?.['stored'] ?? 0) };
+  }
+  async getLink(id: EntityId): Promise<ProjectLink | null> {
+    const [r] = await this.tx.query('SELECT * FROM project_links WHERE id = ?', [id]);
+    return r ? rowToLink(r) : null;
+  }
+  putLink(link: ProjectLink): Promise<void> {
+    return this.write('project_links', 'id', linkToRow(link));
   }
   async listRecurringTasks(): Promise<Task[]> {
     const rows = await this.tx.query(
@@ -255,26 +365,9 @@ class SqliteUnitOfWork implements UnitOfWork {
   // ------------------------------------------------------------------------------------------
   // Cascading soft delete (§6.5). Each touched row gets its own HLC and changelog entry.
 
-  private async descendantTaskIds(
-    root: { type: 'task' | 'project'; id: EntityId },
-    live: boolean,
-  ): Promise<string[]> {
-    if (root.type === 'task') return [root.id];
-    const rows = live
-      ? await this.tx.query(
-          'SELECT id FROM tasks WHERE project_id = ? AND deleted_at_utc IS NULL',
-          [root.id],
-        )
-      : await this.tx.query(
-          'SELECT id FROM tasks WHERE project_id = ? AND deleted_by_cascade_of = ?',
-          [root.id, root.id],
-        );
-    return rows.map((r) => r['id'] as string);
-  }
-
   private async tombstone(
     table: SyncedTable,
-    rows: RowObject[],
+    rows: readonly Row[],
     cascadeOf: string | null,
     deleted: boolean,
   ): Promise<void> {
@@ -290,82 +383,37 @@ class SqliteUnitOfWork implements UnitOfWork {
     }
   }
 
-  private async childRows(taskIds: readonly string[], rootId: string, live: boolean) {
-    const out: { table: SyncedTable; rows: RowObject[] }[] = [];
-    const filter = live ? 'deleted_at_utc IS NULL' : 'deleted_by_cascade_of = ?';
-    const extra = live ? [] : [rootId];
-    for (const taskId of taskIds) {
-      out.push({
-        table: 'subtasks',
-        rows: await this.tx.query(`SELECT * FROM subtasks WHERE task_id = ? AND ${filter}`, [
-          taskId,
-          ...extra,
-        ]),
-      });
-      out.push({
-        table: 'task_occurrences',
-        rows: await this.tx.query(
-          `SELECT * FROM task_occurrences WHERE task_id = ? AND ${filter}`,
-          [taskId, ...extra],
-        ),
-      });
-      out.push({
-        table: 'reminders',
-        rows: await this.tx.query(
-          `SELECT * FROM reminders WHERE target_type = 'task' AND target_id = ? AND ${filter}`,
-          [taskId, ...extra],
-        ),
-      });
-    }
-    return out;
-  }
-
-  async softDeleteTree(root: { type: 'task' | 'project'; id: EntityId }): Promise<void> {
-    const rootTable: SyncedTable = root.type === 'task' ? 'tasks' : 'projects';
-    const rootRows = (await this.tx.query(
-      `SELECT * FROM ${rootTable} WHERE id = ? AND deleted_at_utc IS NULL`,
+  async softDeleteTree(root: TreeRoot): Promise<void> {
+    const table = ROOT_TABLE[root.type];
+    const rootRows = await this.tx.query(
+      `SELECT * FROM ${table} WHERE id = ? AND deleted_at_utc IS NULL`,
       [root.id],
-    )) as RowObject[];
+    );
     if (rootRows.length === 0) return;
-    const taskIds = await this.descendantTaskIds(root, true);
-    for (const { table, rows } of await this.childRows(taskIds, root.id, true))
-      await this.tombstone(table, rows, root.id, true);
-    if (root.type === 'project') {
-      const tasks = (await this.tx.query(
-        'SELECT * FROM tasks WHERE project_id = ? AND deleted_at_utc IS NULL',
+    for (const [child, where] of DESCENDANTS[root.type]) {
+      const rows = await this.tx.query(
+        `SELECT * FROM ${child} WHERE deleted_at_utc IS NULL AND (${where})`,
         [root.id],
-      )) as RowObject[];
-      await this.tombstone('tasks', tasks, root.id, true);
+      );
+      await this.tombstone(child, rows, root.id, true);
     }
-    await this.tombstone(rootTable, rootRows, null, true);
+    await this.tombstone(table, rootRows, null, true);
   }
 
-  async restoreTree(root: { type: 'task' | 'project'; id: EntityId }): Promise<void> {
-    const rootTable: SyncedTable = root.type === 'task' ? 'tasks' : 'projects';
-    const rootRows = (await this.tx.query(
-      `SELECT * FROM ${rootTable} WHERE id = ? AND deleted_at_utc IS NOT NULL`,
+  async restoreTree(root: TreeRoot): Promise<void> {
+    const table = ROOT_TABLE[root.type];
+    const rootRows = await this.tx.query(
+      `SELECT * FROM ${table} WHERE id = ? AND deleted_at_utc IS NOT NULL`,
       [root.id],
-    )) as RowObject[];
+    );
     if (rootRows.length === 0) return;
-    await this.tombstone(rootTable, rootRows, null, false);
-    if (root.type === 'project') {
-      const tasks = (await this.tx.query(
-        'SELECT * FROM tasks WHERE project_id = ? AND deleted_by_cascade_of = ?',
-        [root.id, root.id],
-      )) as RowObject[];
-      await this.tombstone('tasks', tasks, null, false);
+    await this.tombstone(table, rootRows, null, false);
+    for (const [child] of [...DESCENDANTS[root.type]].reverse()) {
+      const rows = await this.tx.query(`SELECT * FROM ${child} WHERE deleted_by_cascade_of = ?`, [
+        root.id,
+      ]);
+      await this.tombstone(child, rows, null, false);
     }
-    const taskIds =
-      root.type === 'task'
-        ? [root.id]
-        : (
-            await this.tx.query(
-              'SELECT id FROM tasks WHERE project_id = ? AND deleted_at_utc IS NULL',
-              [root.id],
-            )
-          ).map((r) => r['id'] as string);
-    for (const { table, rows } of await this.childRows(taskIds, root.id, false))
-      await this.tombstone(table, rows, null, false);
   }
 }
 

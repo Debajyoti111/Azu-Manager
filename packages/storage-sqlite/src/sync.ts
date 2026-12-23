@@ -25,6 +25,12 @@ export interface SyncChange {
   readonly fields?: Readonly<Record<string, string>>;
 }
 
+/**
+ * A part of a file's bytes. Parts are written once, so they need no merging and are kept out
+ * of the row functions below: a profile's files can be far larger than all its rows.
+ */
+export const CHUNK = 'attachment_chunk';
+
 /** Entity type to table; only these tables sync. Parents come before children. */
 const TABLES: Readonly<Record<string, string>> = {
   project: 'projects',
@@ -34,6 +40,8 @@ const TABLES: Readonly<Record<string, string>> = {
   subtask: 'subtasks',
   occurrence: 'task_occurrences',
   reminder: 'reminders',
+  attachment: 'attachments',
+  link: 'project_links',
   xp_award: 'xp_awards',
 };
 const ORDER = Object.keys(TABLES);
@@ -144,18 +152,23 @@ export async function applyRemoteChanges(
     readonly after?: (tx: SqlRunner) => Promise<void>;
   } = {},
 ): Promise<number> {
-  const sorted = [...changes].sort(
-    (a, b) => ORDER.indexOf(a.entityType) - ORDER.indexOf(b.entityType) || (a.hlc < b.hlc ? -1 : 1),
-  );
+  const parts = changes.filter((c) => c.entityType === CHUNK).map(chunkFrom);
+  const sorted = changes
+    .filter((c) => c.entityType !== CHUNK)
+    .sort(
+      (a, b) =>
+        ORDER.indexOf(a.entityType) - ORDER.indexOf(b.entityType) || (a.hlc < b.hlc ? -1 : 1),
+    );
   return db.transaction(async (tx) => {
     await tx.exec('PRAGMA defer_foreign_keys = ON');
     await hooks.before?.(tx);
+    for (const p of parts) await putChunk(tx, p);
     const columns = new Map<string, Set<string>>();
     let applied = 0;
     let newest = '';
     for (const c of sorted) {
       const table = TABLES[c.entityType];
-      if (!table) throw new Error(`sync: unknown entity type ${JSON.stringify(c.entityType)}`);
+      if (!table) throw newerApp(`unknown entity type ${JSON.stringify(c.entityType)}`);
       let cols = columns.get(table);
       if (!cols) {
         cols = new Set(
@@ -165,7 +178,7 @@ export async function applyRemoteChanges(
       }
       const names = Object.keys(c.row);
       for (const n of names)
-        if (!IDENT.test(n) || !cols.has(n)) throw new Error(`sync: ${table} has no column ${n}`);
+        if (!IDENT.test(n) || !cols.has(n)) throw newerApp(`${table} has no column ${n}`);
       if (c.row['hlc'] !== c.hlc) throw new Error('sync: row and change disagree on the HLC');
       const fields = c.fields ?? {};
       for (const [n, h] of Object.entries(fields))
@@ -240,6 +253,90 @@ export async function applyRemoteChanges(
   });
 }
 
+/** Rows this version does not know come from a newer app; the message is shown as it is. */
+const newerApp = (detail: string): Error =>
+  new Error(
+    `Another device uses a newer Questline. Update the app here to sync. (sync: ${detail})`,
+  );
+
+interface Chunk {
+  readonly id: string;
+  readonly attachmentId: string;
+  readonly seq: number;
+  readonly data: string;
+  readonly hlc: string;
+}
+
+function chunkFrom(c: SyncChange): Chunk {
+  const { id, attachment_id: attachmentId, seq, data, hlc } = c.row;
+  if (
+    typeof attachmentId !== 'string' ||
+    typeof seq !== 'number' ||
+    !Number.isInteger(seq) ||
+    typeof data !== 'string' ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(data) ||
+    hlc !== c.hlc ||
+    id !== `${attachmentId}:${String(seq)}`
+  )
+    throw new Error('sync: a part of a file is not readable');
+  return { id, attachmentId, seq, data, hlc };
+}
+
+async function putChunk(tx: SqlRunner, p: Chunk): Promise<void> {
+  await tx.exec(
+    `INSERT INTO attachment_chunks (id, attachment_id, seq, data, hlc) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT DO NOTHING`,
+    [p.id, p.attachmentId, p.seq, p.data, p.hlc],
+  );
+}
+
+/** Stores parts of files as they arrive, before the rows that came with them are applied. */
+export async function storeChunks(
+  db: SqliteExecutor,
+  changes: readonly SyncChange[],
+): Promise<void> {
+  const parts = changes.filter((c) => c.entityType === CHUNK).map(chunkFrom);
+  if (parts.length === 0) return;
+  await db.transaction(async (tx) => {
+    for (const p of parts) await putChunk(tx, p);
+  });
+}
+
+/** Ids of every part of a file here, file by file. */
+export async function chunkIds(db: SqlRunner): Promise<string[]> {
+  const rows = await db.query('SELECT id FROM attachment_chunks ORDER BY attachment_id, seq');
+  return rows.map((r) => String(r['id']));
+}
+
+/** Parts that a file here is still waiting for. */
+export async function missingChunkIds(db: SqlRunner): Promise<string[]> {
+  const rows = await db.query(
+    `SELECT id, chunk_count,
+       (SELECT group_concat(seq) FROM attachment_chunks c WHERE c.attachment_id = a.id) AS have
+     FROM attachments a
+     WHERE chunk_count > (SELECT count(*) FROM attachment_chunks c WHERE c.attachment_id = a.id)`,
+  );
+  return rows.flatMap((r) => {
+    const have = new Set(String(r['have'] ?? '').split(','));
+    return Array.from({ length: Number(r['chunk_count']) }, (_, i) => String(i))
+      .filter((seq) => !have.has(seq))
+      .map((seq) => `${String(r['id'])}:${seq}`);
+  });
+}
+
+/** One part as a change, or null when its file has been purged. */
+export async function chunkChange(db: SqlRunner, id: string): Promise<SyncChange | null> {
+  const [row] = await db.query('SELECT * FROM attachment_chunks WHERE id = ?', [id]);
+  if (!row) return null;
+  return {
+    entityType: CHUNK,
+    entityId: id,
+    hlc: String(row['hlc']),
+    originDeviceId: '',
+    row,
+  };
+}
+
 async function upsertRow(
   tx: SqlRunner,
   table: string,
@@ -259,27 +356,53 @@ async function upsertRow(
 }
 
 /**
- * Every synced row as a change, parents first. Wi-Fi "Merge" sends this whole set: applying it
+ * Every synced row as a change, parents first, without the bytes of files (`chunkIds`). Wi-Fi "Merge" sends this whole set: applying it
  * is idempotent, so two devices need no cursor of what the other has seen (DESIGN.md §9.3.1).
  */
-export async function allChanges(db: SqlRunner): Promise<SyncChange[]> {
+export function allChanges(db: SqlRunner): Promise<SyncChange[]> {
+  return readChanges(db, null);
+}
+
+/** The rows with these keys (entity type to keys) as they are now, parents first. */
+export async function changesFor(
+  db: SqlRunner,
+  keys: ReadonlyMap<string, ReadonlySet<string>>,
+): Promise<SyncChange[]> {
+  return readChanges(db, keys);
+}
+
+async function readChanges(
+  db: SqlRunner,
+  only: ReadonlyMap<string, ReadonlySet<string>> | null,
+): Promise<SyncChange[]> {
   const [state] = await db.query('SELECT device_id FROM device_state WHERE id = 1');
   const origin = String(state?.['device_id'] ?? '');
   const out: SyncChange[] = [];
   for (const entityType of ORDER) {
+    const wanted = only?.get(entityType);
+    if (only && !wanted?.size) continue;
     const table = TABLES[entityType] as string;
     const pk = PK[table] ?? ['id'];
+    const keySql = pk.map((k) => `"${k}"`).join(` || '|' || `);
+    const list = wanted ? JSON.stringify([...wanted]) : null;
     const clocks = new Map<string, Record<string, string>>();
     for (const r of await db.query(
-      'SELECT entity_id, field, hlc FROM field_clocks WHERE entity_type = ?',
-      [entityType],
+      `SELECT entity_id, field, hlc FROM field_clocks WHERE entity_type = ?1
+         AND (?2 IS NULL OR entity_id IN (SELECT value FROM json_each(?2)))`,
+      [entityType, list],
     )) {
       const id = String(r['entity_id']);
       const m = clocks.get(id) ?? {};
       m[String(r['field'])] = String(r['hlc']);
       clocks.set(id, m);
     }
-    for (const row of await db.query(`SELECT * FROM "${table}"`)) {
+    // A diary goes before its pages, so a set cut into parts never sends a page first.
+    const order = table === 'notes' ? ' ORDER BY book_id IS NOT NULL' : '';
+    for (const row of await db.query(
+      `SELECT * FROM "${table}"
+       WHERE ?1 IS NULL OR ${keySql} IN (SELECT value FROM json_each(?1))${order}`,
+      [list],
+    )) {
       const entityId = pk.map((k) => String(row[k])).join('|');
       const hlc = String(row['hlc']);
       // A clock newer than its row would be refused by the other side; it cannot happen
@@ -304,7 +427,7 @@ export async function syncCounts(db: SqlRunner): Promise<{
     `SELECT
        (SELECT count(*) FROM projects WHERE deleted_at_utc IS NULL) AS projects,
        (SELECT count(*) FROM tasks WHERE deleted_at_utc IS NULL) AS tasks,
-       (SELECT count(*) FROM notes WHERE deleted_at_utc IS NULL) AS notes,
+       (SELECT count(*) FROM notes WHERE deleted_at_utc IS NULL AND kind <> 'page') AS notes,
        (SELECT max(changed_at_utc) FROM sync_changelog) AS newest`,
   );
   return {
@@ -324,7 +447,7 @@ export async function dataSummary(
        (SELECT count(*) FROM projects WHERE deleted_at_utc IS NULL) AS projects,
        (SELECT count(*) FROM tasks WHERE deleted_at_utc IS NULL AND kind = 'once') AS tasks,
        (SELECT count(*) FROM tasks WHERE deleted_at_utc IS NULL AND kind = 'recurring') AS habits,
-       (SELECT count(*) FROM notes WHERE deleted_at_utc IS NULL) AS notes`,
+       (SELECT count(*) FROM notes WHERE deleted_at_utc IS NULL AND kind <> 'page') AS notes`,
   );
   return {
     projects: Number(r?.['projects'] ?? 0),
@@ -366,3 +489,6 @@ export async function syncOnce(
 export function syncedTable(entityType: string): string | undefined {
   return TABLES[entityType];
 }
+
+/** Every table whose rows sync, the parts of files left out. */
+export const SYNCED_TABLES: readonly string[] = Object.values(TABLES);

@@ -4,7 +4,18 @@
  * platform's; batches cross this boundary as JSON text.
  */
 import type { SqlRunner, SqliteExecutor } from './driver.js';
-import { allChanges, applyRemoteChanges, rowKey, syncedTable, type SyncChange } from './sync.js';
+import {
+  allChanges,
+  applyRemoteChanges,
+  changesFor,
+  CHUNK,
+  chunkChange,
+  chunkIds,
+  rowKey,
+  SYNCED_TABLES,
+  syncedTable,
+  type SyncChange,
+} from './sync.js';
 
 /** Plaintext per batch, so one batch also fits the smallest backend object (byo-backend.md). */
 export const CLOUD_BATCH_BYTES = 512 * 1024;
@@ -74,8 +85,12 @@ export async function startCloudSync(
       before: async (tx) => {
         if (start !== 'use_cloud') return;
         // Children first: ON DELETE RESTRICT is checked at once, even with deferred keys.
+        // `attachment_chunks` stay: this copy's were stored just before, and parts without a
+        // file are cleared at the next start.
         for (const table of [
           'reminder_firings',
+          'attachments',
+          'project_links',
           'xp_awards',
           'reminders',
           'task_occurrences',
@@ -161,10 +176,12 @@ export async function stageCloudOutbox(
     const full = Number(state['full_upload']) === 1;
     if (!full && upto === null) return;
 
-    const rows = await allChanges(tx);
-    const changes = full || upto === null ? rows : await changedRows(tx, rows, upto);
+    const { rows, parts } =
+      full || upto === null
+        ? { rows: await allChanges(tx), parts: await chunkIds(tx) }
+        : await changedRows(tx, upto);
     let seq = Number(state['next_seq']);
-    for (const payload of cut(changes, maxBytes)) {
+    for (const payload of [...cut(rows, maxBytes), ...partPayloads(parts)]) {
       await tx.exec('INSERT INTO cloud_outbox (seq, payload) VALUES (?, ?)', [seq, payload]);
       seq += 1;
     }
@@ -184,21 +201,28 @@ export async function stageCloudOutbox(
  */
 async function changedRows(
   tx: SqlRunner,
-  rows: readonly SyncChange[],
   upto: number,
-): Promise<SyncChange[]> {
+): Promise<{ rows: SyncChange[]; parts: string[] }> {
   const pending = new Map<string, SyncChange>();
+  const keys = new Map<string, Set<string>>();
+  const parts: string[] = [];
   const entries = await tx.query(
-    `SELECT entity_type, changed_fields_json, hlc, origin_device_id
+    `SELECT entity_type, entity_id, changed_fields_json, hlc, origin_device_id
      FROM sync_changelog WHERE synced_at_utc IS NULL AND seq <= ? ORDER BY seq`,
     [upto],
   );
   for (const e of entries) {
     const entityType = String(e['entity_type']);
+    if (entityType === CHUNK) {
+      parts.push(String(e['entity_id']));
+      continue;
+    }
     const table = syncedTable(entityType);
     if (!table) continue;
     const row = JSON.parse(String(e['changed_fields_json'])) as SyncChange['row'];
     const entityId = rowKey(table, row);
+    const of = keys.get(entityType) ?? new Set();
+    keys.set(entityType, of.add(entityId));
     pending.set(`${entityType}\n${entityId}`, {
       entityType,
       entityId,
@@ -208,8 +232,35 @@ async function changedRows(
     });
   }
   const out: SyncChange[] = [];
-  for (const r of rows) if (pending.delete(`${r.entityType}\n${r.entityId}`)) out.push(r);
-  return [...out, ...pending.values()];
+  for (const r of await changesFor(tx, keys))
+    if (pending.delete(`${r.entityType}\n${r.entityId}`)) out.push(r);
+  return { rows: [...out, ...pending.values()], parts };
+}
+
+/** Parts per batch: two of the largest still fit `CLOUD_BATCH_BYTES`. */
+const PARTS_PER_BATCH = 2;
+
+/**
+ * Batches of file parts name them instead of holding a second copy of their bytes. Parts never
+ * change, so `cloudPayload` builds the same text every time a batch is sent again.
+ */
+function partPayloads(ids: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < ids.length; i += PARTS_PER_BATCH)
+    out.push(JSON.stringify({ parts: ids.slice(i, i + PARTS_PER_BATCH) }));
+  return out;
+}
+
+/** The changes to send for a staged batch, as JSON. */
+export async function cloudPayload(db: SqlRunner, staged: string): Promise<string> {
+  if (!staged.startsWith('{')) return staged;
+  const { parts } = JSON.parse(staged) as { parts: string[] };
+  const changes: SyncChange[] = [];
+  for (const id of parts) {
+    const c = await chunkChange(db, id);
+    if (c) changes.push(c);
+  }
+  return JSON.stringify(changes);
 }
 
 function cut(changes: readonly SyncChange[], maxBytes: number): string[] {
@@ -237,10 +288,18 @@ export async function cloudPendingCount(db: SqlRunner): Promise<number> {
   const [state] = await db.query('SELECT full_upload FROM cloud_state WHERE id = 1');
   if (!state) return 0;
   const [staged] = await db.query(
-    'SELECT coalesce(sum(json_array_length(payload)), 0) AS n FROM cloud_outbox',
+    // A batch of file parts counts as one: "4 changes" should not grow with a picture's size.
+    `SELECT coalesce(sum(CASE json_type(payload) WHEN 'array' THEN json_array_length(payload) ELSE 1 END), 0) AS n
+     FROM cloud_outbox`,
   );
   let n = Number(staged?.['n'] ?? 0);
-  if (Number(state['full_upload']) === 1) return n + (await allChanges(db)).length;
+  if (Number(state['full_upload']) === 1) {
+    for (const table of SYNCED_TABLES) {
+      const [r] = await db.query(`SELECT count(*) AS n FROM "${table}"`);
+      n += Number(r?.['n'] ?? 0);
+    }
+    return n;
+  }
   const rows = await db.query(
     `SELECT entity_type, count(DISTINCT entity_id) AS n FROM sync_changelog
      WHERE synced_at_utc IS NULL GROUP BY entity_type`,
@@ -257,6 +316,7 @@ export async function changelogTop(db: SqlRunner): Promise<number> {
 
 /** Everything on this device as batches, for a store that is being moved to. */
 export interface CloudSnapshot {
+  /** Staged batches: pass each through `cloudPayload` when it is sent. */
   readonly payloads: readonly string[];
   /** The last local change the payloads include. */
   readonly upTo: number;
@@ -268,7 +328,10 @@ export function cloudSnapshot(
 ): Promise<CloudSnapshot> {
   return db.transaction(async (tx) => {
     const [top] = await tx.query('SELECT max(seq) AS seq FROM sync_changelog');
-    return { payloads: cut(await allChanges(tx), maxBytes), upTo: Number(top?.['seq'] ?? 0) };
+    return {
+      payloads: [...cut(await allChanges(tx), maxBytes), ...partPayloads(await chunkIds(tx))],
+      upTo: Number(top?.['seq'] ?? 0),
+    };
   });
 }
 
@@ -321,7 +384,9 @@ export async function nextCloudBatch(
   db: SqlRunner,
 ): Promise<{ seq: number; payload: string } | null> {
   const [r] = await db.query('SELECT seq, payload FROM cloud_outbox ORDER BY seq LIMIT 1');
-  return r ? { seq: Number(r['seq']), payload: String(r['payload']) } : null;
+  return r
+    ? { seq: Number(r['seq']), payload: await cloudPayload(db, String(r['payload'])) }
+    : null;
 }
 
 /** Call only after the store confirmed the batch. */

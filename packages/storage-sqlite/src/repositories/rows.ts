@@ -1,4 +1,5 @@
 import type {
+  Attachment,
   CivilDate,
   EntityId,
   Hlc,
@@ -6,6 +7,7 @@ import type {
   Milestone,
   Note,
   Project,
+  ProjectLink,
   Reminder,
   ReminderTrigger,
   Subtask,
@@ -184,6 +186,9 @@ export const projectToRow = (p: Project): RowObject => ({
   color_token: p.colorToken,
   icon_token: p.iconToken,
   custom_field_schema_json: '[]',
+  cover_id: p.coverId,
+  attachments_on: p.attachmentsOn ? 1 : 0,
+  diaries_on: p.diariesOn ? 1 : 0,
   ...metaToRow(p),
 });
 
@@ -198,6 +203,9 @@ export const rowToProject = (r: Row): Project => ({
   status: str(r, 'status') as Project['status'],
   colorToken: str(r, 'color_token'),
   iconToken: str(r, 'icon_token'),
+  coverId: strOrNull(r, 'cover_id') as EntityId | null,
+  attachmentsOn: num(r, 'attachments_on') === 1,
+  diariesOn: num(r, 'diaries_on') === 1,
   ...rowToMeta(r),
 });
 
@@ -314,6 +322,7 @@ export const milestoneToRow = (m: Milestone): RowObject => ({
   start_date: m.start,
   end_date: m.end,
   sort_key: m.sortKey,
+  done_at_utc: m.doneAtUtc,
   ...metaToRow(m),
 });
 
@@ -325,6 +334,7 @@ export const rowToMilestone = (r: Row): Milestone => ({
   start: str(r, 'start_date') as CivilDate,
   end: str(r, 'end_date') as CivilDate,
   sortKey: str(r, 'sort_key'),
+  doneAtUtc: numOrNull(r, 'done_at_utc'),
   ...rowToMeta(r),
 });
 
@@ -332,7 +342,12 @@ export const noteToRow = (n: Note): RowObject => ({
   id: n.id,
   project_id: n.projectId,
   title: n.title,
+  subtitle: n.subtitle,
   body: n.body,
+  format: n.format,
+  kind: n.kind,
+  book_id: n.bookId,
+  page_date: n.pageDate,
   pinned: n.pinned ? 1 : 0,
   ...metaToRow(n),
 });
@@ -341,7 +356,60 @@ export const rowToNote = (r: Row): Note => ({
   id: str(r, 'id') as EntityId,
   projectId: strOrNull(r, 'project_id') as EntityId | null,
   title: str(r, 'title'),
+  subtitle: str(r, 'subtitle'),
   body: str(r, 'body'),
+  format: str(r, 'format') as Note['format'],
+  kind: str(r, 'kind') as Note['kind'],
+  bookId: strOrNull(r, 'book_id') as EntityId | null,
+  pageDate: strOrNull(r, 'page_date') as CivilDate | null,
   pinned: num(r, 'pinned') === 1,
+  ...rowToMeta(r),
+});
+
+export const attachmentToRow = (a: Attachment): RowObject => ({
+  id: a.id,
+  project_id: a.projectId,
+  note_id: a.noteId,
+  role: a.role,
+  name: a.name,
+  mime: a.mime,
+  size: a.size,
+  width: a.width,
+  height: a.height,
+  thumb: a.thumb,
+  chunk_count: a.chunkCount,
+  ...metaToRow(a),
+});
+
+export const rowToAttachment = (r: Row): Attachment => ({
+  id: str(r, 'id') as EntityId,
+  projectId: strOrNull(r, 'project_id') as EntityId | null,
+  noteId: strOrNull(r, 'note_id') as EntityId | null,
+  role: str(r, 'role') as Attachment['role'],
+  name: str(r, 'name'),
+  mime: str(r, 'mime'),
+  size: num(r, 'size'),
+  width: numOrNull(r, 'width'),
+  height: numOrNull(r, 'height'),
+  thumb: str(r, 'thumb'),
+  chunkCount: num(r, 'chunk_count'),
+  ...rowToMeta(r),
+});
+
+export const linkToRow = (l: ProjectLink): RowObject => ({
+  id: l.id,
+  project_id: l.projectId,
+  title: l.title,
+  url: l.url,
+  sort_key: l.sortKey,
+  ...metaToRow(l),
+});
+
+export const rowToLink = (r: Row): ProjectLink => ({
+  id: str(r, 'id') as EntityId,
+  projectId: str(r, 'project_id') as EntityId,
+  title: str(r, 'title'),
+  url: str(r, 'url'),
+  sortKey: str(r, 'sort_key'),
   ...rowToMeta(r),
 });

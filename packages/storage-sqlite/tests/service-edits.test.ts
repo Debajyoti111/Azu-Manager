@@ -82,7 +82,7 @@ describe('TaskService.updateTask', () => {
   it('keeps a dated task inside its new project', async () => {
     const env = await setup();
     const project = unwrap(
-      await env.service.createProject({
+      await env.projects.createProject({
         title: 'Trip',
         dates: { start: d('2026-12-20'), end: d('2026-12-27') },
       }),
@@ -116,19 +116,19 @@ describe('TaskService.updateTask', () => {
   });
 });
 
-describe('TaskService.createProject', () => {
+describe('ProjectService.createProject', () => {
   it('validates the draft', async () => {
     const env = await setup();
     expect(
       (
-        await env.service.createProject({
+        await env.projects.createProject({
           title: ' ',
           dates: { start: d('2026-12-01'), end: null },
         })
       ).ok,
     ).toBe(false);
     const p = unwrap(
-      await env.service.createProject({
+      await env.projects.createProject({
         title: 'Home',
         dates: { start: d('2026-12-01'), end: null },
       }),

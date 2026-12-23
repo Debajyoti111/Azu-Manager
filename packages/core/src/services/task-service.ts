@@ -14,13 +14,6 @@ import {
   type ReminderDelivery,
   type ReminderTrigger,
 } from '../entities/reminder.js';
-import { validateProjectDraft, type Project, type ProjectDraft } from '../entities/project.js';
-import {
-  validateMilestoneDraft,
-  type Milestone,
-  type MilestoneDraft,
-} from '../entities/milestone.js';
-import { validateNoteDraft, type Note, type NoteDraft } from '../entities/note.js';
 import {
   defaultStatus,
   fitScheduleToProject,
@@ -72,6 +65,13 @@ export interface NewTask {
   readonly description?: string;
   readonly schedule: TaskSchedule;
   readonly projectId?: EntityId | null;
+}
+
+function subtaskText(text: string): Result<string, DomainError> {
+  const t = text.trim();
+  return t.length < 1 || t.length > 500
+    ? err(validation('text', 'subtask must be 1 to 500 characters'))
+    : ok(t);
 }
 
 /**
@@ -169,7 +169,9 @@ export class TaskService {
               : null;
         if (milestoneId !== null) {
           const m = await uow.getMilestone(milestoneId);
-          if (!m || m.deletedAtUtc !== null || m.projectId !== projectId)
+          // A deleted milestone is kept on its tasks, so restoring it brings them back.
+          const kept = m?.projectId === projectId && milestoneId === task.milestoneId;
+          if (!kept && (m?.projectId !== projectId || m.deletedAtUtc !== null))
             return err(validation('milestoneId', 'pick a milestone of this task’s project'));
         }
         if (projectId === null) milestoneId = null;
@@ -189,103 +191,6 @@ export class TaskService {
     );
     if (result.ok) this.changed([taskId]);
     return result;
-  }
-
-  async createProject(draft: ProjectDraft): Promise<Result<Project, DomainError>> {
-    const checked = validateProjectDraft(draft);
-    if (!checked.ok) return checked;
-    const d = checked.value;
-    return this.deps.storage.runInTransaction(
-      async (uow): Promise<Result<Project, DomainError>> => {
-        const project: Project = {
-          ...newSyncMeta(uow.nowUtcMs, await uow.nextHlc()),
-          id: this.deps.ids.newId(),
-          title: d.title,
-          description: d.description ?? '',
-          dates: d.dates,
-          status: 'active',
-          colorToken: d.colorToken ?? 'indigo',
-          iconToken: d.iconToken ?? 'folder',
-        };
-        await uow.putProject(project);
-        return ok(project);
-      },
-    );
-  }
-
-  async createMilestone(
-    projectId: EntityId,
-    draft: MilestoneDraft,
-  ): Promise<Result<Milestone, DomainError>> {
-    return this.deps.storage.runInTransaction(
-      async (uow): Promise<Result<Milestone, DomainError>> => {
-        const project = await uow.getProject(projectId);
-        if (!project || project.deletedAtUtc !== null)
-          return err({ kind: 'not_found', entity: 'project', id: projectId });
-        const checked = validateMilestoneDraft(draft, project.dates);
-        if (!checked.ok) return checked;
-        const existing = await uow.listMilestones(projectId);
-        const milestone: Milestone = {
-          ...newSyncMeta(uow.nowUtcMs, await uow.nextHlc()),
-          id: this.deps.ids.newId(),
-          projectId,
-          shortName: checked.value.shortName,
-          title: checked.value.title ?? '',
-          start: checked.value.start,
-          end: checked.value.end,
-          // Fixed-width so text order is creation order.
-          sortKey: String(existing.length).padStart(6, '0'),
-        };
-        await uow.putMilestone(milestone);
-        return ok(milestone);
-      },
-    );
-  }
-
-  /** Creates a note, or with `id` replaces that note's fields. */
-  async saveNote(draft: NoteDraft, id?: EntityId): Promise<Result<Note, DomainError>> {
-    const checked = validateNoteDraft(draft);
-    if (!checked.ok) return checked;
-    const d = checked.value;
-    return this.deps.storage.runInTransaction(async (uow): Promise<Result<Note, DomainError>> => {
-      const projectId = d.projectId ?? null;
-      if (projectId !== null) {
-        const p = await uow.getProject(projectId);
-        if (!p || p.deletedAtUtc !== null)
-          return err({ kind: 'not_found', entity: 'project', id: projectId });
-      }
-      const old = id === undefined ? null : await uow.getNote(id);
-      if (id !== undefined && (!old || old.deletedAtUtc !== null))
-        return err({ kind: 'not_found', entity: 'note', id });
-      const hlc = await uow.nextHlc();
-      const note: Note = {
-        ...(old ?? newSyncMeta(uow.nowUtcMs, hlc)),
-        id: old?.id ?? this.deps.ids.newId(),
-        projectId,
-        title: d.title,
-        body: d.body ?? '',
-        pinned: d.pinned ?? false,
-        updatedAtUtc: uow.nowUtcMs,
-        hlc,
-      };
-      await uow.putNote(note);
-      return ok(note);
-    });
-  }
-
-  /** Soft delete or restore; the retention purge removes it later (§6.5). */
-  async setNoteDeleted(id: EntityId, deleted: boolean): Promise<Result<null, DomainError>> {
-    return this.deps.storage.runInTransaction(async (uow): Promise<Result<null, DomainError>> => {
-      const note = await uow.getNote(id);
-      if (!note) return err({ kind: 'not_found', entity: 'note', id });
-      await uow.putNote({
-        ...note,
-        deletedAtUtc: deleted ? uow.nowUtcMs : null,
-        updatedAtUtc: uow.nowUtcMs,
-        hlc: await uow.nextHlc(),
-      });
-      return ok(null);
-    });
   }
 
   /** Phase 1 caps reminders per task so one task cannot crowd the 100-entry window. */
@@ -370,8 +275,24 @@ export class TaskService {
     await uow.putXpAward({ ...existing, revoked: true, hlc: await uow.nextHlc() });
   }
 
-  /** Complete or reopen a one-off task. Re-completing restores the same XP row. */
-  async setCompleted(taskId: EntityId, completed: boolean): Promise<Result<Task, DomainError>> {
+  /**
+   * Complete or reopen a one-off task. Re-completing restores the same XP row. A task with open
+   * subtasks is refused with `open_subtasks`, unless `withSubtasks` finishes them as well.
+   */
+  setCompleted(
+    taskId: EntityId,
+    completed: boolean,
+    withSubtasks = false,
+  ): Promise<Result<Task, DomainError>> {
+    return this.setStage(taskId, completed ? 'completed' : 'pending', withSubtasks);
+  }
+
+  /** Moves a one-off task on the board: to do, doing or done. */
+  async setStage(
+    taskId: EntityId,
+    stage: 'pending' | 'in_progress' | 'completed',
+    withSubtasks = false,
+  ): Promise<Result<Task, DomainError>> {
     const { effective } = this.today();
     const result = await this.deps.storage.runInTransaction(
       async (uow): Promise<Result<Task, DomainError>> => {
@@ -380,29 +301,41 @@ export class TaskService {
           return err({ kind: 'not_found', entity: 'task', id: taskId });
         if (task.schedule.kind !== 'once')
           return err(validation('task', 'habits are checked off per day'));
-        if ((task.status === 'completed') === completed) return ok(task);
-        const next: Task = {
-          ...task,
-          status: completed ? 'completed' : 'pending',
-          completedAtUtc: completed ? uow.nowUtcMs : null,
-          updatedAtUtc: uow.nowUtcMs,
-          hlc: await uow.nextHlc(),
-        };
-        await uow.putTask(next);
-        if (completed)
-          await this.award(
-            uow,
-            xpSourceKey.task(task.id),
-            'task',
-            onceTaskXp(task.effort),
-            effective,
+        if (task.status === stage) return ok(task);
+        if (stage === 'completed') {
+          const open = (await uow.listSubtasks(taskId)).filter(
+            (s) => s.deletedAtUtc === null && !s.isDone,
           );
-        else await this.revoke(uow, xpSourceKey.task(task.id));
-        return ok(next);
+          if (open.length && !withSubtasks)
+            return err({ kind: 'open_subtasks', subtasks: open.map((s) => s.text) });
+          for (const s of open) await this.markSubtask(uow, s, true, effective);
+        }
+        return ok(await this.moveTo(uow, task, stage, effective));
       },
     );
     if (result.ok) this.changed([taskId]);
     return result;
+  }
+
+  private async moveTo(
+    uow: UnitOfWork,
+    task: Task,
+    stage: 'pending' | 'in_progress' | 'completed',
+    effective: CivilDate,
+  ): Promise<Task> {
+    const next: Task = {
+      ...task,
+      status: stage,
+      completedAtUtc: stage === 'completed' ? uow.nowUtcMs : null,
+      updatedAtUtc: uow.nowUtcMs,
+      hlc: await uow.nextHlc(),
+    };
+    await uow.putTask(next);
+    const key = xpSourceKey.task(task.id);
+    if (stage === 'completed')
+      await this.award(uow, key, 'task', onceTaskXp(task.effort), effective);
+    else if (task.status === 'completed') await this.revoke(uow, key);
+    return next;
   }
 
   /** Mark a habit day done, skipped, or clear it (null writes a tombstone, §4.2). */
@@ -479,10 +412,10 @@ export class TaskService {
   }
 
   async addSubtask(taskId: EntityId, text: string): Promise<Result<Subtask, DomainError>> {
-    const t = text.trim();
-    if (t.length < 1 || t.length > 500)
-      return err(validation('text', 'subtask must be 1 to 500 characters'));
-    return this.deps.storage.runInTransaction(
+    const checked = subtaskText(text);
+    if (!checked.ok) return checked;
+    const { effective } = this.today();
+    const result = await this.deps.storage.runInTransaction(
       async (uow): Promise<Result<Subtask, DomainError>> => {
         const task = await uow.getTask(taskId);
         if (!task || task.deletedAtUtc !== null)
@@ -492,42 +425,101 @@ export class TaskService {
           ...newSyncMeta(uow.nowUtcMs, await uow.nextHlc()),
           id: this.deps.ids.newId(),
           taskId,
-          text: t,
+          text: checked.value,
           isDone: false,
           sortKey: String(existing.length).padStart(6, '0'),
         };
         await uow.putSubtask(subtask);
+        // A done task has no open subtasks, so new work opens it again.
+        if (task.status === 'completed') await this.moveTo(uow, task, 'pending', effective);
         return ok(subtask);
       },
     );
+    if (result.ok) this.changed([taskId]);
+    return result;
   }
 
+  async renameSubtask(
+    taskId: EntityId,
+    subtaskId: EntityId,
+    text: string,
+  ): Promise<Result<null, DomainError>> {
+    const checked = subtaskText(text);
+    if (!checked.ok) return checked;
+    return this.changeSubtask(taskId, subtaskId, async (uow, sub) =>
+      uow.putSubtask({
+        ...sub,
+        text: checked.value,
+        updatedAtUtc: uow.nowUtcMs,
+        hlc: await uow.nextHlc(),
+      }),
+    );
+  }
+
+  /** Reopening a subtask of a done task opens the task again. */
   async setSubtaskDone(
     taskId: EntityId,
     subtaskId: EntityId,
     done: boolean,
   ): Promise<Result<null, DomainError>> {
     const { effective } = this.today();
-    return this.deps.storage.runInTransaction(async (uow): Promise<Result<null, DomainError>> => {
-      const sub = (await uow.listSubtasks(taskId)).find(
-        (s) => s.id === subtaskId && s.deletedAtUtc === null,
-      );
-      if (!sub) return err({ kind: 'not_found', entity: 'subtask', id: subtaskId });
-      if (sub.isDone === done) return ok(null);
+    return this.changeSubtask(taskId, subtaskId, async (uow, sub) => {
+      if (sub.isDone === done) return;
+      await this.markSubtask(uow, sub, done, effective);
+      const task = await uow.getTask(taskId);
+      if (!done && task?.status === 'completed') await this.moveTo(uow, task, 'pending', effective);
+    });
+  }
+
+  async deleteSubtask(taskId: EntityId, subtaskId: EntityId): Promise<Result<null, DomainError>> {
+    return this.changeSubtask(taskId, subtaskId, async (uow, sub) => {
+      await this.revoke(uow, xpSourceKey.subtask(sub.id));
       await uow.putSubtask({
         ...sub,
-        isDone: done,
+        deletedAtUtc: uow.nowUtcMs,
         updatedAtUtc: uow.nowUtcMs,
         hlc: await uow.nextHlc(),
       });
-      const key = xpSourceKey.subtask(subtaskId);
-      if (done) {
-        const prior = await uow.getXpAward(key);
-        const xp = prior ? prior.xp : subtaskXp(await uow.subtaskXpForTask(taskId));
-        await this.award(uow, key, 'subtask', xp, effective);
-      } else await this.revoke(uow, key);
-      return ok(null);
     });
+  }
+
+  private async changeSubtask(
+    taskId: EntityId,
+    subtaskId: EntityId,
+    change: (uow: UnitOfWork, sub: Subtask) => Promise<void>,
+  ): Promise<Result<null, DomainError>> {
+    const result = await this.deps.storage.runInTransaction(
+      async (uow): Promise<Result<null, DomainError>> => {
+        const sub = (await uow.listSubtasks(taskId)).find(
+          (s) => s.id === subtaskId && s.deletedAtUtc === null,
+        );
+        if (!sub) return err({ kind: 'not_found', entity: 'subtask', id: subtaskId });
+        await change(uow, sub);
+        return ok(null);
+      },
+    );
+    if (result.ok) this.changed([taskId]);
+    return result;
+  }
+
+  private async markSubtask(
+    uow: UnitOfWork,
+    sub: Subtask,
+    done: boolean,
+    effective: CivilDate,
+  ): Promise<void> {
+    await uow.putSubtask({
+      ...sub,
+      isDone: done,
+      updatedAtUtc: uow.nowUtcMs,
+      hlc: await uow.nextHlc(),
+    });
+    const key = xpSourceKey.subtask(sub.id);
+    if (done) {
+      const prior = await uow.getXpAward(key);
+      const xp = prior ? prior.xp : subtaskXp(await uow.subtaskXpForTask(sub.taskId));
+      await this.award(uow, key, 'subtask', xp, effective);
+    } else await this.revoke(uow, key);
   }
 
   /** Soft-deletes the task with its subtasks, occurrences and reminders; Undo calls restore. */
@@ -553,6 +545,8 @@ export class TaskService {
       async (uow): Promise<Result<null, DomainError>> => {
         const task = await uow.getTask(taskId);
         if (!task) return err({ kind: 'not_found', entity: 'task', id: taskId });
+        if (task.projectId && (await uow.getProject(task.projectId))?.deletedAtUtc !== null)
+          return err(validation('parent', 'restore the project it belongs to first'));
         await uow.restoreTree({ type: 'task', id: taskId });
         // Undo gives back subtask XP that the delete took away.
         for (const s of await uow.listSubtasks(taskId))

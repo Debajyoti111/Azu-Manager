@@ -9,9 +9,16 @@ export {
 } from './migrate.js';
 export { SqliteStore, ensureDeviceState } from './repositories/sqlite-store.js';
 export { loadToday, TODAY_SQL } from './repositories/today.js';
-export { purgeDeleted, TRASH_RETENTION_MS } from './repositories/purge.js';
+export { purgeDeleted, purgeFiles, TRASH_RETENTION_MS } from './repositories/purge.js';
 export {
+  loadAttachment,
+  loadAttachmentChunks,
+  loadFileUsage,
   loadHabits,
+  loadLogs,
+  loadNote,
+  loadPages,
+  loadProjectPage,
   loadInbox,
   loadProjects,
   loadProjectTasks,
@@ -43,6 +50,10 @@ export {
 } from './backup.js';
 export {
   allChanges,
+  CHUNK,
+  chunkChange,
+  missingChunkIds,
+  storeChunks,
   syncCounts,
   dataSummary,
   applyRemoteChanges,
@@ -60,6 +71,7 @@ export {
   cloudBatchSent,
   cloudCursors,
   cloudDeviceId,
+  cloudPayload,
   cloudPendingCount,
   cloudSnapshot,
   nextCloudBatch,
