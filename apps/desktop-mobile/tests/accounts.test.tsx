@@ -316,6 +316,45 @@ describe('import existing profile', () => {
     expect(received).toEqual([]);
   });
 
+  it("asks before keeping the sending device's storage", async () => {
+    const kept: boolean[] = [];
+    const base = lan(peer('0123456789abcdef0123456789abcdef', 'trin'), []);
+    const accounts: AccountsApi = {
+      ...fakeAccounts([], []),
+      lan: {
+        ...base,
+        receiveProfile: () =>
+          Promise.resolve({
+            ok: true,
+            value: {
+              moved: { projects: 1, tasks: 3, habits: 2, notes: 0 },
+              link: { provider: 'Supabase', project: 'https://x.supabase.co', account: 'a@b.test' },
+            },
+          }),
+        keepLink: (keep) => {
+          kept.push(keep);
+          return Promise.resolve({ ok: true, value: 'none' });
+        },
+      },
+      createRecoveryKey: () =>
+        Promise.resolve({ ok: true, value: 'ABCDE-FGHJK-MNPQR-STVWX-YZ012' }),
+    };
+    render(<AccountGate accounts={accounts} onOpen={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Import existing profile' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Scan code' }));
+    fireEvent.change(await screen.findByLabelText('New password or PIN'), {
+      target: { value: 'new-secret' },
+    });
+    fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'new-secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    await screen.findByText('https://x.supabase.co');
+    expect(screen.getByText(/a@b\.test/)).toBeTruthy();
+    expect(kept).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Do not use it' }));
+    await screen.findByText('Imported @trin from Pixel');
+    expect(kept).toEqual([false]);
+  });
+
   it('imports a new profile after a new password, then asks for a recovery key', async () => {
     const received: string[] = [];
     const accounts: AccountsApi = {

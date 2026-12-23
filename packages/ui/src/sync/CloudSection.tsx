@@ -3,6 +3,7 @@ import { consentPlan } from '@azu/core';
 import type {
   AccountResult,
   CloudDeviceCode,
+  CloudUnlocked,
   CloudSyncApi,
   CloudView,
   SyncChoice,
@@ -22,6 +23,7 @@ type Step =
   | { readonly kind: 'signing' }
   | { readonly kind: 'key' }
   | { readonly kind: 'unreadable' }
+  | { readonly kind: 'anyway' }
   | { readonly kind: 'first_key'; readonly syncKey: string }
   | { readonly kind: 'task'; readonly task: KeyTask }
   | {
@@ -87,7 +89,9 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
     if (!live.current) return;
     setStep({ kind: 'idle' });
     // Once connected, a failed sync shows through the view; anything else shows here.
-    setError(r.ok || r.code === 'cancelled' || cloud.view().state === 'ready' ? null : r.message);
+    // A refusal because the profile moved has its own notice.
+    const quiet = r.ok || r.code === 'cancelled' || r.code === 'moved';
+    setError(quiet || cloud.view().state === 'ready' ? null : r.message);
   };
   const run = (next: Step, action: () => Promise<AccountResult>) => {
     go(next);
@@ -116,26 +120,38 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
       else newKey();
     });
   };
+  const consent = ({ mine, theirs, canReplace, unreadable }: CloudUnlocked) => {
+    if (unreadable) {
+      go({ kind: 'unreadable' });
+      return;
+    }
+    const plan = consentPlan(mine, theirs);
+    if (plan.kind === 'choose') go({ kind: 'choose', mine, theirs, canReplace });
+    else if (plan.kind === 'confirm_send')
+      go({ kind: 'confirm', items: mine.projects + mine.tasks + mine.notes });
+    // Nothing here can be lost, so there is nothing to ask.
+    else finish('merge');
+  };
   const unlock = (secret: string, back: Step) => {
     go({ kind: 'working', text: 'Checking…', moving: 'download' });
     void cloud.unlock(secret).then((r) => {
       if (!live.current) return;
-      if (!r.ok) {
+      if (r.ok) consent(r.value);
+      else if (r.code === 'moved') idle();
+      else {
         setStep(back);
         setError(r.message);
-        return;
       }
-      const { mine, theirs, canReplace } = r.value;
-      if (r.value.unreadable) {
-        go({ kind: 'unreadable' });
-        return;
-      }
-      const plan = consentPlan(mine, theirs);
-      if (plan.kind === 'choose') go({ kind: 'choose', mine, theirs, canReplace });
-      else if (plan.kind === 'confirm_send')
-        go({ kind: 'confirm', items: mine.projects + mine.tasks + mine.notes });
-      // Nothing here can be lost, so there is nothing to ask.
-      else finish('merge');
+    });
+  };
+  const useAnyway = (password: string) => {
+    setBusy(true);
+    setError(null);
+    void cloud.takeOver(password).then((r) => {
+      if (!live.current) return;
+      setBusy(false);
+      if (r.ok) consent(r.value);
+      else setError(r.message);
     });
   };
   const makeCode = (password: string) => {
@@ -401,6 +417,40 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
             setMessage(text);
           }}
         />
+      )}
+
+      {step.kind === 'idle' && view.moved && !switchingTo && (
+        <div className="azu-form">
+          <p className="azu-callout" role="alert">
+            {view.moved}
+          </p>
+          <button
+            type="button"
+            className="azu-text-button"
+            onClick={() => {
+              go({ kind: 'anyway' });
+            }}
+          >
+            Use this storage anyway
+          </button>
+        </div>
+      )}
+
+      {step.kind === 'anyway' && (
+        <div className="azu-form">
+          <p className="azu-muted">
+            Only if the other storage is lost or you no longer want it. It, and any device on it,
+            will no longer sync with this one. Enter your profile password.
+          </p>
+          <PasswordAsk
+            label="Your password"
+            action="Use this storage"
+            busy={busy}
+            error={error}
+            onSubmit={useAnyway}
+            onCancel={idle}
+          />
+        </div>
       )}
 
       {step.kind === 'unreadable' && (

@@ -291,6 +291,8 @@ export interface CloudPlace {
   readonly driveAvailable?: boolean;
   /** Another storage is signed in: move there, or keep this one. */
   readonly switchingTo?: CloudProvider | null;
+  /** Why a connect was refused: the profile moved away from the signed-in storage. */
+  readonly moved?: string | null;
 }
 
 /** What cloud sync is doing for the open profile. */
@@ -379,6 +381,11 @@ export interface CloudSyncApi {
    * counts both sides for the consent screen. Changes nothing yet, here or in the cloud.
    */
   unlock(secret: string): Promise<ValueResult<CloudUnlocked>>;
+  /**
+   * After a connect failed with `moved`: the same again, using this storage anyway. Needs the
+   * profile password; nothing changes until `finish`.
+   */
+  takeOver(password: string): Promise<ValueResult<CloudUnlocked>>;
   /** Carries out the consent choice and starts syncing. */
   finish(choice: SyncChoice): Promise<AccountResult>;
   /** Uploads what is pending, then downloads. */

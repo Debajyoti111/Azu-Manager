@@ -180,6 +180,8 @@ struct Pending {
     remote_exists: bool,
     /// The store's data is under a key this device does not have: it can only be replaced.
     needs_key: bool,
+    /// After the password: use a store this profile was moved away from.
+    take_over: bool,
     /// The invite that unlocked this, to delete once it has been used.
     invite: Option<(String, u64)>,
     made: Instant,
@@ -1132,12 +1134,29 @@ pub async fn cloud_unlock<R: Runtime>(
     app: AppHandle<R>,
     secret: Option<String>,
     next: bool,
+    password: Option<String>,
 ) -> Result<Unlocked, CloudCmdError> {
     let secret = secret.map(Zeroizing::new);
+    let password = password.map(Zeroizing::new);
     operation(app, next, move |ctx| {
         ctx.p.require_sync_allowed()?;
+        // "Use this storage anyway": only for a fresh connect, and only with the password.
+        let take_over = match &password {
+            Some(password) if !next => {
+                accounts::check_current_password(ctx.app, password)?;
+                true
+            }
+            _ => false,
+        };
         let store = ctx.store(next)?;
-        let pending = unlock(ctx, &*store, next, secret.as_ref().map(|s| s.as_str()))?;
+        let mut pending = unlock(
+            ctx,
+            &*store,
+            next,
+            secret.as_ref().map(|s| s.as_str()),
+            take_over,
+        )?;
+        pending.take_over = take_over;
         let found = Unlocked {
             // In a move, a copy under the same data key belongs to this profile's own devices,
             // which would not notice a wipe: it can only be merged or taken.
@@ -1157,6 +1176,7 @@ fn unlock<R: Runtime>(
     store: &(dyn CloudStore + 'static),
     next: bool,
     secret: Option<&str>,
+    take_over: bool,
 ) -> Result<Pending, CloudCmdError> {
     // In a move, what this device already syncs with.
     let mine = if next { Some(ctx.key(false)?) } else { None };
@@ -1171,6 +1191,7 @@ fn unlock<R: Runtime>(
         remote_exists: true,
         needs_key: false,
         invite: None,
+        take_over: false,
         made: Instant::now(),
     };
     let Some(typed) = secret else {
@@ -1198,12 +1219,14 @@ fn unlock<R: Runtime>(
         let link = ctx.files().join()?.ok_or_else(expired)?;
         let key = parse_key(&link.key).ok_or_else(expired)?;
         let survey = Survey::read(&own)?;
-        keys::refuse_if_moved(
-            &ctx.p.profile_id,
-            &survey,
-            &key,
-            ctx.remote(false)?.project.as_ref(),
-        )?;
+        if !take_over {
+            keys::refuse_if_moved(
+                &ctx.p.profile_id,
+                &survey,
+                &key,
+                ctx.remote(false)?.project.as_ref(),
+            )?;
+        }
         if !survey.holds(&link.key_id) {
             return Err(replaced());
         }
@@ -1241,7 +1264,7 @@ fn unlock<R: Runtime>(
         };
         if let Some((key_id, key, invite)) = opened {
             // A move back is deliberate; a fresh connect to a store that was left is not.
-            if !next {
+            if !next && !take_over {
                 let here = ctx.remote(false)?.project;
                 keys::refuse_if_moved(&profile_id, &survey, &key, here.as_ref())?;
             }
@@ -1439,6 +1462,7 @@ pub async fn cloud_activate<R: Runtime>(
                 remote_exists: x.remote_exists,
                 replace,
                 now: now_ms().max(0) as u64,
+                keep_moved: x.take_over,
             },
         )?;
         if x.profile_id != ctx.p.profile_id {
@@ -1446,6 +1470,7 @@ pub async fn cloud_activate<R: Runtime>(
         }
         let mut slots = Slots::default();
         keys::check_copy(&s, &key_id, &key, &mut slots, true)?;
+        slots.take_over = x.take_over;
         let saved = SavedKey {
             profile_id: x.profile_id,
             key_id,

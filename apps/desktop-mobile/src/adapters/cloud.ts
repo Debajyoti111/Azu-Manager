@@ -18,7 +18,8 @@ export const tauriCloud: CloudWire = {
   cancel: () => invoke('cloud_cancel'),
   lookup: (next = false) => invoke<boolean>('cloud_lookup', { next }),
   newSyncKey: () => invoke<string>('cloud_new_sync_key'),
-  unlock: (secret, next = false) => invoke<Unlocked>('cloud_unlock', { secret, next }),
+  unlock: (secret, next = false, password) =>
+    invoke<Unlocked>('cloud_unlock', { secret, next, password: password ?? null }),
   addDeviceCode: (password) =>
     invoke<{ code: string; expiresAtMs: number }>('cloud_add_device_code', { password }),
   pull: (cursors, { next = false, leaving = false } = {}) =>

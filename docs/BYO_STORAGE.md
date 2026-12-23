@@ -51,6 +51,10 @@ Lose the sync key **and** every linked device, and nobody can open the online da
 2. Not on the same network: connect the new device to the same project, then enter the 16-character code from **Add a device** on a linked device.
 3. No linked device left: enter your sync key.
 
+## If the storage you moved to is lost
+
+Connect the old storage again. The app says the profile moved away from it and offers **Use this storage anyway**, which needs your profile password. The lost storage, and any device still on it, will no longer sync with this one.
+
 ## Changing or checking the sync key
 
 **Change sync key** asks for your password and shows a new key once. The old key works until the new one is uploaded and confirmed. Other linked devices need to do nothing. **More → Check my sync key** tests a saved key. **More → My sync key was exposed** also re-encrypts everything; other devices must then connect again.

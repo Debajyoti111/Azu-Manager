@@ -32,6 +32,7 @@ function fake(initial: CloudView, over: Partial<CloudSyncApi> = {}) {
         ok: true,
         value: { mine: counts(2), theirs: counts(3), canReplace: true },
       }),
+    takeOver: () => Promise.resolve({ ok: false, code: 'not_ready', message: 'no' }),
     finish: (choice) => ok(`finish:${choice}`),
     syncNow: () => ok('syncNow'),
     check: () => Promise.resolve(),
@@ -409,5 +410,84 @@ describe('DeveloperSection', () => {
       }).cloud,
     );
     expect(screen.getByLabelText<HTMLInputElement>('Project ID').value).toBe('my-project');
+  });
+});
+
+describe('ways out', () => {
+  it('uses a storage the profile moved away from only after the password', async () => {
+    const tried: string[] = [];
+    const moved = 'Another device moved this profile to Supabase.';
+    const { cloud, calls } = fake(
+      { ...setup, moved },
+      {
+        takeOver: (password) => {
+          tried.push(password);
+          return Promise.resolve({
+            ok: true,
+            value: { mine: counts(2), theirs: counts(3), canReplace: true },
+          });
+        },
+      },
+    );
+    await show(cloud);
+    expect(screen.getByText(moved)).toBeTruthy();
+    click('Use this storage anyway');
+    expect(screen.getByText(/will no longer sync with this one/)).toBeTruthy();
+    expect(tried).toEqual([]);
+    fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'secret-1' } });
+    click('Use this storage');
+    await screen.findByText('Both have data');
+    click('Merge (recommended)');
+    await waitFor(() => {
+      expect(calls).toEqual(['finish:merge']);
+    });
+    expect(tried).toEqual(['secret-1']);
+  });
+
+  it('offers only to replace data that cannot be read', async () => {
+    const { cloud, calls } = fake(setup, {
+      unlock: () =>
+        Promise.resolve({
+          ok: true,
+          value: { mine: counts(2), theirs: counts(0), canReplace: true, unreadable: true },
+        }),
+    });
+    await show(cloud);
+    await enterCode();
+    await screen.findByText(/cannot be read/);
+    expect(calls).toEqual([]);
+    click('Replace');
+    await waitFor(() => {
+      expect(calls).toEqual(['finish:keep_this']);
+    });
+  });
+
+  it('replaces exposed keys without the other changes only after "Continue anyway"', async () => {
+    const tried: (boolean | undefined)[] = [];
+    const { cloud } = fake(ready(), {
+      replaceExposedKey: (anyway) => {
+        tried.push(anyway);
+        return Promise.resolve(
+          anyway
+            ? { ok: true }
+            : { ok: false, code: 'unpulled', message: 'Changes could not be fetched.' },
+        );
+      },
+    });
+    await show(cloud);
+    fireEvent.click(screen.getByText('More'));
+    click('My sync key was exposed');
+    click('Continue');
+    fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'secret-1' } });
+    click('Make a new sync key');
+    fireEvent.change(await screen.findByLabelText('Paste the sync key to confirm you saved it'), {
+      target: { value: 'SU-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE' },
+    });
+    click('Encrypt and upload again');
+    await screen.findByRole('button', { name: 'Continue anyway' });
+    expect(tried).toEqual([false]);
+    click('Continue anyway');
+    await screen.findByText(/Uploaded again under new keys/);
+    expect(tried).toEqual([false, true]);
   });
 });

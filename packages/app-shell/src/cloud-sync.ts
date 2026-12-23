@@ -64,6 +64,8 @@ export interface CloudWire {
   unlock(
     secret: string | null,
     next?: boolean,
+    /** The profile password: use a storage this profile was moved away from. */
+    password?: string,
   ): Promise<{
     readonly canReplace: boolean;
     readonly needsKey?: boolean;
@@ -247,6 +249,10 @@ export function createCloudSync(deps: {
   let pulled: Received[] | null = null;
   /** Some of what was found does not decrypt: it can only be replaced. */
   let damaged = false;
+  /** A connect the storage refused because the profile moved away: what was tried. */
+  let left: { secret: string | null; message: string } | null = null;
+  /** The person chose that storage anyway, so this device is saved before anything changes. */
+  let takingOver = false;
   let place: CloudPlace = {};
   /** The storage signed in for a move, until it is done or given up. */
   let movingTo: CloudProvider | null = null;
@@ -355,6 +361,7 @@ export function createCloudSync(deps: {
       ...(s.project !== undefined ? { project: s.project } : {}),
       ...(s.driveAvailable !== undefined ? { driveAvailable: s.driveAvailable } : {}),
       ...(movingTo ? { switchingTo: movingTo } : {}),
+      ...(left ? { moved: left.message } : {}),
     };
     if (!('account' in s)) {
       show({ ...place, state: s.state });
@@ -462,10 +469,29 @@ export function createCloudSync(deps: {
     return exchange(true);
   }
 
-  async function prepare(secret: string | null): Promise<ValueResult<CloudUnlocked>> {
+  function refused(next: typeof left): void {
+    left = next;
+    const rest = { ...view };
+    const where = { ...place };
+    delete rest.moved;
+    delete where.moved;
+    const moved = next ? { moved: next.message } : {};
+    place = { ...where, ...moved };
+    show({ ...rest, ...moved });
+  }
+
+  async function prepare(
+    secret: string | null,
+    password?: string,
+  ): Promise<ValueResult<CloudUnlocked>> {
     pulled = null;
+    takingOver = false;
     try {
-      const { canReplace } = await wire.unlock(secret);
+      const { canReplace } = await (password === undefined
+        ? wire.unlock(secret)
+        : wire.unlock(secret, false, password));
+      takingOver = password !== undefined;
+      if (left) refused(null);
       const r = await wire.pull({});
       damaged = r.problems > 0;
       if (damaged && !canReplace) return { ok: false, ...unreadable(where()) };
@@ -480,7 +506,9 @@ export function createCloudSync(deps: {
         },
       };
     } catch (e) {
-      return failure(e);
+      const f = failure(e);
+      if (f.code === 'moved') refused({ secret, message: f.message });
+      return f;
     }
   }
 
@@ -490,7 +518,7 @@ export function createCloudSync(deps: {
     if (damaged && choice !== 'keep_this') return { ok: false, ...unreadable(where()) };
     pulled = null;
     try {
-      if (choice === 'use_other') await wire.backupLocal();
+      if (choice === 'use_other' || takingOver) await wire.backupLocal();
       const deviceId = await wire.activate(choice === 'keep_this');
       const applied = await startCloudSync(db, deviceId, START[choice], batches, deps.nowUtc());
       if (applied > 0) remoteRows();
@@ -620,6 +648,7 @@ export function createCloudSync(deps: {
 
   /** After a sign-in: finish a Wi-Fi join, or offer the move. */
   async function signedIn(connected: CloudConnected | undefined): Promise<AccountResult> {
+    if (left) refused(null);
     if (connected?.next) {
       movingTo = connectingTo;
       await refresh();
@@ -817,6 +846,10 @@ export function createCloudSync(deps: {
       }
     },
     unlock: (secret) => prepare(secret),
+    takeOver: (password) =>
+      left
+        ? prepare(left.secret, password)
+        : Promise.resolve({ ok: false, code: 'not_ready', message: 'Connect again.' }),
     finish,
     syncNow,
     async addDeviceCode(password): Promise<ValueResult<CloudDeviceCode>> {
@@ -828,6 +861,7 @@ export function createCloudSync(deps: {
       }
     },
     async disconnect() {
+      left = null;
       try {
         pulled = null;
         movingTo = null;

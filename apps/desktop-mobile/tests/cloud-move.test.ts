@@ -40,6 +40,7 @@ function world() {
   let signedIn: CloudProvider | null = null;
   let next: { provider: CloudProvider; key?: Saved } | null = null;
   let unlocked: { keyId: string; wipe: boolean } | null = null;
+  let left = false;
   const faults = new Map<string, number>();
   const calls: string[] = [];
 
@@ -102,8 +103,10 @@ function world() {
     cancel: () => Promise.resolve(),
     lookup: () => Promise.resolve(false),
     newSyncKey: () => Promise.resolve('SU-X'),
-    unlock: (_secret, isNext = false) =>
+    unlock: (_secret, isNext = false, password) =>
       call('unlock', () => {
+        if (left && !password)
+          throw Object.assign(new Error('The profile moved.'), { code: 'moved' });
         const provider = isNext ? next!.provider : signedIn!;
         const theirs = stores[provider].keyId;
         const mine = saved?.keyId ?? 'key1';
@@ -171,6 +174,7 @@ function world() {
     calls,
     text,
     remote: () => saved?.provider,
+    leave: () => (left = true),
     fail: (name: string, after = 0) => faults.set(name, after),
   };
 }
@@ -470,5 +474,22 @@ describe('data that cannot be read', () => {
     expect((await sync.completeMove('merge')).ok).toBe(false);
     expect(await sync.completeMove('keep_this')).toMatchObject(DONE);
     expect(w.stores.firebase.blobs.has('gone')).toBe(false);
+  });
+});
+
+describe('a storage the profile was moved away from', () => {
+  it('is used again only with the password, after a local copy', async () => {
+    const w = world();
+    const sync = await (await device(w, 1)).open();
+    w.leave();
+    await sync.connectProject(PROJECTS.supabase, 'a@b.test', 'secret', false);
+    expect((await sync.unlock('SU-X')).ok).toBe(false);
+    expect(sync.view().moved).toBe('The profile moved.');
+    expect((await sync.takeOver('secret-1')).ok).toBe(true);
+    w.calls.length = 0;
+    expect(await sync.finish('merge')).toMatchObject({ ok: true });
+    expect(w.calls.indexOf('backup')).toBeLessThan(w.calls.indexOf('activate'));
+    expect(w.calls).toContain('backup');
+    expect(sync.view().moved).toBeUndefined();
   });
 });

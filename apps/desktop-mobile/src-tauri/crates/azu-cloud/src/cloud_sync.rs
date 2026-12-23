@@ -388,6 +388,15 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
     /// Deletes everything stored for the profile ("Keep this device's data"). Key slots go
     /// first: if this stops halfway, other devices already see that their key is retired.
     pub fn wipe(&self) -> Result<(), CloudError> {
+        self.wipe_all(true)
+    }
+
+    /// [`Self::wipe`], leaving the notice that the profile moved away from this store.
+    pub fn wipe_but_moved(&self) -> Result<(), CloudError> {
+        self.wipe_all(false)
+    }
+
+    fn wipe_all(&self, moved_too: bool) -> Result<(), CloudError> {
         let devices = self.devices()?;
         for kind in [
             Kind::KeySlot,
@@ -397,13 +406,18 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
             Kind::Device,
         ] {
             for device in &devices {
+                if !moved_too && device == MOVED_DEVICE {
+                    continue;
+                }
                 let id = self.id(device, kind, u64::MAX)?;
                 self.retry
                     .run(self.cancel, || self.store.delete_upto(&id, self.cancel))?;
             }
         }
         for device in &devices {
-            self.forget_device(device)?;
+            if moved_too || device != MOVED_DEVICE {
+                self.forget_device(device)?;
+            }
         }
         Ok(())
     }

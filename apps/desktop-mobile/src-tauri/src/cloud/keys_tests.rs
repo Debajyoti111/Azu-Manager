@@ -50,6 +50,7 @@ impl Device {
                     remote_exists,
                     replace: false,
                     now: 1,
+                    keep_moved: false,
                 },
             )
         })
@@ -351,6 +352,7 @@ fn replacing_makes_a_new_data_key_under_the_typed_sync_key() {
                 remote_exists: true,
                 replace: true,
                 now: 3,
+                keep_moved: false,
             },
         )
     })
@@ -449,4 +451,45 @@ fn a_slot_copied_to_another_profile_does_not_open() {
     let body = sync_slot(P, &id, &key, RECOVERY, 1).unwrap();
     assert!(open_slot(P, &body, RECOVERY).is_some());
     assert!(open_slot(&"f".repeat(32), &body, RECOVERY).is_none());
+}
+
+#[test]
+fn a_store_that_was_left_is_taken_back_only_once_the_connect_is_saved() {
+    let store = MemoryStore::default();
+    let sync = key();
+    let phone = Device::first(&store, &sync);
+    let to = Project::Supabase {
+        url: "https://abcdefghijklmnopqrst.supabase.co".into(),
+        key: "sb_publishable_abc".into(),
+    };
+    with(&store, |s| leave_moved_notice(s, &phone.key, Some(&to), 50)).unwrap();
+    let noticed = || with(&store, Survey::read).unwrap().moved().is_some();
+
+    for replace in [false, true] {
+        let plan = Plan {
+            username: "alex",
+            key_id: phone.key_id.clone(),
+            key: phone.key.clone(),
+            carried: None,
+            sync_key: Some(&sync),
+            remote_exists: true,
+            replace,
+            now: 60,
+            keep_moved: true,
+        };
+        let (key_id, data) = with(&store, |s| set_up_copy(s, plan)).unwrap();
+        assert!(noticed(), "not yet saved, replace {replace}");
+        if replace {
+            // Saved: the next check removes the notice, also after a failure.
+            let mut slots = Slots {
+                take_over: true,
+                ..Slots::default()
+            };
+            store.fail_next([CloudError::Offline]);
+            assert!(with(&store, |s| check_copy(s, &key_id, &data, &mut slots, false)).is_err());
+            assert!(slots.take_over);
+            with(&store, |s| check_copy(s, &key_id, &data, &mut slots, false)).unwrap();
+            assert!(!slots.take_over && !noticed());
+        }
+    }
 }

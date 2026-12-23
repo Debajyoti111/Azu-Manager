@@ -183,6 +183,10 @@ pub(super) struct Slots {
     /// before anything changes online, and finished before any exchange.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotate: Option<Rotation>,
+    /// The person chose to use a store this profile had been moved away from. Saved with the
+    /// data key; the notice there is removed at the next check.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub take_over: bool,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -397,6 +401,10 @@ pub(super) fn check_copy<S: CloudStore + ?Sized>(
     slots: &mut Slots,
     leaving: bool,
 ) -> Result<(), CloudCmdError> {
+    if slots.take_over {
+        s.delete_slots(MOVED_DEVICE, u64::MAX)?;
+        slots.take_over = false;
+    }
     let mut survey = Survey::read(s)?;
     if !leaving && let Some(to) = moved_to(s.profile_id, &survey, key) {
         return Err(moved(to.as_ref()));
@@ -449,6 +457,8 @@ pub(super) struct Plan<'a> {
     /// Delete what the store has and put this device's data there instead.
     pub replace: bool,
     pub now: u64,
+    /// Leave a "moved" notice in place: it goes once the connect is saved (`take_over`).
+    pub keep_moved: bool,
 }
 
 fn put_carried<S: CloudStore + ?Sized>(
@@ -499,7 +509,11 @@ pub(super) fn set_up_copy<S: CloudStore + ?Sized>(
                 ));
             }
         };
-        s.wipe()?;
+        if plan.keep_moved {
+            s.wipe_but_moved()?;
+        } else {
+            s.wipe()?;
+        }
         s.register(plan.username)?;
         match (slot, &plan.carried) {
             (Some(slot), _) => {
@@ -547,7 +561,9 @@ pub(super) fn set_up_copy<S: CloudStore + ?Sized>(
             return Err(busy());
         }
     }
-    s.delete_slots(MOVED_DEVICE, u64::MAX)?;
+    if !plan.keep_moved {
+        s.delete_slots(MOVED_DEVICE, u64::MAX)?;
+    }
     Ok((key_id, key))
 }
 
