@@ -12,6 +12,7 @@
 mod keys;
 mod record;
 
+pub(crate) use record::Offer;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -406,6 +407,15 @@ pub(crate) fn link_for_copy<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<u8>, S
     let p = accounts::cloud_profile(app).map_err(|e| e.message().to_owned())?;
     let link = files(&p, &Sealer(app)).link().map_err(|e| e.message)?;
     serde_json::to_vec(&link).map_err(|e| e.to_string())
+}
+
+/// Where another device's link points, for the person to agree to before it is kept.
+pub(crate) fn offer_link<R: Runtime>(
+    app: &AppHandle<R>,
+    frame: &[u8],
+) -> Result<Option<Offer>, String> {
+    let p = accounts::cloud_profile(app).map_err(|e| e.message().to_owned())?;
+    files(&p, &Sealer(app)).offer(frame)
 }
 
 /// Keeps what `link_for_copy` produced on the other device, for the open profile.

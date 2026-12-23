@@ -1,6 +1,7 @@
 import { useState, type ReactNode, type SyntheticEvent } from 'react';
 import type {
   DataSummary,
+  LinkOffer,
   LinkResult,
   SyncChoice,
   SyncCode,
@@ -68,6 +69,54 @@ export function linkText(link: LinkResult, from: string): string {
   if (link === 'failed')
     return 'The online sync link could not be saved here. Add this device with a code instead.';
   return `No online sync came from ${from}.`;
+}
+
+/** Asks before another device's online storage is kept here. */
+export function LinkQuestion({
+  offer,
+  from,
+  answer,
+}: {
+  readonly offer: LinkOffer;
+  readonly from: string;
+  readonly answer: (keep: boolean) => void;
+}) {
+  return (
+    <div className="azu-form" role="alertdialog" aria-labelledby="azu-link-offer">
+      <p id="azu-link-offer">
+        {from} syncs with {offer.provider}
+        {offer.project !== null && (
+          <>
+            , project <span className="azu-mono">{offer.project}</span>
+          </>
+        )}
+        , account {offer.account}. Should this device sync there too?
+      </p>
+      <p className="azu-muted">
+        Say yes only if that {offer.project === null ? 'account' : 'project'} is yours.
+      </p>
+      <div className="azu-actions">
+        <button
+          type="button"
+          className="azu-text-button"
+          onClick={() => {
+            answer(false);
+          }}
+        >
+          Do not use it
+        </button>
+        <button
+          type="button"
+          className="azu-button"
+          onClick={() => {
+            answer(true);
+          }}
+        >
+          Use it
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** Draws the QR from its modules as SVG rects: no markup crosses the bridge. */

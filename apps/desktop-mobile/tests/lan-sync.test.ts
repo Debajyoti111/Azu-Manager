@@ -36,6 +36,7 @@ function pair(onCopy: { from: () => string[] }[]) {
   const end = (me: 0 | 1): LanWire => {
     const other = (1 - me) as 0 | 1;
     return {
+      approve: () => Promise.resolve(),
       send(m) {
         const w = waiters[other];
         if (w) {
@@ -100,7 +101,7 @@ describe('runSyncSession', () => {
           expect(theirs.tasks).toBe(1);
           return Promise.resolve('merge');
         },
-        never,
+        yes,
       ),
       runSyncSession(
         wb,
@@ -141,7 +142,7 @@ describe('runSyncSession', () => {
     const approval = new Promise<boolean>((resolve) => (answer = resolve));
     let asked: () => void = () => undefined;
     const isAsked = new Promise<void>((resolve) => (asked = resolve));
-    const scanner = runSyncSession(wa, a.db, true, never, never);
+    const scanner = runSyncSession(wa, a.db, true, never, yes);
     const shower = runSyncSession(watched, b.db, false, never, () => {
       asked();
       return approval;
@@ -156,6 +157,29 @@ describe('runSyncSession', () => {
     expect(a.titles()).toEqual(['A']);
   });
 
+  it('sends nothing until the scanning side allows the device too', async () => {
+    const a = await device(1);
+    const b = await device(2);
+    unwrap(await a.add('A'));
+    const [wa, wb] = pair([{ from: () => [] }, { from: () => [] }]);
+    const sent: string[] = [];
+    const watched: LanWire = {
+      ...wa,
+      approve: () => Promise.reject(new Error('it was not allowed')),
+      send: (m) => {
+        sent.push(m);
+        return wa.send(m);
+      },
+    };
+    const [ra, rb] = await Promise.all([
+      runSyncSession(watched, a.db, true, never, () => Promise.resolve(false)),
+      runSyncSession(wb, b.db, false, never, never),
+    ]);
+    expect(sent).toEqual(['{"t":"choice","choice":"cancel"}']);
+    expect(ra.choice).toBe('cancelled');
+    expect(rb.choice).toBe('declined');
+  });
+
   it('"use other device" on the scanner makes the other side send its copy', async () => {
     const a = await device(1);
     const b = await device(2);
@@ -163,7 +187,7 @@ describe('runSyncSession', () => {
     unwrap(await b.add('B'));
     const [wa, wb] = pair([{ from: () => ['a'] }, { from: () => ['b1', 'b2'] }]);
     const [ra, rb] = await Promise.all([
-      runSyncSession(wa, a.db, true, () => Promise.resolve('use_other'), never),
+      runSyncSession(wa, a.db, true, () => Promise.resolve('use_other'), yes),
       runSyncSession(wb, b.db, false, () => Promise.resolve(null), yes),
     ]);
     expect(ra).toMatchObject({ choice: 'use_other', applied: 0 });
@@ -177,7 +201,7 @@ describe('runSyncSession', () => {
     unwrap(await b.add('B'));
     const [wa, wb] = pair([{ from: () => [] }, { from: () => [] }]);
     const [ra, rb] = await Promise.all([
-      runSyncSession(wa, a.db, true, () => Promise.resolve(null), never),
+      runSyncSession(wa, a.db, true, () => Promise.resolve(null), yes),
       runSyncSession(wb, b.db, false, () => Promise.resolve(null), yes),
     ]);
     expect(ra.choice).toBe('cancelled');
@@ -192,13 +216,7 @@ describe('runSyncSession', () => {
     unwrap(await b.add('B'));
     const [wa, wb] = pair([{ from: () => [] }, { from: () => ['b'] }]);
     const [ra] = await Promise.all([
-      runSyncSession(
-        wa,
-        a.db,
-        true,
-        () => Promise.reject(new Error('no question expected')),
-        never,
-      ),
+      runSyncSession(wa, a.db, true, () => Promise.reject(new Error('no question expected')), yes),
       runSyncSession(wb, b.db, false, () => Promise.resolve(null), yes),
     ]);
     expect(ra.choice).toBe('use_other');
@@ -207,13 +225,14 @@ describe('runSyncSession', () => {
   it('refuses malformed messages from the other device', async () => {
     const a = await device(1);
     const wire: LanWire = {
+      approve: () => Promise.resolve(),
       send: () => Promise.resolve(),
       recv: () => Promise.resolve('{"t":"counts","counts":{"projects":-1}}'),
       sendCopy: () => Promise.resolve(true),
       receiveCopy: () => Promise.resolve(),
     };
     await expect(
-      runSyncSession(wire, a.db, true, () => Promise.resolve('merge'), never),
+      runSyncSession(wire, a.db, true, () => Promise.resolve('merge'), yes),
     ).rejects.toThrow('unexpected');
   });
 });

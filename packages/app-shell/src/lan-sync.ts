@@ -23,6 +23,8 @@ import type {
  * `sync_receive_copy`). Whole-profile copies never pass through here as bytes.
  */
 export interface LanWire {
+  /** Tells Rust this device's person agreed; it sends no copy and no sync link before. */
+  approve(): Promise<void>;
   send(message: string): Promise<void>;
   recv(waitMs: number): Promise<string>;
   /** True when the other device said it saved the copy; false when it is too old to say. */
@@ -137,8 +139,8 @@ const mirrored = (c: SyncChoice): SyncChoice =>
 
 /**
  * One sync between two devices with the same profile (DESIGN.md §9.3 "Connecting sync").
- * The showing side's person allows the device that connected before anything about this
- * profile is sent; counts then go both ways; the scanning side's person decides; then a merge
+ * Each side's person allows the other device before anything about this profile is sent to
+ * it; counts then go both ways; the scanning side's person decides; then a merge
  * (both send every row, both apply through the LWW merge) or a full copy one way (with the
  * automatic local backup on the receiving side).
  */
@@ -157,6 +159,11 @@ export async function runSyncSession(
   const mine = await syncCounts(db);
   let theirs: SyncCounts;
   if (scanned) {
+    if (!(await approve())) {
+      await send(wire, { t: 'choice', choice: 'cancel' });
+      return done('cancelled');
+    }
+    await wire.approve();
     await send(wire, { t: 'counts', counts: mine });
     // The other person may be a while allowing this device.
     const answer = parse(await wire.recv(DECISION_WAIT_MS));
@@ -164,11 +171,15 @@ export async function runSyncSession(
     if (answer.t !== 'counts') throw new ProtocolError('The other device is out of step.');
     theirs = answer.counts;
   } else {
-    theirs = (await expect(wire, 'counts')).counts;
+    const first = parse(await wire.recv(DECISION_WAIT_MS));
+    if (first.t === 'choice' && first.choice === 'cancel') return done('declined');
+    if (first.t !== 'counts') throw new ProtocolError('The other device is out of step.');
+    theirs = first.counts;
     if (!(await approve())) {
       await send(wire, { t: 'choice', choice: 'cancel' });
       return done('cancelled');
     }
+    await wire.approve();
     await send(wire, { t: 'counts', counts: mine });
   }
 
@@ -239,6 +250,8 @@ export function syncSessionApi(lan: LanSyncApi, wire: LanWire, db: SqliteExecuto
     async sendProfile() {
       try {
         const moved = await dataSummary(db);
+        // Reached only from the person's "Send profile".
+        await wire.approve();
         const confirmed = await wire.sendCopy();
         return { ok: true, value: { moved, confirmed } };
       } catch (e) {

@@ -29,6 +29,7 @@ export {
   type SyncCounts,
   type SyncOutcome,
   type DataSummary,
+  type LinkOffer,
   type LinkResult,
   type LanSyncApi,
   type SyncSessionApi,

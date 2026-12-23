@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
+  LinkOffer,
   SyncChoice,
   SyncCode,
   SyncCounts,
@@ -10,6 +11,7 @@ import type {
 import { useApp } from '../context.js';
 import {
   ConsentPanel,
+  LinkQuestion,
   linkText,
   PasswordAsk,
   QrCode,
@@ -36,6 +38,12 @@ type Step =
       readonly mine: SyncCounts;
       readonly theirs: SyncCounts;
       readonly answer: (c: SyncChoice | null) => void;
+    }
+  | {
+      readonly kind: 'keep';
+      readonly offer: LinkOffer;
+      readonly from: string;
+      readonly answer: (keep: boolean) => void;
     }
   | {
       readonly kind: 'share';
@@ -204,8 +212,18 @@ export function SyncSection() {
         : ['Your online storage was not shared.'];
     }
     working(`On ${them}, choose whether to share its online storage.`, 3);
-    const r = await sync.lan.takeLink();
-    return [r.ok ? linkText(r.value, them) : `No online sync came: ${r.message}`];
+    let r = await sync.lan.takeLink();
+    if (r.ok && typeof r.value === 'object') {
+      const offer = r.value;
+      const keep = await new Promise<boolean>((answer) => {
+        show({ kind: 'keep', offer, from: them, answer });
+      });
+      working('Finishing…', 3);
+      r = await sync.lan.keepLink(keep);
+      if (r.ok && !keep) return ['You did not keep the online storage.'];
+    }
+    if (!r.ok) return [`No online sync came: ${r.message}`];
+    return typeof r.value === 'string' ? [linkText(r.value, them)] : [];
   };
 
   const session = async (s: SyncSessionApi, peer: SyncPeer, scanned: boolean) => {
@@ -216,11 +234,6 @@ export function SyncSection() {
       return;
     }
     let declinedHere = false;
-    if (scanned)
-      working(
-        `Connected. On ${them}, click Allow. It should show the code ${peer.myFingerprint}.`,
-        2,
-      );
     const r = await s.run(
       scanned,
       (mine, theirs) =>
@@ -243,12 +256,13 @@ export function SyncSection() {
             peer,
             answer: (ok) => {
               declinedHere = !ok;
-              working(
-                ok
-                  ? `Now choose what to do on ${them}. This screen shows the result.`
-                  : 'Cancelling…',
-                3,
-              );
+              if (!ok) working('Cancelling…', 3);
+              else if (scanned)
+                working(
+                  `Connected. On ${them}, click Allow. It should show the code ${peer.myFingerprint}.`,
+                  2,
+                );
+              else working(`Now choose what to do on ${them}. This screen shows the result.`, 3);
               resolve(ok);
             },
           });
@@ -348,7 +362,7 @@ export function SyncSection() {
         ? 1
         : step.kind === 'approve' || step.kind === 'send'
           ? 2
-          : step.kind === 'consent' || step.kind === 'share'
+          : step.kind === 'consent' || step.kind === 'share' || step.kind === 'keep'
             ? 3
             : step.kind === 'working'
               ? step.at
@@ -496,6 +510,9 @@ export function SyncSection() {
             });
           }}
         />
+      )}
+      {step.kind === 'keep' && (
+        <LinkQuestion offer={step.offer} from={step.from} answer={step.answer} />
       )}
       {step.kind === 'share' && (
         <Approve

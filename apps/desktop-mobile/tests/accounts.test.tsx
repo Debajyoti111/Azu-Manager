@@ -298,6 +298,7 @@ describe('import existing profile', () => {
     },
     shareLink: () => Promise.reject(new Error('not used by an import')),
     takeLink: () => Promise.reject(new Error('not used by an import')),
+    keepLink: () => Promise.reject(new Error('not used by an import')),
   });
 
   it('refuses the same username with a different profileId', async () => {

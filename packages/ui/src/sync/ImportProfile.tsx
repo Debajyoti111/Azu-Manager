@@ -5,12 +5,21 @@ import type {
   AccountsState,
   DataSummary,
   LanSyncApi,
+  LinkOffer,
   LinkResult,
   SyncCode,
   SyncPeer,
 } from '../api.js';
 import { passwordProblem } from '../account-rules.js';
-import { linkText, QrCode, RecoveryKeySetup, Steps, summaryText, Waiting } from './parts.js';
+import {
+  LinkQuestion,
+  linkText,
+  QrCode,
+  RecoveryKeySetup,
+  Steps,
+  summaryText,
+  Waiting,
+} from './parts.js';
 
 type Step =
   | { readonly kind: 'start' }
@@ -18,6 +27,13 @@ type Step =
   | { readonly kind: 'working'; readonly text: string }
   | { readonly kind: 'password'; readonly peer: SyncPeer }
   | { readonly kind: 'receiving'; readonly peer: SyncPeer }
+  | {
+      readonly kind: 'link';
+      readonly password: string;
+      readonly peer: SyncPeer;
+      readonly moved: DataSummary;
+      readonly offer: LinkOffer;
+    }
   | {
       readonly kind: 'recovery';
       readonly password: string;
@@ -32,6 +48,7 @@ const STEP_OF: Record<Step['kind'], number> = {
   working: 0,
   password: 1,
   receiving: 2,
+  link: 3,
   recovery: 3,
 };
 
@@ -147,7 +164,12 @@ export function ImportProfile({
         return;
       }
       if (!live.current) return;
-      setStep({ kind: 'recovery', password, peer, ...r.value });
+      const { moved, link } = r.value;
+      setStep(
+        typeof link === 'object'
+          ? { kind: 'link', password, peer, moved, offer: link }
+          : { kind: 'recovery', password, peer, moved, link },
+      );
     });
   };
 
@@ -269,6 +291,21 @@ export function ImportProfile({
             </button>
           </div>
         </form>
+      )}
+      {step.kind === 'link' && (
+        <LinkQuestion
+          offer={step.offer}
+          from={step.peer.deviceName}
+          answer={(keep) => {
+            const { password, peer, moved } = step;
+            setStep({ kind: 'working', text: 'Finishing…' });
+            void lan.keepLink(keep).then((r) => {
+              if (!live.current) return;
+              const link = r.ok ? r.value : 'failed';
+              setStep({ kind: 'recovery', password, peer, moved, link });
+            });
+          }}
+        />
       )}
       {step.kind === 'recovery' && accounts.createRecoveryKey && (
         <>

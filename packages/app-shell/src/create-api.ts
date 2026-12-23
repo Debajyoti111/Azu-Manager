@@ -139,9 +139,9 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     const session = syncSessionApi(
       {
         ...lan,
-        async takeLink() {
-          const r = await lan.takeLink();
-          // A link that just arrived must show in the online sync section without a restart.
+        async keepLink(keep) {
+          const r = await lan.keepLink(keep);
+          // A link that was just kept must show in the online sync section without a restart.
           if (r.ok && r.value === 'received') await cloud?.start();
           return r;
         },

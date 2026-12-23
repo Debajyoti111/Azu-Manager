@@ -131,6 +131,21 @@ fn a_link_carries_the_provider_and_public_config_but_no_token() {
 }
 
 #[test]
+fn a_link_says_where_it_points_before_it_is_kept() {
+    let frame = serde_json::to_vec(&Some(Link::of(&saved_key(), Some(&project())))).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let f = files(tmp.path());
+    let offer = f.offer(&frame).unwrap().unwrap();
+    assert_eq!(offer.provider, "Supabase");
+    assert!(offer.project.unwrap().ends_with(".supabase.co"));
+    assert_eq!(offer.account, saved_key().label);
+    assert!(f.join().unwrap().is_none());
+    assert_eq!(f.offer(b"null").unwrap(), None);
+    f.save_key(&saved_key()).unwrap();
+    assert!(f.offer(&frame).is_err());
+}
+
+#[test]
 fn a_link_is_accepted_once_and_never_over_what_is_there() {
     let frame = serde_json::to_vec(&Some(Link::of(&saved_key(), Some(&project())))).unwrap();
     let other = serde_json::to_vec(&Some(Link::of(&saved_key(), None))).unwrap();

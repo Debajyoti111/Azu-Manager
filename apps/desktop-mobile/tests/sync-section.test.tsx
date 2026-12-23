@@ -42,8 +42,10 @@ async function showCodeTo(connected: SyncPeer, incoming: string[]) {
     receiveProfile: () => Promise.reject(new Error('not an import')),
     shareLink: () => Promise.resolve({ ok: true }),
     takeLink: () => Promise.resolve({ ok: true, value: 'none' }),
+    keepLink: () => Promise.resolve({ ok: true, value: 'received' }),
   };
   const wire: LanWire = {
+    approve: () => Promise.resolve(),
     send: (m) => {
       sent.push(m);
       return Promise.resolve();

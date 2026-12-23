@@ -1,7 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { LanWire } from '@azu/app-shell';
 import { dataSummary } from '@azu/storage-sqlite';
-import type { AccountResult, LanSyncApi, LinkResult, SyncPeer, ValueResult } from '@azu/ui';
+import type {
+  AccountResult,
+  LanSyncApi,
+  LinkOffer,
+  LinkResult,
+  SyncPeer,
+  ValueResult,
+} from '@azu/ui';
 import { tauriExecutor } from './tauri-executor.js';
 
 type Failure = Extract<AccountResult, { ok: false }>;
@@ -48,6 +55,17 @@ function peerOf(s: Extract<Status, { state: 'connected' }>): SyncPeer {
 }
 
 const linkResult = (v: unknown): LinkResult => (v === 'received' || v === 'failed' ? v : 'none');
+
+/** A link that waits for a yes arrives as an object, anything settled as a word. */
+function linkArrival(v: unknown): LinkResult | LinkOffer {
+  const o = v as Record<string, unknown> | null;
+  if (typeof o !== 'object' || o === null) return linkResult(v);
+  return {
+    provider: str(o['provider']),
+    project: typeof o['project'] === 'string' ? o['project'] : null,
+    account: str(o['account']),
+  };
+}
 
 const POLL_MS = 400;
 
@@ -99,7 +117,7 @@ export function tauriLanSync(android: boolean): { lan: LanSyncApi; wire: LanWire
         const r = await invoke<{ link?: unknown }>('sync_receive_copy', { password });
         // The imported profile is the open one now, so this reads what just arrived.
         const moved = await dataSummary(tauriExecutor());
-        return { ok: true, value: { moved, link: linkResult(r.link) } };
+        return { ok: true, value: { moved, link: linkArrival(r.link) } };
       } catch (e) {
         await invoke('sync_stop');
         return failure(e);
@@ -113,9 +131,11 @@ export function tauriLanSync(android: boolean): { lan: LanSyncApi; wire: LanWire
         return failure(e);
       }
     },
-    takeLink: () => value(async () => linkResult(await invoke('sync_take_link'))),
+    takeLink: () => value(async () => linkArrival(await invoke('sync_take_link'))),
+    keepLink: (keep) => value(async () => linkResult(await invoke('sync_keep_link', { keep }))),
   };
   const wire: LanWire = {
+    approve: () => invoke('sync_approve'),
     send: (message) => invoke('sync_send', { message }),
     recv: (waitMs) => invoke<string>('sync_recv', { waitMs }),
     sendCopy: () => invoke<boolean>('sync_send_copy'),

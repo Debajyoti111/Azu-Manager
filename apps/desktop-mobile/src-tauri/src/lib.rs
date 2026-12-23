@@ -158,6 +158,8 @@ pub fn run() {
             sync::sync_receive_copy,
             sync::sync_share_link,
             sync::sync_take_link,
+            sync::sync_keep_link,
+            sync::sync_approve,
             cloud::cloud_status,
             cloud::cloud_connect,
             cloud::cloud_connect_project,

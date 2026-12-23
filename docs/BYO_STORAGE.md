@@ -47,7 +47,7 @@ Lose the sync key **and** every linked device, and nobody can open the online da
 
 ## Adding another device
 
-1. Best: on the same Wi-Fi, use **Sync with another device** and scan the code. Then sign in to the project on the new device.
+1. Best: on the same Wi-Fi, use **Sync with another device** and scan the code. The new device shows the storage it was given; agree if it is yours, then sign in to the project.
 2. Not on the same network: connect the new device to the same project, then enter the 16-character code from **Add a device** on a linked device.
 3. No linked device left: enter your sync key.
 

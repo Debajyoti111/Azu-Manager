@@ -213,6 +213,14 @@ export interface SyncOutcome {
 /** Whether online sync came along with a copy or a share. */
 export type LinkResult = 'received' | 'none' | 'failed';
 
+/** Another device's online storage, to agree to before it is kept here. */
+export interface LinkOffer {
+  readonly provider: string;
+  /** Null for Google Drive. */
+  readonly project: string | null;
+  readonly account: string;
+}
+
 /**
  * One Wi-Fi session at a time. `importing` means "this device has no profile yet". The open
  * profile's password is asked before a code is shown or scanned; Rust checks it again.
@@ -234,11 +242,13 @@ export interface LanSyncApi {
   /** Import: receives the other device's copy and creates the profile here with `password`. */
   receiveProfile(
     password: string,
-  ): Promise<ValueResult<{ readonly moved: DataSummary; readonly link: LinkResult }>>;
+  ): Promise<ValueResult<{ readonly moved: DataSummary; readonly link: LinkResult | LinkOffer }>>;
   /** For a peer with `link: 'offer'`: sends the link when approved, a refusal otherwise. */
   shareLink(approved: boolean): Promise<AccountResult>;
-  /** For a peer with `link: 'await'`: waits for that answer and keeps the link. */
-  takeLink(): Promise<ValueResult<LinkResult>>;
+  /** For a peer with `link: 'await'`: waits for that answer. */
+  takeLink(): Promise<ValueResult<LinkResult | LinkOffer>>;
+  /** Answers an offer from `takeLink` or `receiveProfile`. */
+  keepLink(keep: boolean): Promise<ValueResult<LinkResult>>;
 }
 
 /** The open profile's half of a session; `run` needs the database, so it lives on AzuApi. */

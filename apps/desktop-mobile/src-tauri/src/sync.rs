@@ -78,6 +78,11 @@ struct Inner {
     closer: Option<azu_sync::Closer>,
     /// What this device said in the handshake.
     mine: Option<Hello>,
+    /// This device's person agreed to this session: nothing of the profile is sent before.
+    approved: bool,
+    /// The other device's sync link, waiting for this device's person. It outlives the
+    /// session and is dropped when the next one starts.
+    offered: Option<zeroize::Zeroizing<Vec<u8>>>,
     /// Bumped by every start and stop, so a finished listener thread from an earlier
     /// session cannot overwrite a newer one's state.
     generation: u64,
@@ -310,6 +315,7 @@ fn prepare<R: Runtime>(
 fn begin(state: &SyncState, stop: Option<Arc<AtomicBool>>) -> u64 {
     let mut s = state.lock();
     end_locked(&mut s);
+    s.offered = None;
     s.stop = stop;
     s.status = Some(SyncStatus::Waiting);
     s.generation
@@ -324,6 +330,7 @@ fn end_locked(s: &mut Inner) {
     }
     s.channel = None;
     s.mine = None;
+    s.approved = false;
     s.generation += 1;
     s.status = None;
 }
@@ -506,6 +513,22 @@ fn with_channel<R: Runtime, T>(
     result
 }
 
+#[tauri::command]
+pub fn sync_approve(state: tauri::State<'_, SyncState>) {
+    state.lock().approved = true;
+}
+
+fn expect_approved<R: Runtime>(app: &AppHandle<R>) -> Result<(), SyncCmdError> {
+    if app.state::<SyncState>().lock().approved {
+        Ok(())
+    } else {
+        Err(SyncCmdError::new(
+            "invalid",
+            "This was not allowed on this device.",
+        ))
+    }
+}
+
 /// Longest a receive waits for the other person to decide on their device.
 const MAX_WAIT_MS: u64 = 10 * 60 * 1000;
 /// Blob frames stay well under the transport's 16 MiB cap.
@@ -561,6 +584,7 @@ fn expect_frame(ch: &mut Channel, wanted: &[u8]) -> Result<(), SyncCmdError> {
 #[tauri::command]
 pub async fn sync_send_copy<R: Runtime>(app: AppHandle<R>) -> Result<bool, SyncCmdError> {
     blocking(move || {
+        expect_approved(&app)?;
         let bytes = crate::backup::export_current(&app).map_err(file_err)?;
         let link = crate::cloud::link_for_copy(&app);
         with_channel(&app, |ch, mine| {
@@ -607,7 +631,51 @@ pub async fn sync_send_copy<R: Runtime>(app: AppHandle<R>) -> Result<bool, SyncC
 #[derive(Serialize)]
 pub struct Received {
     /// Whether online sync came along with an imported profile.
-    link: LinkResult,
+    link: LinkArrival,
+}
+
+/// A link that arrived is only described; `sync_keep_link` keeps it once the person agrees.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum LinkArrival {
+    Done(LinkResult),
+    Ask(crate::cloud::Offer),
+}
+
+fn arrived<R: Runtime>(app: &AppHandle<R>, frame: zeroize::Zeroizing<Vec<u8>>) -> LinkArrival {
+    if !has_link(&frame) {
+        return LinkArrival::Done(LinkResult::None);
+    }
+    match crate::cloud::offer_link(app, &frame) {
+        Ok(Some(offer)) => {
+            app.state::<SyncState>().lock().offered = Some(frame);
+            LinkArrival::Ask(offer)
+        }
+        Ok(None) => LinkArrival::Done(LinkResult::None),
+        Err(e) => {
+            eprintln!("the sync link could not be read: {e}");
+            LinkArrival::Done(LinkResult::Failed)
+        }
+    }
+}
+
+/// Keeps or drops the link that is waiting for this device's person.
+#[tauri::command]
+pub async fn sync_keep_link<R: Runtime>(
+    app: AppHandle<R>,
+    keep: bool,
+) -> Result<LinkResult, SyncCmdError> {
+    blocking(move || {
+        let frame = app.state::<SyncState>().lock().offered.take();
+        let frame = frame
+            .ok_or_else(|| SyncCmdError::new("invalid", "There is no sync link waiting here."))?;
+        Ok(if keep {
+            keep_link(&app, &frame)
+        } else {
+            LinkResult::None
+        })
+    })
+    .await
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -621,9 +689,6 @@ pub enum LinkResult {
 
 /// Keeps a link frame for the open profile.
 fn keep_link<R: Runtime>(app: &AppHandle<R>, frame: &[u8]) -> LinkResult {
-    if !has_link(frame) {
-        return LinkResult::None;
-    }
     match crate::cloud::accept_link(app, frame) {
         Ok(()) => LinkResult::Received,
         Err(e) => {
@@ -680,7 +745,9 @@ pub async fn sync_receive_copy<R: Runtime>(
         }
         saved?;
         // The import itself is done. Without the link this device joins sync with a code.
-        let link = link.map_or(LinkResult::None, |frame| keep_link(&app, &frame));
+        let link = link.map_or(LinkArrival::Done(LinkResult::None), |frame| {
+            arrived(&app, frame)
+        });
         Ok(Received { link })
     })
     .await
@@ -732,6 +799,7 @@ pub async fn sync_share_link<R: Runtime>(
 ) -> Result<(), SyncCmdError> {
     blocking(move || {
         let link = if approved {
+            expect_approved(&app)?;
             zeroize::Zeroizing::new(
                 crate::cloud::link_for_copy(&app)
                     .map_err(|e| SyncCmdError::new("link_failed", e))?,
@@ -749,9 +817,9 @@ pub async fn sync_share_link<R: Runtime>(
     .await
 }
 
-/// Waits for the other device's person to decide, and keeps the link if it comes.
+/// Waits for the other device's person to decide, and describes the link if it comes.
 #[tauri::command]
-pub async fn sync_take_link<R: Runtime>(app: AppHandle<R>) -> Result<LinkResult, SyncCmdError> {
+pub async fn sync_take_link<R: Runtime>(app: AppHandle<R>) -> Result<LinkArrival, SyncCmdError> {
     blocking(move || {
         let frame = with_channel(&app, |ch, mine| {
             if link_role(mine, &ch.peer) != LinkRole::Await {
@@ -766,9 +834,9 @@ pub async fn sync_take_link<R: Runtime>(app: AppHandle<R>) -> Result<LinkResult,
             .map(|mine| !has_link(&mine))
             .map_err(|e| SyncCmdError::new("link_failed", e))?;
         Ok(if none {
-            keep_link(&app, &frame)
+            arrived(&app, frame)
         } else {
-            LinkResult::None
+            LinkArrival::Done(LinkResult::None)
         })
     })
     .await

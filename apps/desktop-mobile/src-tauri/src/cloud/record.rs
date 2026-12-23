@@ -135,6 +135,15 @@ impl Link {
     }
 }
 
+/// What a person is told about another device's link before it is kept. The project is the
+/// place the data would go to; the account name is only what the other device says.
+#[derive(Debug, PartialEq, Serialize)]
+pub(crate) struct Offer {
+    pub provider: &'static str,
+    pub project: Option<String>,
+    pub account: String,
+}
+
 fn damaged() -> CloudCmdError {
     CloudCmdError::new(
         "corrupt",
@@ -257,13 +266,13 @@ impl<S: Seal> Files<'_, S> {
         self.join()
     }
 
-    /// Keeps a link from another device. A device that already has its own data key, or a
-    /// different link, keeps what it has.
-    pub fn accept(&self, frame: &[u8]) -> Result<(), String> {
+    /// The link in a frame, if this device may keep it: its own data key, or a different
+    /// link, is never replaced.
+    fn checked_link(&self, frame: &[u8]) -> Result<Option<Link>, String> {
         let frame: Option<Link> =
             serde_json::from_slice(frame).map_err(|_| "unreadable sync link".to_owned())?;
         let Some(link) = frame else {
-            return Ok(());
+            return Ok(None);
         };
         if !link.valid_for(&self.profile_id) {
             return Err("the sync link does not belong to this profile".into());
@@ -274,9 +283,32 @@ impl<S: Seal> Files<'_, S> {
             return Err("this device already has online sync set up".into());
         }
         match self.join().map_err(said)? {
-            Some(have) if have == link => Ok(()),
-            Some(_) => Err("this device already has a different sync link".into()),
-            None => write_sealed(&self.dir.join(JOIN_FILE), &link, self.seal).map_err(said),
+            Some(have) if have != link => {
+                Err("this device already has a different sync link".into())
+            }
+            _ => Ok(Some(link)),
+        }
+    }
+
+    /// What a link from another device points at, without keeping it.
+    pub fn offer(&self, frame: &[u8]) -> Result<Option<Offer>, String> {
+        Ok(self.checked_link(frame)?.map(|l| Offer {
+            provider: name_of(l.project.as_ref()),
+            project: l.project.as_ref().map(|p| match p {
+                Project::Supabase { url, .. } => url.clone(),
+                Project::Firebase { project_id, .. } => project_id.clone(),
+            }),
+            account: l.label,
+        }))
+    }
+
+    /// Keeps a link from another device, after this device's person agreed to it.
+    pub fn accept(&self, frame: &[u8]) -> Result<(), String> {
+        match self.checked_link(frame)? {
+            None => Ok(()),
+            Some(link) => {
+                write_sealed(&self.dir.join(JOIN_FILE), &link, self.seal).map_err(|e| e.message)
+            }
         }
     }
 }
