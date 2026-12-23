@@ -323,6 +323,20 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
             .run(self.cancel, || self.store.delete_upto(&id, self.cancel))
     }
 
+    /// Removes every batch, snapshot, device record and invite, keeping the key slots. For a
+    /// new data key: what was there cannot be opened with it.
+    pub fn wipe_data(&self) -> Result<(), CloudError> {
+        let devices = self.devices()?;
+        for kind in [Kind::Invite, Kind::Ops, Kind::Snapshot, Kind::Device] {
+            for device in &devices {
+                let id = self.id(device, kind, u64::MAX)?;
+                self.retry
+                    .run(self.cancel, || self.store.delete_upto(&id, self.cancel))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Deletes everything stored for the profile ("Keep this device's data"). Key slots go
     /// first: if this stops halfway, other devices already see that their key is retired.
     pub fn wipe(&self) -> Result<(), CloudError> {
