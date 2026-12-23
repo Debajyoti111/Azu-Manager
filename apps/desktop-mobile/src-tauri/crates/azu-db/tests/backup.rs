@@ -459,11 +459,21 @@ fn a_copy_imports_into_a_brand_new_profile() {
     )
     .unwrap();
     let report = db
-        .import_backup(&bytes, "test", NOW + 1, &dir.path().join("backups"), &Limits::default())
+        .import_backup(
+            &bytes,
+            "test",
+            NOW + 1,
+            &dir.path().join("backups"),
+            &Limits::default(),
+        )
         .unwrap();
     assert!(report.rows["tasks"] > 0);
     let state = db
-        .query("SELECT device_id, last_hlc, first_day_of_week FROM device_state", &[], None)
+        .query(
+            "SELECT device_id, last_hlc, first_day_of_week FROM device_state",
+            &[],
+            None,
+        )
         .unwrap();
     let id = state[0]["device_id"].as_str().unwrap();
     assert_eq!(id.len(), 16);

@@ -1,14 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SyncChoice, SyncCode, SyncCounts, SyncPeer, SyncSessionApi } from '../api.js';
+import type {
+  SyncChoice,
+  SyncCode,
+  SyncCounts,
+  SyncOutcome,
+  SyncPeer,
+  SyncSessionApi,
+} from '../api.js';
 import { useApp } from '../context.js';
-import { ConsentPanel, PasswordAsk, QrCode, RecoveryKeySetup } from './parts.js';
+import {
+  ConsentPanel,
+  linkText,
+  PasswordAsk,
+  QrCode,
+  RecoveryKeySetup,
+  Steps,
+  summaryText,
+  Waiting,
+} from './parts.js';
 
 type Step =
   | { readonly kind: 'idle' }
   | { readonly kind: 'recovery' }
-  | { readonly kind: 'ask'; readonly mode: 'show' | 'scan' }
+  | { readonly kind: 'ask'; readonly mode: Mode }
   | { readonly kind: 'showing'; readonly code: SyncCode }
   | { readonly kind: 'send'; readonly peer: SyncPeer }
+  | {
+      readonly kind: 'approve';
+      readonly peer: SyncPeer;
+      readonly answer: (ok: boolean) => void;
+    }
   | {
       readonly kind: 'consent';
       readonly peer: SyncPeer;
@@ -16,15 +37,88 @@ type Step =
       readonly theirs: SyncCounts;
       readonly answer: (c: SyncChoice | null) => void;
     }
-  | { readonly kind: 'working'; readonly text: string };
+  | {
+      readonly kind: 'share';
+      readonly peer: SyncPeer;
+      readonly answer: (ok: boolean) => void;
+    }
+  | { readonly kind: 'working'; readonly text: string; readonly at: number }
+  | {
+      readonly kind: 'result';
+      readonly mode: Mode;
+      readonly title: string;
+      readonly lines: readonly string[];
+      readonly failed: boolean;
+    };
 
-const OUTCOME: Record<string, string> = {
-  merge: 'Synced. Both devices now have the same data.',
-  use_other: "This device now has the other device's data.",
-  keep_this: "The other device now has this device's data.",
-  cancelled: 'Nothing was changed.',
-  nothing: 'Both devices are empty. Nothing to sync.',
+type Mode = 'show' | 'scan';
+
+const STEPS: Record<Mode, readonly string[]> = {
+  show: [
+    'Show a code here',
+    'Scan it on the other device',
+    'Allow that device here',
+    'Both screens show what moved',
+  ],
+  scan: [
+    'Show a code on the other device',
+    'Scan it here',
+    'Allow this device over there',
+    'Choose here, then both screens show what moved',
+  ],
 };
+
+/** The title and lines both devices end on. */
+function outcomeText(
+  o: SyncOutcome,
+  them: string,
+  scanned: boolean,
+  declinedHere: boolean,
+): { title: string; lines: string[] } {
+  const here = `This device now has ${summaryText(o.totals)}.`;
+  switch (o.choice) {
+    case 'merge':
+      return o.applied + o.sent === 0
+        ? {
+            title: 'Already up to date',
+            lines: [`Nothing needed to move: ${them} has the same data.`, here],
+          }
+        : {
+            title: `Synced with ${them}`,
+            lines: [
+              `Changed here: ${String(o.applied)}. Changed on ${them}: ${String(o.sent)}.`,
+              here,
+            ],
+          };
+    case 'use_other':
+      return { title: `This device now has ${them}'s data`, lines: [here] };
+    case 'keep_this':
+      return {
+        title: `${them} now has this device's data`,
+        lines: [`Sent: ${summaryText(o.totals)}.`],
+      };
+    case 'nothing':
+      return {
+        title: 'Nothing to move',
+        lines: [
+          'This profile is empty on both devices. Check that you opened the right profile on each.',
+        ],
+      };
+    case 'declined':
+      return { title: 'Nothing was changed', lines: [`${them} did not allow this device.`] };
+    case 'cancelled':
+      return {
+        title: 'Nothing was changed',
+        lines: [
+          declinedHere
+            ? `You did not allow ${them}.`
+            : scanned
+              ? 'You chose Not now.'
+              : `${them} chose Not now.`,
+        ],
+      };
+  }
+}
 
 /**
  * Settings → Sync with another device (DESIGN.md §9.3.1). Only for a password-locked profile
@@ -40,6 +134,10 @@ export function SyncSection() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const live = useRef(true);
+  /** Set by Cancel, so the failure that follows is not reported as the other device's. */
+  const cancelled = useRef(false);
+  /** Which side this device is, fixed once a sync has started. */
+  const [side, setSide] = useState<Mode>('show');
 
   useEffect(() => {
     live.current = true;
@@ -63,72 +161,198 @@ export function SyncSection() {
   }
   const createKey = api.accounts.createRecoveryKey?.bind(api.accounts);
 
-  const finish = (text: string | null, err: string | null = null) => {
+  const show = (next: Step) => {
+    if (live.current) setStep(next);
+  };
+  const working = (text: string, at: number) => {
+    show({ kind: 'working', text, at });
+  };
+  const idle = (err: string | null = null) => {
     if (!live.current) return;
     setBusy(false);
     setStep({ kind: 'idle' });
-    setMessage(text);
     setError(err);
+  };
+  const result = (mode: Mode, title: string, lines: readonly string[], failed = false) => {
+    if (!live.current) return;
+    setBusy(false);
+    show({ kind: 'result', mode, title, lines, failed });
     refresh();
+  };
+  const failed = (mode: Mode, why: string) => {
+    if (cancelled.current)
+      result(mode, 'Cancelled', ['You stopped it. It is safe to sync again any time.'], true);
+    else result(mode, 'Sync did not finish', [why], true);
+  };
+  const cancel = () => {
+    cancelled.current = true;
+    void sync.lan.stop();
+  };
+
+  /** After the data: the device with online storage may pass it on. */
+  const passLink = async (peer: SyncPeer): Promise<string[]> => {
+    const them = peer.deviceName;
+    if (peer.link === 'offer') {
+      const ok = await new Promise<boolean>((answer) => {
+        show({ kind: 'share', peer, answer });
+      });
+      working(ok ? `Sharing with ${them}…` : 'Finishing…', 3);
+      const r = await sync.lan.shareLink(ok);
+      if (!r.ok) return [`Online storage was not shared: ${r.message}`];
+      return ok
+        ? [`${them} can now join your online sync: sign in to the same storage account there.`]
+        : ['Your online storage was not shared.'];
+    }
+    working(`On ${them}, choose whether to share its online storage.`, 3);
+    const r = await sync.lan.takeLink();
+    return [r.ok ? linkText(r.value, them) : `No online sync came: ${r.message}`];
   };
 
   const session = async (s: SyncSessionApi, peer: SyncPeer, scanned: boolean) => {
+    const mode: Mode = scanned ? 'scan' : 'show';
+    const them = peer.deviceName;
     if (peer.import) {
-      setStep({ kind: 'send', peer });
+      show({ kind: 'send', peer });
       return;
     }
-    setStep({ kind: 'working', text: `Connected to ${peer.deviceName}. Comparing…` });
+    let declinedHere = false;
+    if (scanned)
+      working(
+        `Connected. On ${them}, click Allow. It should show the code ${peer.myFingerprint}.`,
+        2,
+      );
     const r = await s.run(
       scanned,
       (mine, theirs) =>
         new Promise((resolve) => {
-          setStep({ kind: 'consent', peer, mine, theirs, answer: resolve });
+          show({
+            kind: 'consent',
+            peer,
+            mine,
+            theirs,
+            answer: (c) => {
+              working(c ? `Syncing with ${them}. Keep both devices open.` : 'Cancelling…', 3);
+              resolve(c);
+            },
+          });
+        }),
+      () =>
+        new Promise((resolve) => {
+          show({
+            kind: 'approve',
+            peer,
+            answer: (ok) => {
+              declinedHere = !ok;
+              working(
+                ok
+                  ? `Now choose what to do on ${them}. This screen shows the result.`
+                  : 'Cancelling…',
+                3,
+              );
+              resolve(ok);
+            },
+          });
         }),
     );
+    if (!r.ok) {
+      await s.lan.stop();
+      failed(mode, r.message);
+      return;
+    }
+    const { title, lines } = outcomeText(r.value, them, scanned, declinedHere);
+    const stopped = r.value.choice === 'cancelled' || r.value.choice === 'declined';
+    if (peer.link !== 'none' && !stopped) lines.push(...(await passLink(peer)));
     await s.lan.stop();
-    if (r.ok) finish(OUTCOME[r.value.choice] ?? null);
-    else finish(null, r.message);
+    result(mode, title, lines);
   };
 
-  const start = (mode: 'show' | 'scan', password: string) => {
+  const sendProfile = async (peer: SyncPeer) => {
+    const them = peer.deviceName;
+    working(`Sending to ${them}. If it asks for a password, set it there.`, 3);
+    const r = await sync.sendProfile();
+    await sync.lan.stop();
+    if (!r.ok) {
+      failed('show', r.message);
+      return;
+    }
+    const sent = `Sent: ${summaryText(r.value.moved)}.`;
+    if (r.value.confirmed)
+      result('show', `${them} now has this profile`, [sent, `Finish on ${them}.`]);
+    else
+      result('show', `Sent to ${them}`, [
+        sent,
+        `${them} runs an older Questline and cannot confirm. Check its screen.`,
+      ]);
+  };
+
+  const start = (mode: Mode, password: string) => {
     setBusy(true);
     setError(null);
+    cancelled.current = false;
+    setSide(mode);
     void (async () => {
       if (mode === 'show') {
         const code = await sync.lan.showCode(password, false);
         if (!code.ok) {
-          finish(null, code.message);
+          idle(code.message);
           return;
         }
         setBusy(false);
-        setStep({ kind: 'showing', code: code.value });
+        show({ kind: 'showing', code: code.value });
         const peer = await sync.lan.waitForPeer();
         if (!live.current) return;
         if (!peer.ok) {
-          finish(null, peer.code === 'stopped' ? null : peer.message);
+          if (peer.code === 'stopped') idle();
+          else failed(mode, peer.message);
           return;
         }
         await session(sync, peer.value, false);
       } else {
         const text = await sync.lan.scan();
         if (text === null) {
-          finish(null);
+          idle();
+          setMessage('No code was scanned. Nothing was changed.');
           return;
         }
-        setStep({ kind: 'working', text: 'Connecting…' });
+        working('Connecting…', 1);
         const peer = await sync.lan.connect(password, text, false);
         if (!peer.ok) {
-          finish(null, peer.message);
+          failed(mode, peer.message);
           return;
         }
         await session(sync, peer.value, true);
       }
-    })();
+    })().catch((e: unknown) => {
+      void sync.lan.stop();
+      failed(mode, e instanceof Error ? e.message : String(e));
+    });
+  };
+
+  const ask = (mode: Mode) => {
+    setMessage(null);
+    setError(null);
+    setSide(mode);
+    setStep({ kind: 'ask', mode });
   };
 
   const blocked = !profile.hasPassword
     ? 'Set a password for this profile first, in Account above. Only profiles with a password can sync.'
     : null;
+
+  const current =
+    step.kind === 'ask'
+      ? side === 'show'
+        ? 0
+        : 1
+      : step.kind === 'showing'
+        ? 1
+        : step.kind === 'approve' || step.kind === 'send'
+          ? 2
+          : step.kind === 'consent' || step.kind === 'share'
+            ? 3
+            : step.kind === 'working'
+              ? step.at
+              : undefined;
 
   return (
     <section className="azu-group" aria-labelledby="azu-sync">
@@ -136,15 +360,25 @@ export function SyncSection() {
         Sync with another device
       </h2>
       <p className="azu-lead">Keep this profile the same on your phone and PC.</p>
-      <ol className="azu-steps-mini">
-        <li>Put both devices on the same Wi-Fi. No internet needed.</li>
-        <li>{sync.lan.canScan ? 'One device shows a code.' : 'This PC shows a code.'}</li>
-        <li>
-          {sync.lan.canScan
-            ? 'The other device scans it.'
-            : 'Scan it with the Questline app on your phone.'}
-        </li>
-      </ol>
+      {step.kind === 'idle' && (
+        <>
+          <Steps
+            steps={[
+              'Put both devices on the same Wi-Fi. No internet needed.',
+              sync.lan.canScan
+                ? 'One device shows a code and the other scans it.'
+                : 'This PC shows a code. Scan it with Questline on your phone.',
+              'Click Allow or Send on the device that shows the code.',
+              'Both screens then say what moved.',
+            ]}
+          />
+          <p className="azu-callout" role="note">
+            A new phone with no profile: choose Import existing profile on its first screen. Do not
+            make a new profile there.
+          </p>
+        </>
+      )}
+      {current !== undefined && <Steps steps={STEPS[side]} current={current} />}
       {blocked && (
         <p className="azu-callout" role="note">
           {blocked}
@@ -168,7 +402,7 @@ export function SyncSection() {
                 type="button"
                 className="azu-button"
                 onClick={() => {
-                  setStep({ kind: 'ask', mode: 'show' });
+                  ask('show');
                 }}
               >
                 Show code
@@ -178,7 +412,7 @@ export function SyncSection() {
                   type="button"
                   className="azu-outline-button"
                   onClick={() => {
-                    setStep({ kind: 'ask', mode: 'scan' });
+                    ask('scan');
                   }}
                 >
                   Scan code
@@ -220,68 +454,110 @@ export function SyncSection() {
             start(step.mode, p);
           }}
           onCancel={() => {
-            finish(null);
+            idle();
           }}
         />
       )}
       {step.kind === 'showing' && (
         <div className="azu-form">
           <QrCode code={step.code} />
-          <p role="status">Scan this with the other device. Waiting…</p>
+          <p role="status">
+            Scan this with the other device. Then come back here to allow it. Waiting…
+          </p>
           <button type="button" className="azu-text-button" onClick={() => void sync.lan.stop()}>
             Stop
           </button>
         </div>
       )}
+      {step.kind === 'approve' && (
+        <Approve
+          title={`Allow ${step.peer.deviceName} to sync this profile?`}
+          peer={step.peer}
+          detail={`${step.peer.deviceName} is waiting. Allow it only if it is your device.`}
+          no="Do not allow"
+          yes="Allow"
+          onAnswer={step.answer}
+        />
+      )}
       {step.kind === 'send' && (
-        <div className="azu-form" role="alertdialog" aria-labelledby="azu-send-q">
-          <p id="azu-send-q">
-            Send this whole profile to {step.peer.deviceName}? It becomes a copy there with its own
-            password.
-          </p>
+        <Approve
+          title={`Send this whole profile to ${step.peer.deviceName}?`}
+          peer={step.peer}
+          detail={`${step.peer.deviceName} has no profile and is waiting for you. It gets a copy with its own password. Send only if it is your device.`}
+          no="Cancel"
+          yes="Send profile"
+          onAnswer={(ok) => {
+            if (ok) {
+              void sendProfile(step.peer);
+              return;
+            }
+            void sync.lan.stop().then(() => {
+              result('show', 'Nothing was sent', ['You did not send the profile.']);
+            });
+          }}
+        />
+      )}
+      {step.kind === 'share' && (
+        <Approve
+          title={`Also let ${step.peer.deviceName} use your online storage?`}
+          peer={step.peer}
+          detail={`${step.peer.deviceName} has this profile but no online sync. This passes your sync key over this encrypted connection. You still sign in to the storage account there; no sign-in is copied.`}
+          no="Not now"
+          yes="Share online storage"
+          onAnswer={step.answer}
+        />
+      )}
+      {step.kind === 'consent' && (
+        <>
           <p className="azu-muted">
-            Other device: <span className="azu-mono">{step.peer.fingerprint}</span>
+            {step.peer.deviceName} allowed this device. Its code:{' '}
+            <span className="azu-mono">{step.peer.fingerprint}</span>. Nothing from this device is
+            sent until you choose.
           </p>
+          <ConsentPanel
+            mine={step.mine}
+            theirs={step.theirs}
+            otherName={step.peer.deviceName}
+            onChoose={step.answer}
+          />
+        </>
+      )}
+      {step.kind === 'working' && <Waiting onCancel={cancel}>{step.text}</Waiting>}
+      {step.kind === 'result' && (
+        <div className="azu-form">
+          <div role={step.failed ? 'alert' : 'status'}>
+            <h3 className="azu-subtitle">{step.title}</h3>
+            {step.lines.map((line) => (
+              <p key={line} className={step.failed ? 'azu-error' : 'azu-muted'}>
+                {line}
+              </p>
+            ))}
+          </div>
           <div className="azu-actions">
-            <button
-              type="button"
-              className="azu-text-button"
-              onClick={() =>
-                void sync.lan.stop().then(() => {
-                  finish(null);
-                })
-              }
-            >
-              Cancel
-            </button>
+            {step.failed && (
+              <button
+                type="button"
+                className="azu-text-button"
+                onClick={() => {
+                  idle();
+                }}
+              >
+                Close
+              </button>
+            )}
             <button
               type="button"
               className="azu-button"
               onClick={() => {
-                setStep({ kind: 'working', text: 'Sending…' });
-                void sync.sendProfile().then(async (r) => {
-                  await sync.lan.stop();
-                  finish(r.ok ? 'Profile sent.' : null, r.ok ? null : r.message);
-                });
+                if (step.failed) ask(step.mode);
+                else idle();
               }}
             >
-              Send profile
+              {step.failed ? 'Try again' : 'Done'}
             </button>
           </div>
         </div>
       )}
-      {step.kind === 'consent' && (
-        <ConsentPanel
-          mine={step.mine}
-          theirs={step.theirs}
-          otherName={step.peer.deviceName}
-          onChoose={(c) => {
-            setStep({ kind: 'working', text: c ? 'Syncing…' : 'Cancelling…' });
-            step.answer(c);
-          }}
-        />
-      )}
-      {step.kind === 'working' && <p role="status">{step.text}</p>}
       {step.kind === 'idle' && error && (
         <p className="azu-error" role="alert">
           {error}
@@ -293,5 +569,54 @@ export function SyncSection() {
         </p>
       )}
     </section>
+  );
+}
+
+/** A yes or no about the other device, naming it and showing its fingerprint. */
+function Approve({
+  title,
+  peer,
+  detail,
+  no,
+  yes,
+  onAnswer,
+}: {
+  readonly title: string;
+  readonly peer: SyncPeer;
+  readonly detail: string;
+  readonly no: string;
+  readonly yes: string;
+  readonly onAnswer: (ok: boolean) => void;
+}) {
+  return (
+    <div className="azu-form" role="alertdialog" aria-labelledby="azu-approve-title">
+      <h3 id="azu-approve-title" className="azu-subtitle">
+        {title}
+      </h3>
+      <p>{detail}</p>
+      <p className="azu-muted">
+        Its code: <span className="azu-mono">{peer.fingerprint}</span>
+      </p>
+      <div className="azu-actions">
+        <button
+          type="button"
+          className="azu-text-button"
+          onClick={() => {
+            onAnswer(false);
+          }}
+        >
+          {no}
+        </button>
+        <button
+          type="button"
+          className="azu-button"
+          onClick={() => {
+            onAnswer(true);
+          }}
+        >
+          {yes}
+        </button>
+      </div>
+    </div>
   );
 }

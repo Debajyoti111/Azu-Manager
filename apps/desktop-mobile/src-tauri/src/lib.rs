@@ -156,6 +156,8 @@ pub fn run() {
             sync::sync_recv,
             sync::sync_send_copy,
             sync::sync_receive_copy,
+            sync::sync_share_link,
+            sync::sync_take_link,
             cloud::cloud_status,
             cloud::cloud_connect,
             cloud::cloud_cancel,

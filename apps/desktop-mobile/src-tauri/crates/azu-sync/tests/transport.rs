@@ -1,7 +1,7 @@
 use std::net::Ipv4Addr;
 use std::thread;
 
-use azu_sync::{DeviceKey, Hello, Invite, Listener, SyncError, connect};
+use azu_sync::{DeviceKey, Hello, Invite, LinkRole, Listener, SyncError, connect, link_role};
 
 fn hello(name: &str) -> Hello {
     Hello::new(
@@ -64,7 +64,7 @@ fn wrong_code_fails_the_handshake() {
         .err()
         .unwrap();
     assert!(
-        matches!(e, SyncError::Handshake | SyncError::Io(_)),
+        matches!(e, SyncError::Handshake | SyncError::Closed),
         "{e:?}"
     );
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -189,4 +189,35 @@ fn an_importer_hello_with_an_identity_is_refused() {
         server.join().unwrap().err().unwrap(),
         SyncError::Protocol(_)
     ));
+}
+
+#[test]
+fn a_peer_that_leaves_is_reported_as_closed() {
+    let (l, inv, _) = listen();
+    let server = thread::spawn(move || drop(l.accept(&hello("server")).unwrap()));
+    let mut ch = connect(&inv, &DeviceKey::generate(), &hello("client")).unwrap();
+    server.join().unwrap();
+    assert!(matches!(ch.recv().unwrap_err(), SyncError::Closed));
+}
+
+#[test]
+fn the_sync_link_moves_only_from_a_linked_device_to_an_unlinked_one() {
+    let with = |linked: bool| {
+        let mut h = hello("neo");
+        h.linked = linked;
+        h
+    };
+    assert_eq!(link_role(&with(true), &with(false)), LinkRole::Offer);
+    assert_eq!(link_role(&with(false), &with(true)), LinkRole::Await);
+    assert_eq!(link_role(&with(true), &with(true)), LinkRole::None);
+    assert_eq!(link_role(&with(false), &with(false)), LinkRole::None);
+    // A build from before this sends none of the new fields: neither side waits.
+    let old: Hello = serde_json::from_str(
+        r#"{"version":1,"profileId":"0123456789abcdef0123456789abcdef","username":"neo","deviceName":"Old"}"#,
+    )
+    .unwrap();
+    assert!(!old.copy_receipt && !old.link_share && !old.linked);
+    assert_eq!(link_role(&with(true), &old), LinkRole::None);
+    let importer = Hello::importer("New".into());
+    assert_eq!(link_role(&with(true), &importer), LinkRole::None);
 }

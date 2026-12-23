@@ -172,6 +172,13 @@ export interface SyncPeer {
   /** The other device has no profile yet and asks for a copy. */
   readonly import: boolean;
   readonly fingerprint: string;
+  /** This device's own, to compare with what the other screen shows. */
+  readonly myFingerprint: string;
+  /**
+   * The online sync link after the sync: `offer` = this device has it and may share it,
+   * `await` = the other one may share it with this one.
+   */
+  readonly link: 'offer' | 'await' | 'none';
 }
 
 export type SyncChoice = 'merge' | 'use_other' | 'keep_this';
@@ -183,11 +190,28 @@ export interface SyncCounts {
   readonly newestChangeUtc: number | null;
 }
 
-export interface SyncOutcome {
-  readonly choice: SyncChoice | 'cancelled' | 'nothing';
-  /** Rows written here by a merge, or restored here from the other device's copy. */
-  readonly applied: number;
+/** What a person counts, for saying what moved. */
+export interface DataSummary {
+  readonly projects: number;
+  /** One-off tasks; habits are counted apart. */
+  readonly tasks: number;
+  readonly habits: number;
+  readonly notes: number;
 }
+
+export interface SyncOutcome {
+  /** `declined`: the showing device did not allow this one. */
+  readonly choice: SyncChoice | 'cancelled' | 'declined' | 'nothing';
+  /** Items a merge changed here. */
+  readonly applied: number;
+  /** Items a merge changed on the other device. */
+  readonly sent: number;
+  /** What this device holds now. */
+  readonly totals: DataSummary;
+}
+
+/** Whether online sync came along with a copy or a share. */
+export type LinkResult = 'received' | 'none' | 'failed';
 
 /**
  * One Wi-Fi session at a time. `importing` means "this device has no profile yet". The open
@@ -199,7 +223,7 @@ export interface LanSyncApi {
   showCode(password: string | null, importing: boolean): Promise<ValueResult<SyncCode>>;
   /** After `showCode`: resolves when a device connects, or the code fails or expires. */
   waitForPeer(): Promise<ValueResult<SyncPeer>>;
-  /** Opens the camera; null when the person backs out or refuses the camera. */
+  /** Opens the camera; null when the person backs out. Fails when the camera is refused. */
   scan(): Promise<string | null>;
   connect(
     password: string | null,
@@ -208,7 +232,13 @@ export interface LanSyncApi {
   ): Promise<ValueResult<SyncPeer>>;
   stop(): Promise<void>;
   /** Import: receives the other device's copy and creates the profile here with `password`. */
-  receiveProfile(password: string): Promise<AccountResult>;
+  receiveProfile(
+    password: string,
+  ): Promise<ValueResult<{ readonly moved: DataSummary; readonly link: LinkResult }>>;
+  /** For a peer with `link: 'offer'`: sends the link when approved, a refusal otherwise. */
+  shareLink(approved: boolean): Promise<AccountResult>;
+  /** For a peer with `link: 'await'`: waits for that answer and keeps the link. */
+  takeLink(): Promise<ValueResult<LinkResult>>;
 }
 
 /** The open profile's half of a session; `run` needs the database, so it lives on AzuApi. */
@@ -216,14 +246,19 @@ export interface SyncSessionApi {
   readonly lan: LanSyncApi;
   /**
    * Runs the session with a connected peer. `scanned` says this device scanned the code; that
-   * side's person decides through `decide` (null = cancel). The other side follows.
+   * side's person decides through `decide` (null = cancel) and the other side follows. The
+   * showing side's person first allows the peer through `approve`.
    */
   run(
     scanned: boolean,
     decide: (mine: SyncCounts, theirs: SyncCounts) => Promise<SyncChoice | null>,
+    approve: () => Promise<boolean>,
   ): Promise<ValueResult<SyncOutcome>>;
-  /** For a peer that is importing: sends this whole profile. */
-  sendProfile(): Promise<AccountResult>;
+  /**
+   * For a peer that is importing: sends this whole profile. Call only after the person said
+   * yes. `confirmed` is false when the other device is too old to say it saved the copy.
+   */
+  sendProfile(): Promise<ValueResult<{ readonly moved: DataSummary; readonly confirmed: boolean }>>;
 }
 
 /** Data moving between this device and the cloud, whichever backend it is. */

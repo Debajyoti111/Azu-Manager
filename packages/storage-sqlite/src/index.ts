@@ -44,6 +44,7 @@ export {
 export {
   allChanges,
   syncCounts,
+  dataSummary,
   applyRemoteChanges,
   markSent,
   pendingChanges,

@@ -315,6 +315,25 @@ export async function syncCounts(db: SqlRunner): Promise<{
   };
 }
 
+/** What a person counts, for saying what a sync moved. Trashed rows are left out. */
+export async function dataSummary(
+  db: SqlRunner,
+): Promise<{ projects: number; tasks: number; habits: number; notes: number }> {
+  const [r] = await db.query(
+    `SELECT
+       (SELECT count(*) FROM projects WHERE deleted_at_utc IS NULL) AS projects,
+       (SELECT count(*) FROM tasks WHERE deleted_at_utc IS NULL AND kind = 'once') AS tasks,
+       (SELECT count(*) FROM tasks WHERE deleted_at_utc IS NULL AND kind = 'recurring') AS habits,
+       (SELECT count(*) FROM notes WHERE deleted_at_utc IS NULL) AS notes`,
+  );
+  return {
+    projects: Number(r?.['projects'] ?? 0),
+    tasks: Number(r?.['tasks'] ?? 0),
+    habits: Number(r?.['habits'] ?? 0),
+    notes: Number(r?.['notes'] ?? 0),
+  };
+}
+
 /** Moves changes between devices. Google Drive (§9.3) plugs in here; none ships yet. */
 export interface SyncTransport {
   readonly name: string;

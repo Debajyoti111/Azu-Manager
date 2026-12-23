@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use azu_sync::{Channel, DeviceKey, Hello, Invite, Listener, SyncError};
+use azu_sync::{Channel, DeviceKey, Hello, Invite, LinkRole, Listener, SyncError, link_role};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -35,15 +35,7 @@ impl SyncCmdError {
 
 impl From<SyncError> for SyncCmdError {
     fn from(e: SyncError) -> Self {
-        let mut message = e.to_string();
-        // Windows asks once, on the showing PC, whether the app may listen on private
-        // networks. A "No" there looks like an unreachable device from the phone.
-        if cfg!(windows) && matches!(e, SyncError::Unreachable | SyncError::Timeout) {
-            message.push_str(
-                " On a Windows PC, allow Questline on private networks in Windows Security.",
-            );
-        }
-        SyncCmdError::new(e.code(), message)
+        SyncCmdError::new(e.code(), e.to_string())
     }
 }
 
@@ -64,6 +56,11 @@ pub enum SyncStatus {
         peer: Hello,
         #[serde(rename = "peerFingerprint")]
         peer_fingerprint: String,
+        /// This device's own, so a person can match it against the other screen.
+        #[serde(rename = "myFingerprint")]
+        my_fingerprint: String,
+        #[serde(rename = "linkRole")]
+        link_role: LinkRole,
     },
     Failed {
         code: &'static str,
@@ -107,10 +104,12 @@ pub struct ShownCode {
     expires_in_ms: u64,
 }
 
-fn connected(ch: &Channel) -> SyncStatus {
+fn connected(ch: &Channel, mine: &Hello, my_fingerprint: String) -> SyncStatus {
     SyncStatus::Connected {
         peer: ch.peer.clone(),
         peer_fingerprint: azu_sync::fingerprint(&ch.peer_key),
+        my_fingerprint,
+        link_role: link_role(mine, &ch.peer),
     }
 }
 
@@ -288,7 +287,16 @@ fn prepare<R: Runtime>(
         let password =
             password.ok_or_else(|| SyncCmdError::new("wrong_password", "Enter your password."))?;
         let (profile_id, username) = accounts::sync_identity(app, password)?;
-        Hello::new(profile_id, username, device_name())
+        let mut hello = Hello::new(profile_id, username, device_name());
+        match crate::cloud::link_for_copy(app) {
+            Ok(frame) => hello.linked = has_link(&frame),
+            // Unknown: take no part in passing a link, so nothing can be overwritten.
+            Err(e) => {
+                eprintln!("the sync link could not be read: {e}");
+                hello.link_share = false;
+            }
+        }
+        hello
     };
     let dir = app
         .path()
@@ -320,8 +328,16 @@ fn end_locked(s: &mut Inner) {
     s.status = None;
 }
 
-fn store_channel(s: &mut Inner, ch: Channel, mine: Hello) {
-    s.status = Some(connected(&ch));
+/// `link_for_copy` answers `null` for a profile without online sync. The rest of the frame
+/// belongs to `cloud` and is passed on unread.
+fn has_link(frame: &[u8]) -> bool {
+    frame != NO_LINK
+}
+
+const NO_LINK: &[u8] = b"null";
+
+fn store_channel(s: &mut Inner, ch: Channel, mine: Hello, my_fingerprint: String) {
+    s.status = Some(connected(&ch, &mine, my_fingerprint));
     s.closer = ch.closer().ok();
     s.channel = Some(ch);
     s.mine = Some(mine);
@@ -356,6 +372,7 @@ pub async fn sync_show_code<R: Runtime>(
 
         let generation = begin(&app.state::<SyncState>(), Some(listener.stop_flag()));
         let handle = app.clone();
+        let own = fingerprint.clone();
         std::thread::spawn(move || {
             let result = listener.accept(&hello);
             let state = handle.state::<SyncState>();
@@ -368,7 +385,7 @@ pub async fn sync_show_code<R: Runtime>(
                 .map_err(SyncCmdError::from)
                 .and_then(|ch| check_peer(&hello, ch))
             {
-                Ok(ch) => store_channel(&mut s, ch, hello),
+                Ok(ch) => store_channel(&mut s, ch, hello, own),
                 Err(e) => fail(&mut s, &e),
             }
         });
@@ -401,12 +418,12 @@ fn check_peer(mine: &Hello, ch: Channel) -> Result<Channel, SyncCmdError> {
         return Err(if ch.peer.username == mine.username {
             SyncCmdError::new(
                 "similar_exists",
-                "A similar profile already exists on this device",
+                "Each device made its own profile with this name, so they cannot sync. If one is new and empty, delete it there and choose Import existing profile.",
             )
         } else {
             SyncCmdError::new(
                 "different_profile",
-                "The other device has a different profile open.",
+                "The other device has a different profile open. Open the same profile on both, or choose Import existing profile on a new device.",
             )
         });
     }
@@ -426,6 +443,7 @@ pub async fn sync_connect<R: Runtime>(
         let (key, hello) = prepare(&app, password.as_deref(), import)?;
         let state = app.state::<SyncState>();
         let generation = begin(&state, None);
+        let own = key.fingerprint();
         let result = azu_sync::connect(&invite, &key, &hello)
             .map_err(SyncCmdError::from)
             .and_then(|ch| check_peer(&hello, ch));
@@ -435,7 +453,7 @@ pub async fn sync_connect<R: Runtime>(
         }
         match result {
             Ok(ch) => {
-                store_channel(&mut s, ch, hello);
+                store_channel(&mut s, ch, hello, own);
                 Ok(s.status.clone().unwrap_or(SyncStatus::Idle))
             }
             Err(e) => {
@@ -516,10 +534,32 @@ pub async fn sync_recv<R: Runtime>(
     .await
 }
 
+/// Frames of the copy exchange, used when both builds have `copy_receipt`.
+const READY: &[u8] = b"ready";
+const SAVED: &[u8] = b"saved";
+const NOT_SAVED: &[u8] = b"not saved";
+
+fn receipts(mine: &Hello, peer: &Hello) -> bool {
+    mine.copy_receipt && peer.copy_receipt
+}
+
+fn expect_frame(ch: &mut Channel, wanted: &[u8]) -> Result<(), SyncCmdError> {
+    let got = ch.recv_waiting(std::time::Duration::from_millis(MAX_WAIT_MS))?;
+    if got == wanted {
+        Ok(())
+    } else {
+        Err(SyncCmdError::new(
+            "protocol",
+            "The other device is out of step.",
+        ))
+    }
+}
+
 /// Sends this profile's whole data as a backup, for "Keep this device" and imports. The bytes
-/// never pass through the webview.
+/// never pass through the webview. Waits until the other device is ready for them, and then
+/// until it says it saved them; returns false when it is too old to say.
 #[tauri::command]
-pub async fn sync_send_copy<R: Runtime>(app: AppHandle<R>) -> Result<(), SyncCmdError> {
+pub async fn sync_send_copy<R: Runtime>(app: AppHandle<R>) -> Result<bool, SyncCmdError> {
     blocking(move || {
         let bytes = crate::backup::export_current(&app).map_err(file_err)?;
         let link = crate::cloud::link_for_copy(&app);
@@ -530,6 +570,11 @@ pub async fn sync_send_copy<R: Runtime>(app: AppHandle<R>) -> Result<(), SyncCmd
                     "This device has no profile to send.",
                 ));
             }
+            let receipts = receipts(mine, &ch.peer);
+            // The other person may still be typing a password: writing now would time out.
+            if receipts {
+                expect_frame(ch, READY)?;
+            }
             ch.send(&(bytes.len() as u64).to_be_bytes())?;
             for chunk in bytes.chunks(BLOB_CHUNK) {
                 ch.send(chunk)?;
@@ -539,14 +584,53 @@ pub async fn sync_send_copy<R: Runtime>(app: AppHandle<R>) -> Result<(), SyncCmd
             if ch.peer.import && ch.peer.cloud_link {
                 let frame = link.unwrap_or_else(|e| {
                     eprintln!("the profile was sent without its sync link: {e}");
-                    b"null".to_vec()
+                    NO_LINK.to_vec()
                 });
                 ch.send(&frame)?;
             }
-            Ok(())
+            if !receipts {
+                return Ok(false);
+            }
+            match ch.recv_waiting(std::time::Duration::from_millis(MAX_WAIT_MS))? {
+                got if got == SAVED => Ok(true),
+                _ => Err(SyncCmdError::new(
+                    "not_saved",
+                    "The other device could not save the copy. Its screen says why.",
+                )),
+            }
         })
     })
     .await
+}
+
+/// What a received copy brought with it.
+#[derive(Serialize)]
+pub struct Received {
+    /// Whether online sync came along with an imported profile.
+    link: LinkResult,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LinkResult {
+    Received,
+    /// The sending device has no online sync, or did not share it.
+    None,
+    Failed,
+}
+
+/// Keeps a link frame for the open profile.
+fn keep_link<R: Runtime>(app: &AppHandle<R>, frame: &[u8]) -> LinkResult {
+    if !has_link(frame) {
+        return LinkResult::None;
+    }
+    match crate::cloud::accept_link(app, frame) {
+        Ok(()) => LinkResult::Received,
+        Err(e) => {
+            eprintln!("the sync link could not be kept: {e}");
+            LinkResult::Failed
+        }
+    }
 }
 
 /// Receives the other device's copy and replaces this profile's data with it, after the
@@ -556,9 +640,13 @@ pub async fn sync_send_copy<R: Runtime>(app: AppHandle<R>) -> Result<(), SyncCmd
 pub async fn sync_receive_copy<R: Runtime>(
     app: AppHandle<R>,
     password: Option<String>,
-) -> Result<accounts::AccountSummaryOrNone, SyncCmdError> {
+) -> Result<Received, SyncCmdError> {
     blocking(move || {
-        let (bytes, link, peer, importing) = with_channel(&app, |ch, mine| {
+        let (bytes, link, peer, importing, receipts) = with_channel(&app, |ch, mine| {
+            let receipts = receipts(mine, &ch.peer);
+            if receipts {
+                ch.send(READY)?;
+            }
             let len = ch.recv_waiting(std::time::Duration::from_millis(MAX_WAIT_MS))?;
             let len: [u8; 8] = len
                 .try_into()
@@ -580,47 +668,108 @@ pub async fn sync_receive_copy<R: Runtime>(
             } else {
                 None
             };
-            Ok((bytes, link, ch.peer.clone(), mine.import))
+            Ok((bytes, link, ch.peer.clone(), mine.import, receipts))
         })?;
-        if !importing && peer.import {
-            return Err(SyncCmdError::new(
-                "invalid",
-                "The other device has no profile.",
-            ));
-        }
-        let created = if importing {
-            if peer.import {
-                return Err(SyncCmdError::new(
-                    "invalid",
-                    "The other device has no profile.",
-                ));
+        let saved = save_copy(&app, &bytes, &peer, importing, password);
+        if receipts {
+            let answer = if saved.is_ok() { SAVED } else { NOT_SAVED };
+            // The copy is saved or not either way; a lost receipt only leaves the sender unsure.
+            if let Err(e) = with_channel(&app, |ch, _| Ok(ch.send(answer)?)) {
+                eprintln!("the receipt for the copy was not sent: {}", e.message);
             }
-            let password = password.ok_or_else(|| {
-                SyncCmdError::new("wrong_password", "Set a password for this profile.")
-            })?;
-            Some(accounts::create_imported(
-                &app,
-                &peer.profile_id,
-                &peer.username,
-                &password,
-            )?)
+        }
+        saved?;
+        // The import itself is done. Without the link this device joins sync with a code.
+        let link = link.map_or(LinkResult::None, |frame| keep_link(&app, &frame));
+        Ok(Received { link })
+    })
+    .await
+}
+
+fn save_copy<R: Runtime>(
+    app: &AppHandle<R>,
+    bytes: &[u8],
+    peer: &Hello,
+    importing: bool,
+    password: Option<String>,
+) -> Result<(), SyncCmdError> {
+    if peer.import {
+        return Err(SyncCmdError::new(
+            "invalid",
+            "The other device has no profile.",
+        ));
+    }
+    let created = if importing {
+        let password = password.ok_or_else(|| {
+            SyncCmdError::new("wrong_password", "Set a password for this profile.")
+        })?;
+        Some(accounts::create_imported(
+            app,
+            &peer.profile_id,
+            &peer.username,
+            &password,
+        )?)
+    } else {
+        None
+    };
+    if let Err(e) = crate::backup::replace_current(app, bytes) {
+        // Fail closed: no half-imported, empty profile stays behind.
+        if let Some(c) = &created {
+            let _ = accounts::remove_imported(app, &c.id);
+        }
+        return Err(file_err(e));
+    }
+    Ok(())
+}
+
+/// Answers the other device's wait for the sync link: the link itself only when this
+/// device's person said yes, a refusal otherwise. Refused unless the handshake showed that
+/// this device has a link and the other has none.
+#[tauri::command]
+pub async fn sync_share_link<R: Runtime>(
+    app: AppHandle<R>,
+    approved: bool,
+) -> Result<(), SyncCmdError> {
+    blocking(move || {
+        let link = if approved {
+            zeroize::Zeroizing::new(
+                crate::cloud::link_for_copy(&app)
+                    .map_err(|e| SyncCmdError::new("link_failed", e))?,
+            )
         } else {
-            None
+            zeroize::Zeroizing::new(NO_LINK.to_vec())
         };
-        if let Err(e) = crate::backup::replace_current(&app, &bytes) {
-            // Fail closed: no half-imported, empty profile stays behind.
-            if let Some(c) = &created {
-                let _ = accounts::remove_imported(&app, &c.id);
+        with_channel(&app, |ch, mine| {
+            if link_role(mine, &ch.peer) != LinkRole::Offer {
+                return Err(SyncCmdError::new("invalid", "There is no link to share."));
             }
-            return Err(file_err(e));
-        }
-        if let Some(frame) = link {
-            // The import itself is done. Without the link this device joins sync with a code.
-            if let Err(e) = crate::cloud::accept_link(&app, &frame) {
-                eprintln!("the profile was imported without its sync link: {e}");
+            Ok(ch.send(&link)?)
+        })
+    })
+    .await
+}
+
+/// Waits for the other device's person to decide, and keeps the link if it comes.
+#[tauri::command]
+pub async fn sync_take_link<R: Runtime>(app: AppHandle<R>) -> Result<LinkResult, SyncCmdError> {
+    blocking(move || {
+        let frame = with_channel(&app, |ch, mine| {
+            if link_role(mine, &ch.peer) != LinkRole::Await {
+                return Err(SyncCmdError::new("invalid", "No link is expected."));
             }
-        }
-        Ok(accounts::AccountSummaryOrNone(created))
+            Ok(zeroize::Zeroizing::new(ch.recv_waiting(
+                std::time::Duration::from_millis(MAX_WAIT_MS),
+            )?))
+        })?;
+        // Checked again: a link made here meanwhile is never replaced.
+        let none = crate::cloud::link_for_copy(&app)
+            .map(|mine| !has_link(&mine))
+            .map_err(|e| SyncCmdError::new("link_failed", e))?;
+        Ok(if none {
+            keep_link(&app, &frame)
+        } else {
+            LinkResult::None
+        })
     })
     .await
 }

@@ -28,6 +28,8 @@ export {
   type SyncChoice,
   type SyncCounts,
   type SyncOutcome,
+  type DataSummary,
+  type LinkResult,
   type LanSyncApi,
   type SyncSessionApi,
   type CloudSyncApi,

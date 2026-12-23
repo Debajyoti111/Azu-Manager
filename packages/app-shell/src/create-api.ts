@@ -40,6 +40,7 @@ import type {
   AccountsApi,
   LanSyncApi,
   ThemeMode,
+  SyncSessionApi,
   ThemePref,
 } from '@azu/ui';
 import { createCloudSync, watchWrites, type CloudWire } from './cloud-sync.js';
@@ -133,6 +134,30 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
       deps.onRemindersMayChange?.([]);
     });
   }
+  /** Wi-Fi sync writes around the task service, so what follows a write is done here. */
+  const wifiSync = ({ lan, wire }: NonNullable<ApiDeps['lanSync']>): SyncSessionApi => {
+    const session = syncSessionApi(
+      {
+        ...lan,
+        async takeLink() {
+          const r = await lan.takeLink();
+          // A link that just arrived must show in the online sync section without a restart.
+          if (r.ok && r.value === 'received') await cloud?.start();
+          return r;
+        },
+      },
+      wire,
+      db,
+    );
+    return {
+      ...session,
+      async run(scanned, decide, approve) {
+        const r = await session.run(scanned, decide, approve);
+        if (r.ok && r.value.applied > 0) deps.onRemindersMayChange?.([]);
+        return r;
+      },
+    };
+  };
   const prefs = deps.prefs ?? memoryPrefs();
   let profile = deps.account?.profile ?? TEST_PROFILE;
   const accounts = deps.account?.accounts;
@@ -250,7 +275,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     notifications: deps.notifications,
     backups: deps.backups,
     device: deps.device,
-    sync: deps.lanSync ? syncSessionApi(deps.lanSync.lan, deps.lanSync.wire, db) : undefined,
+    sync: deps.lanSync ? wifiSync(deps.lanSync) : undefined,
     cloud,
   };
 }

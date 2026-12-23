@@ -1,5 +1,74 @@
-import { useState, type SyntheticEvent } from 'react';
-import type { SyncChoice, SyncCode, SyncCounts, ValueResult } from '../api.js';
+import { useState, type ReactNode, type SyntheticEvent } from 'react';
+import type {
+  DataSummary,
+  LinkResult,
+  SyncChoice,
+  SyncCode,
+  SyncCounts,
+  ValueResult,
+} from '../api.js';
+
+/** The whole flow, shown from the start, with the step in progress marked. */
+export function Steps({
+  steps,
+  current,
+}: {
+  readonly steps: readonly string[];
+  readonly current?: number;
+}) {
+  return (
+    <ol className="azu-steps-mini" aria-label="Steps">
+      {steps.map((s, i) => (
+        <li key={s} {...(i === current ? { 'aria-current': 'step' as const } : {})}>
+          <span>{s}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Something is in progress or another device's turn: says which, with a moving bar. */
+export function Waiting({
+  children,
+  onCancel,
+}: {
+  readonly children: ReactNode;
+  readonly onCancel?: () => void;
+}) {
+  return (
+    <div className="azu-form">
+      <p role="status">{children}</p>
+      <span className="azu-sync-progress-track" aria-hidden="true">
+        <span className="azu-sync-progress-sweep" />
+      </span>
+      {onCancel && (
+        <button type="button" className="azu-text-button" onClick={onCancel}>
+          Cancel
+        </button>
+      )}
+    </div>
+  );
+}
+
+const count = (n: number, word: string) => `${String(n)} ${word}${n === 1 ? '' : 's'}`;
+
+export function summaryText(s: DataSummary): string {
+  return [
+    count(s.tasks, 'task'),
+    count(s.habits, 'habit'),
+    count(s.projects, 'project'),
+    count(s.notes, 'note'),
+  ].join(', ');
+}
+
+/** What the device that got (or did not get) the sync link has to do next. */
+export function linkText(link: LinkResult, from: string): string {
+  if (link === 'received')
+    return 'Online sync came along. Next: in Settings, open the online sync section and sign in to the same storage account. Sign-ins are never copied.';
+  if (link === 'failed')
+    return 'The online sync link could not be saved here. Add this device with a code instead.';
+  return `No online sync came from ${from}.`;
+}
 
 /** Draws the QR from its modules as SVG rects: no markup crosses the bridge. */
 export function QrCode({ code }: { readonly code: SyncCode }) {

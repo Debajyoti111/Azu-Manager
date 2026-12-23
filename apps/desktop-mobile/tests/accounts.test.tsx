@@ -269,7 +269,15 @@ describe('delete profile', () => {
 describe('import existing profile', () => {
   const peer = (profileId: string, username: string) => ({
     ok: true as const,
-    value: { profileId, username, deviceName: 'Pixel', import: false, fingerprint: 'AAAA' },
+    value: {
+      profileId,
+      username,
+      deviceName: 'Pixel',
+      import: false,
+      fingerprint: 'AAAA',
+      myFingerprint: 'BBBB',
+      link: 'none' as const,
+    },
   });
   const lan = (
     p: ReturnType<typeof peer>,
@@ -283,8 +291,13 @@ describe('import existing profile', () => {
     stop: () => Promise.resolve(),
     receiveProfile: (password) => {
       received.push(password);
-      return Promise.resolve({ ok: true });
+      return Promise.resolve({
+        ok: true,
+        value: { moved: { projects: 1, tasks: 3, habits: 2, notes: 0 }, link: 'received' },
+      });
     },
+    shareLink: () => Promise.reject(new Error('not used by an import')),
+    takeLink: () => Promise.reject(new Error('not used by an import')),
   });
 
   it('refuses the same username with a different profileId', async () => {
@@ -326,6 +339,10 @@ describe('import existing profile', () => {
     });
     fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'new-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    // What arrived, and what is left to do for online sync.
+    await screen.findByText('Imported @trin from Pixel');
+    expect(screen.getByText('Received 3 tasks, 2 habits, 1 project, 0 notes.')).toBeTruthy();
+    expect(screen.getByText(/sign in to the same storage account/)).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Make my recovery key' }));
     await screen.findByText('ABCDE-FGHJK-MNPQR-STVWX-YZ012');
     const go = screen.getByRole('button', { name: 'Continue' });

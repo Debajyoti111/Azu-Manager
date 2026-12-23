@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { LanWire } from '@azu/app-shell';
-import type { AccountResult, LanSyncApi, SyncPeer, ValueResult } from '@azu/ui';
+import { dataSummary } from '@azu/storage-sqlite';
+import type { AccountResult, LanSyncApi, LinkResult, SyncPeer, ValueResult } from '@azu/ui';
+import { tauriExecutor } from './tauri-executor.js';
 
 type Failure = Extract<AccountResult, { ok: false }>;
 
@@ -21,7 +23,13 @@ async function value<T>(run: () => Promise<T>): Promise<ValueResult<T>> {
 
 type Status =
   | { state: 'idle' | 'waiting' }
-  | { state: 'connected'; peer: Record<string, unknown>; peerFingerprint: string }
+  | {
+      state: 'connected';
+      peer: Record<string, unknown>;
+      peerFingerprint: string;
+      myFingerprint: string;
+      linkRole: string;
+    }
   | { state: 'failed'; code: string; message: string };
 
 /** Rust's answer is checked like any other input before the UI uses it. */
@@ -34,8 +42,12 @@ function peerOf(s: Extract<Status, { state: 'connected' }>): SyncPeer {
     deviceName: str(s.peer['deviceName']),
     import: s.peer['import'] === true,
     fingerprint: str(s.peerFingerprint),
+    myFingerprint: str(s.myFingerprint),
+    link: s.linkRole === 'offer' || s.linkRole === 'await' ? s.linkRole : 'none',
   };
 }
+
+const linkResult = (v: unknown): LinkResult => (v === 'received' || v === 'failed' ? v : 'none');
 
 const POLL_MS = 400;
 
@@ -65,7 +77,13 @@ export function tauriLanSync(android: boolean): { lan: LanSyncApi; wire: LanWire
     },
     async scan() {
       if (!android) return null;
-      const r = await invoke<{ text?: string; cancelled?: boolean }>('plugin:azu-native|scan_qr');
+      const r = await invoke<{ text?: string; cameraDenied?: boolean }>(
+        'plugin:azu-native|scan_qr',
+      );
+      if (r.cameraDenied)
+        throw new Error(
+          'Questline may not use the camera. Allow it in Android Settings, Apps, Questline, then try again.',
+        );
       return typeof r.text === 'string' ? r.text : null;
     },
     connect: (password, code, importing) =>
@@ -78,21 +96,31 @@ export function tauriLanSync(android: boolean): { lan: LanSyncApi; wire: LanWire
     stop: () => invoke('sync_stop'),
     async receiveProfile(password) {
       try {
-        await invoke('sync_receive_copy', { password });
-        return { ok: true };
+        const r = await invoke<{ link?: unknown }>('sync_receive_copy', { password });
+        // The imported profile is the open one now, so this reads what just arrived.
+        const moved = await dataSummary(tauriExecutor());
+        return { ok: true, value: { moved, link: linkResult(r.link) } };
       } catch (e) {
         await invoke('sync_stop');
         return failure(e);
       }
     },
+    async shareLink(approved) {
+      try {
+        await invoke('sync_share_link', { approved });
+        return { ok: true };
+      } catch (e) {
+        return failure(e);
+      }
+    },
+    takeLink: () => value(async () => linkResult(await invoke('sync_take_link'))),
   };
   const wire: LanWire = {
     send: (message) => invoke('sync_send', { message }),
     recv: (waitMs) => invoke<string>('sync_recv', { waitMs }),
-    sendCopy: () => invoke('sync_send_copy'),
+    sendCopy: () => invoke<boolean>('sync_send_copy'),
     async receiveCopy() {
       await invoke('sync_receive_copy', { password: null });
-      return 0;
     },
   };
   return { lan, wire };
