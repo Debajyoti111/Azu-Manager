@@ -35,7 +35,13 @@ pub const TABLES: &[&str] = &[
     "reminders",
     "xp_awards",
     "sync_changelog",
+    CLOCKS,
 ];
+
+/// Per-field merge clocks: without them a copied device would count every column as new as
+/// its row and could drop a newer edit. Written only when there are any, so older archives
+/// and older apps (which refuse a path they do not know) are unaffected otherwise.
+const CLOCKS: &str = "field_clocks";
 
 /// Bounds for one archive. A real Phase 1 backup is a few megabytes at most.
 #[derive(Debug, Clone, Copy)]
@@ -102,6 +108,7 @@ pub fn export(
     schema_version: i64,
     app_version: &str,
     now_ms: i64,
+    clocks: bool,
 ) -> Result<Vec<u8>> {
     let mut files = BTreeMap::new();
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
@@ -109,7 +116,16 @@ pub fn export(
     let zip_err = |e: zip::result::ZipError| DbError::Io(std::io::Error::other(e));
 
     for table in TABLES {
-        let mut stmt = conn.prepare(&format!("SELECT * FROM \"{table}\" ORDER BY rowid"))?;
+        if *table == CLOCKS && !clocks {
+            continue;
+        }
+        // The clocks table has no rowid.
+        let order = if *table == CLOCKS {
+            "entity_type, entity_id, field"
+        } else {
+            "rowid"
+        };
+        let mut stmt = conn.prepare(&format!("SELECT * FROM \"{table}\" ORDER BY {order}"))?;
         let names: Vec<String> = stmt.column_names().map(str::to_owned).collect();
         let mut rows = stmt.query([])?;
         let mut body = Vec::new();
@@ -122,6 +138,9 @@ pub fn export(
             serde_json::to_writer(&mut body, &obj).map_err(|e| invalid(e.to_string()))?;
             body.push(b'\n');
             count += 1;
+        }
+        if *table == CLOCKS && count == 0 {
+            continue;
         }
         let path = format!("data/{table}.jsonl");
         files.insert(

@@ -51,6 +51,18 @@ describe('web backups', () => {
     expect(titles.map((r) => r['title'])).toEqual(['Read', 'Walk']);
   });
 
+  it('carries the field clocks, so a copied device merges like the one it came from', async () => {
+    const a = await withTasks('Read');
+    const clocks = a.count('field_clocks');
+    expect(clocks).toBeGreaterThan(0);
+    const b = await withTasks();
+    restoreBackup(b.target, exportBackup(a.target, '0.1.0', T0), T0 + 1);
+    expect(b.count('field_clocks')).toBe(clocks);
+    // An archive without any has no entry for them, as older builds expect.
+    restoreBackup(b.target, exportBackup((await withTasks()).target, '0.1.0', T0), T0 + 2);
+    expect(b.count('field_clocks')).toBe(0);
+  });
+
   it('matches the Rust layout: manifest plus one JSONL per table', async () => {
     const a = await withTasks('Read');
     const { manifest, data } = readBackup(exportBackup(a.target, '0.1.0', T0));

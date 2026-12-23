@@ -585,7 +585,13 @@ fn expect_frame(ch: &mut Channel, wanted: &[u8]) -> Result<(), SyncCmdError> {
 pub async fn sync_send_copy<R: Runtime>(app: AppHandle<R>) -> Result<bool, SyncCmdError> {
     blocking(move || {
         expect_approved(&app)?;
-        let bytes = crate::backup::export_current(&app).map_err(file_err)?;
+        let reads_clocks = app
+            .state::<SyncState>()
+            .lock()
+            .channel
+            .as_ref()
+            .is_some_and(|c| c.peer.field_clocks);
+        let bytes = crate::backup::export_for_peer(&app, reads_clocks).map_err(file_err)?;
         let link = crate::cloud::link_for_copy(&app);
         with_channel(&app, |ch, mine| {
             if mine.import {

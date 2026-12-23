@@ -483,3 +483,27 @@ fn a_copy_imports_into_a_brand_new_profile() {
     assert!(clock.ends_with(id));
     assert!(clock[..18] >= HLC_A[..18]);
 }
+
+#[test]
+fn field_clocks_travel_unless_left_out_for_an_older_app() {
+    let a = Env::new("deviceaaaa");
+    seed(&a);
+    let b = Env::new("devicebbbb");
+    b.import(&a.db.export_backup("0.1.0", NOW).unwrap())
+        .unwrap();
+    assert_eq!(b.one("SELECT count(*) FROM field_clocks"), json!(0));
+
+    a.db.exec(
+        "INSERT INTO field_clocks (entity_type, entity_id, field, hlc) VALUES ('task', 't1', 'title', ?)",
+        &[json!(HLC_A)],
+        None,
+    )
+    .unwrap();
+    b.import(&a.db.export_backup("0.1.0", NOW).unwrap())
+        .unwrap();
+    assert_eq!(b.one("SELECT field FROM field_clocks"), json!("title"));
+
+    let older = a.db.export_backup_without_clocks("0.1.0", NOW).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(&older)).unwrap();
+    assert!(zip.by_name("data/field_clocks.jsonl").is_err());
+}

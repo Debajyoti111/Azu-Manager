@@ -106,7 +106,7 @@ fn fake(state: Fake) -> (String, Arc<Mutex<Fake>>) {
                 )
             };
         }
-        if q.get("user_id").is_some() {
+        if q.contains_key("user_id") {
             let rows = if db.hole == "other_read" {
                 json!([{ "user_id": "someone" }])
             } else {

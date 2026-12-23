@@ -227,6 +227,9 @@ pub struct Hello {
     /// This build can pass the cloud sync link between two devices that have the profile.
     #[serde(default)]
     pub link_share: bool,
+    /// This build reads field clocks in a whole-profile copy.
+    #[serde(default)]
+    pub field_clocks: bool,
     /// The open profile already has online sync.
     #[serde(default)]
     pub linked: bool,
@@ -268,6 +271,7 @@ impl Hello {
             cloud_link: true,
             copy_receipt: true,
             link_share: true,
+            field_clocks: true,
             linked: false,
         }
     }
@@ -282,6 +286,7 @@ impl Hello {
             cloud_link: true,
             copy_receipt: true,
             link_share: true,
+            field_clocks: true,
             linked: false,
         }
     }

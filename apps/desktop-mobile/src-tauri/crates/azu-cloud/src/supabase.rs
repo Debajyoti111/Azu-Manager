@@ -491,6 +491,9 @@ impl<T: TokenSource> CloudStore for SupabaseStore<T> {
     }
 }
 
+/// Query filters, as name and value.
+type Filter = [(&'static str, String)];
+
 /// A user id nobody has.
 fn nobody() -> Result<String, CloudError> {
     let h = hex::encode(crypto::random::<16>()?);
@@ -559,7 +562,7 @@ impl<T: TokenSource> ProjectStore for SupabaseStore<T> {
         checked(&id.profile_id, &id.device_id)?;
         let blob = of(&id.profile_id, &id.device_id, id.kind);
         let profile = [("profile_id", format!("eq.{}", id.profile_id))];
-        let tables: [(&str, &str, &[(&str, String)]); 2] = [
+        let tables: [(&str, &str, &Filter); 2] = [
             ("azu_blobs", "seq", &blob),
             ("azu_profiles", "profile_id", &profile),
         ];

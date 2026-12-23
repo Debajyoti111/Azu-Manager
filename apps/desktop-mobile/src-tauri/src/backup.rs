@@ -61,6 +61,17 @@ pub(crate) fn export_current<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<u8>, 
     Ok(ready_db(app)?.export_backup(APP_VERSION, now_ms())?)
 }
 
+/// A Wi-Fi copy for a peer that may be too old to read field clocks.
+pub(crate) fn export_for_peer<R: Runtime>(
+    app: &AppHandle<R>,
+    reads_clocks: bool,
+) -> Result<Vec<u8>, FileError> {
+    if reads_clocks {
+        return export_current(app);
+    }
+    Ok(ready_db(app)?.export_backup_without_clocks(APP_VERSION, now_ms())?)
+}
+
 /// Replaces the open profile's data with backup bytes from another device. Same checks and
 /// automatic pre-restore copy as "Restore from backup".
 pub(crate) fn replace_current<R: Runtime>(

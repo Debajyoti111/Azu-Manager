@@ -23,6 +23,8 @@ export const BACKUP_TABLES = [
   'reminders',
   'xp_awards',
   'sync_changelog',
+  // Per-field merge clocks; in an archive only when there are any (see azu-db/src/backup.rs).
+  'field_clocks',
 ] as const;
 
 const LIMITS = {
@@ -71,7 +73,10 @@ export function exportBackup(db: MigrationTarget, appVersion: string, nowUtc: nu
   const files: Manifest['files'] = {};
   const zip: Record<string, Uint8Array> = {};
   for (const table of BACKUP_TABLES) {
-    const rows = db.all(`SELECT * FROM "${table}" ORDER BY rowid`);
+    // The clocks table has no rowid.
+    const order = table === 'field_clocks' ? 'entity_type, entity_id, field' : 'rowid';
+    const rows = db.all(`SELECT * FROM "${table}" ORDER BY ${order}`);
+    if (table === 'field_clocks' && !rows.length) continue;
     const body = strToU8(
       rows
         .map((r) =>
@@ -220,7 +225,6 @@ export function restoreBackup(
   db.execScript('BEGIN IMMEDIATE');
   try {
     db.execScript('PRAGMA defer_foreign_keys = ON');
-    db.run('DELETE FROM field_clocks');
     for (const table of ['reminder_firings', ...[...BACKUP_TABLES].reverse()])
       db.run(`DELETE FROM "${table}"`);
     const counts: Record<string, number> = {};
