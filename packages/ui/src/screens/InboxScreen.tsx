@@ -1,21 +1,20 @@
 import { useState } from 'react';
 import type { EntityId } from '@azu/core';
-import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { motionAllowed } from '../effects.js';
 import { tick } from '../haptics.js';
 import { useNav } from '../navigation.js';
 import { Empty, Loading, Screen } from '../components/Screen.js';
 import { TaskRow } from '../components/TaskRow.js';
-import { useToast } from '../components/UndoToast.js';
+import { useComplete } from '../components/complete.js';
 
 /** How long a checked-off task stays, ticked, before it leaves the list. */
 const LEAVE_MS = 420;
 
 export function InboxScreen() {
-  const { api, refresh } = useApp();
+  const { refresh } = useApp();
   const nav = useNav();
-  const toast = useToast();
+  const complete = useComplete();
   const data = useData((a) => a.inbox(), 'inbox');
   // Ticked and on their way out; the list reloads once the row has moved away.
   const [gone, setGone] = useState<ReadonlySet<EntityId>>(() => new Set());
@@ -40,13 +39,12 @@ export function InboxScreen() {
                   if (gone.has(t.id)) return;
                   tick();
                   setGone((s) => new Set(s).add(t.id));
-                  void api.setCompleted(t.id, true).then((r) => {
-                    if (r.ok) {
+                  void complete(t, 'completed').then((done) => {
+                    if (done) {
                       setTimeout(refresh, motionAllowed() ? LEAVE_MS : 0);
                       return;
                     }
                     setGone((s) => new Set([...s].filter((id) => id !== t.id)));
-                    toast({ message: errorText(r.error) });
                   });
                 }}
                 onOpen={() => {

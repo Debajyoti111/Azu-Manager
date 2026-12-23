@@ -99,9 +99,9 @@ listed; calls above the level are refused all the same.
 
 | Level | Tools |
 | :--- | :--- |
-| Read | `get_day`, `get_day_loads`, `list_inbox`, `search_tasks`, `list_projects`, `list_project_tasks`, `list_milestones`, `get_task`, `list_habits`, `list_notes`, `get_note`, `list_trash`, `get_stats` |
-| Add/edit | `create_task`, `update_task`, `complete_task`, `reopen_task`, `set_habit_day`, `add_subtask`, `set_subtask_done`, `add_reminder`, `create_project`, `create_milestone`, `create_note`, `update_note`, `restore_task`, `restore_note` |
-| Trash | `trash_task`, `trash_note`, `remove_reminder` |
+| Read | `get_day`, `get_day_loads`, `list_inbox`, `search_tasks`, `list_projects`, `get_project`, `list_project_tasks`, `list_milestones`, `get_task`, `list_habits`, `list_notes`, `get_note`, `list_trash`, `get_stats` |
+| Add/edit | `create_task`, `update_task`, `complete_task`, `reopen_task`, `set_task_stage`, `set_habit_day`, `add_subtask`, `set_subtask_done`, `rename_subtask`, `add_reminder`, `create_project`, `update_project`, `add_link`, `create_milestone`, `set_milestone_done`, `create_note`, `add_diary_page`, `update_note`, `restore_task`, `restore_note`, `restore_item` |
+| Trash | `trash_task`, `trash_note`, `trash_item`, `remove_subtask`, `remove_reminder` |
 
 The catalog with every argument is `apps/desktop-mobile/src-tauri/crates/azu-agents/src/tools.json`.
 Annotations mark reading tools `readOnlyHint`, and `destructiveHint` on tools that overwrite
@@ -111,10 +111,16 @@ text (`update_task`, `update_note`) or remove (the Trash level).
 cloud setup, backup and restore, the assistant access switch and connections, settings.
 Nickname and theme are left out too.
 
-**Not possible because the app itself has no such action:** edit, archive or delete a project;
-edit or delete a milestone or a subtask; delete anything permanently; list trashed notes (keep
-the id `trash_note` returns to restore one); search notes and tasks together (`list_notes` has
-its own `query`); pause or end a habit.
+**Subtasks:** `complete_task` refuses a task with open subtasks and names them. The assistant asks
+you, then finishes them one by one or calls again with `include_subtasks`.
+
+**Logs:** the text of a log is Markdown. `create_note` makes a note or a diary, and
+`add_diary_page` adds a page to one.
+
+**Not possible for assistants:** read or add the content of files and pictures (they see names,
+types and sizes); change a project's picture or switch its files and diaries on or off; edit the
+dates or names of a milestone; edit a link; delete anything permanently; search notes and tasks
+together (`list_notes` has its own `query`); pause or end a habit.
 
 ## Limits
 

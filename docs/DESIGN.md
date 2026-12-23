@@ -768,6 +768,8 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
 - **Sync & Audit Timestamps:** `createdAtUtc`, `updatedAtUtc`, `deletedAtUtc`, and `completedAtUtc` are always UTC epoch milliseconds **[v1.1 CHANGED] for display and audit. Ordering of concurrent writes during sync uses `hlc`, not these fields (§9.3).**
 
 ### 6.3 Attachment Scope & Visibility Rules
+> **[v1.8 CHANGED]** What the app does since beta 10 is in §6.6. This section stays as the plan for files on milestones and tasks.
+
 - **When viewing a Milestone (`M`):**
   - Query returns ONLY `attachments` where `scope = 'milestone' AND milestone_id = M.id AND deleted_at_utc IS NULL` (plus `scope = 'task'` attachments inside tasks belonging to `M` when inspecting those tasks).
   - Project-global attachments and other milestones' attachments are **excluded**.
@@ -778,6 +780,8 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
 - **[v1.1 NEW] Single implementation.** All three visibility queries live in one repository module with one test matrix (scope × deleted parent × wrong project). The UI never builds its own attachment query.
 
 ### 6.4 Notes Rules
+> **[v1.8 CHANGED]** Notes became Logs in beta 10 (§6.6). There is no `noteDate` or `taskId`; dated writing is a diary.
+
 - `Note` requires `noteDate` (`CivilDate`), and permits empty `bodyMarkdown` ("empty daily notes").
 - Optional `projectId` and `taskId`:
   - If `taskId` is set and that task belongs to a project `P`, `projectId` is automatically aligned to `P` (or validated to match `P`).
@@ -793,8 +797,44 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
 3. **Trash view** lists roots (rows where `deleted_by_cascade_of IS NULL`), kept for 30 days (setting).
 4. **Purge** (hard delete) runs in a maintenance job after the retention period. It deletes children before parents (that is why FKs are `RESTRICT`), then removes orphan vault files (§9.1). With sync enabled, a tombstone is purged only after every known device has acknowledged it (§9.3), otherwise an offline device would bring the row back.
 5. **What survives a purge:** `xp_awards` rows (no FK; XP the user earned is never taken away), and aggregate stats.
-6. **Notes** linked to a deleted task/project are *not* deleted; they keep their text and show "linked item deleted". Their FK is `SET NULL` at purge time.
+6. **Notes** linked to a deleted task/project are *not* deleted; they keep their text and show "linked item deleted". Their FK is `SET NULL` at purge time. **[v1.8 CHANGED]** Logs, files and links of a project go to the Trash with it and come back with it, like its tasks.
 7. **Undo.** Every delete shows an "Undo" toast for ~8 seconds which calls Restore.
+
+### 6.6 **[v1.8 NEW]** Logs, files, links and the board (beta 10)
+*Why:* owner request, 23 December 2026: a project should be managed completely inside the app.
+
+**Subtasks.** A task is done only when all its subtasks are. Finishing a task with open subtasks is refused with the list of them, unless the caller asks to finish them too; the screens ask the person, assistants get the refusal. Opening or adding a subtask opens a done task again. The rule lives in `TaskService`, so every way in obeys it.
+
+**Board.** `tasks.status` has the extra value `in_progress`. The board's columns are the status and nothing else: To do, Doing, Done.
+
+**Logs** are one table, `notes`, with three kinds:
+
+| Kind | What it is |
+| :--- | :--- |
+| `note` | Title, subtitle, text |
+| `diary` | A book: name, subtitle, no text |
+| `page` | One page of a diary (`book_id`) with a day (`page_date`). Follows its diary into a project, the Trash and back |
+
+- **Text is Markdown** (`format = 'markdown'`), read and written by `core/rich-text.ts`. The dialect is small: paragraphs, three headings, lists, checklists, quotes, code, dividers, pictures, links, bold, italic, `++underline++`, strike, `==highlight==` and named styles `[text]{.glow}`. Raw HTML is text. Writing what was read gives the same Markdown, so opening a log changes nothing.
+- **Older notes** keep `format = 'plain'` and show exactly as typed. They become Markdown on their first edit.
+- The editor is ProseMirror (`ui/logs`), loaded when first needed. It never sees HTML from storage: Markdown becomes blocks, and blocks become its document.
+- One log holds 100,000 characters of Markdown. The editor refuses a change that would not fit and says so, because the store would refuse it later.
+- A log saves 700 ms after the last key, and when the screen closes. Repeated saves of one log keep one outbox entry.
+
+**Files** (`attachments`, `attachment_chunks`) belong to a project (`file`, `cover`) or a log (`inline`).
+- Limits (`ATTACHMENT` in core): 10 MB for one file, 60 MB for one profile. Above that the app asks for a link to Google Drive or another site. Pictures in logs are made at most 2048 px wide before they are stored, GIFs are kept.
+- **The bytes are in the database**, in base64 parts of 256 KiB, not in the vault of §9.1. *Why:* backup, Trash and sync (with their encryption) then work for files with no second system. The size limits keep this reasonable; larger files need the vault. Like all data of a profile, files are not encrypted on the device itself.
+- Every picture has a preview of at most 480 px in its row. Lists show only previews. The full picture is loaded when it comes near the screen and dropped later.
+- A picture taken out of a text goes to the Trash with 30 days to come back. `purgeFiles` clears old ones and parts without a file at start-up.
+- Only PNG, JPEG, WebP and GIF are shown. SVG and everything else can only be saved.
+
+**Links** (`project_links`) are `http:` or `https:` without credentials. They open in the browser, never in the app's window (`open_link` checks again in Rust).
+
+**Project settings** (`projects.attachments_on`, `diaries_on`, `cover_id`) switch parts of a project off. Switching off hides; it deletes nothing. A project password was considered and dropped.
+
+**Sync and backup.**
+- The parts of files are immutable. The cloud outbox names them, and their bytes are added when a batch is sent. Downloads come in pages of a few megabytes, and parts go into the database at once instead of into memory. Over Wi-Fi each side asks only for the parts it lacks.
+- **Mixed versions.** A device on beta 9 cannot read the new rows: its download waits until it is updated, then catches up, and its own changes still arrive. Merging over Wi-Fi needs both devices on beta 10. Beta 10 restores older backups; beta 9 refuses a beta 10 backup.
 
 ---
 
@@ -974,6 +1014,8 @@ The Kotlin plugin (§2, `android-plugin/`) sets **one OS alarm per distinct fire
 ## 9. Local Vault, Portable Save Files & Two-Way Cloud Sync
 
 ### 9.1 Sandboxed Attachment Vault (`VaultPort`)
+> **[v1.8 CHANGED]** Not built. Files up to 10 MB are kept in the database (§6.6). The vault stays the plan for larger files.
+
 - **Import Flow:**
   1. Boundary validation: enforce max file size (e.g., **25 MB** per file, **[v1.1 NEW]** plus a total vault quota shown in Settings), reject empty/corrupt streams, allowlist safe document/image/archive MIME types. **[v1.1 CHANGED]** Detect the type from the file's **magic bytes**, not from the extension or browser-reported MIME, and store the detected type.
   2. Compute `SHA-256` **while streaming** (no full-file buffering; on Web use a streaming hash in the worker since `crypto.subtle.digest` needs the whole buffer) and generate `vaultFileId = UUIDv7`. **[v1.1 NEW]** If a committed blob with the same `sha256` exists, reuse it (dedupe).
@@ -1230,6 +1272,15 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 - **Motion.** XP rises from the tick that earned it and shows the real change in the total. Tabs slide from the side their button is on, screens come from the right, sheets from below, and each leaves the way it came in about 200 ms. A sheet can be pulled down by its head. Nothing loops while the app is idle, and nothing blurs what is behind it. Level-up and Daily Sweep are the only full-screen moments, last 2.6 seconds and never take input.
 - *Why:* owner request, 23 December 2026: more engaging and easier to use on both platforms.
 
+**[v1.8 CHANGED] Logs and project pages (beta 10).** Where this block and the ones above differ, this block is current. The mockups are in the same canvas.
+- **Logs** replaces Notes in the bar. Diaries stand on a shelf as books in their own colour, with the days of this week that have a page. Notes are cards with a cut-off preview. **+** asks: note or diary.
+- **Writing** shows formatted text, never Markdown signs. The tools are 48 px, above the keyboard on a phone and at the top on a wide screen.
+- **A diary** is read page by page; a page turns around the spine in 380 ms (no turn with reduced motion). From 1100 px two pages lie open. The list button shows all pages as one scroll.
+- **A project** has a cover (its picture, or a drawn landscape in its colour) and the tabs Overview, Tasks, Logs, Files, Links. The road shows the milestones as stops up to the goal. It is lit only as far as the stops are reached in order.
+- **The board** has three columns. A card is dragged after a long press on touch, or with its menu, which does the same for keyboards and screen readers.
+- **Habits** that rest today say "Not due today" in a quiet red (`--azu-soft-red`) and name the next day.
+- **Dialogs** are drawn over the whole window, never inside a panel: a parent with a `clip-path` or `transform` would trap them.
+
 **Android rules inside the WebView.**
 - Edge-to-edge with safe-area insets (§8.1.1 build rules); content never sits under the status or navigation bar.
 - Touch targets at least 48 × 48 dp; the checkbox on a task row is the whole left edge of the row, not the 20 dp box.
@@ -1447,3 +1498,17 @@ Owner decisions of 15 December 2026 ([`docs/research/sync-options.md`](research/
 | 6 | Web | No Wi-Fi sync on the web build; file backup only. | §9.3.1 |
 | 7 | Sync | Merge is last-writer-wins per field (`field_clocks`, migration 003). Attachments left out until the vault exists. | §9.3.1 |
 | 8 | Security | Backups of password-locked profiles are encrypted; the password or the recovery key opens them. | §9.3.1 |
+
+---
+
+## Appendix G — **[v1.8 NEW]** Change Log from v1.7
+
+Owner requests of 23 December 2026, built for beta 10.
+
+| # | Area | Change | Section |
+| :-- | :-- | :-- | :-- |
+| 1 | Tasks | A task is done only when its subtasks are; new status `in_progress`. | §6.6 |
+| 2 | Logs | Notes became notes and diaries with pages, Markdown inside, pictures. | §6.4, §6.6 |
+| 3 | Files | Files, covers and pictures in the database, with limits; links for anything larger. | §6.3, §6.6, §9.1 |
+| 4 | Projects | Tabs, road, board, links, settings. Everything in a project goes to the Trash with it. | §6.5, §6.6, §11.2 |
+| 5 | Sync | Paged downloads; parts of files are sent once. | §6.6 |

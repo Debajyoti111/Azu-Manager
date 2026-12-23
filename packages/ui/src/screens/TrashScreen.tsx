@@ -1,3 +1,4 @@
+import type { TrashItem } from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { useNav } from '../navigation.js';
@@ -5,8 +6,19 @@ import { Empty, Loading, Screen } from '../components/Screen.js';
 import { useToast } from '../components/UndoToast.js';
 
 const DAY = 86_400_000;
+const KIND: Record<TrashItem['kind'], string> = {
+  task: 'Task',
+  habit: 'Habit',
+  project: 'Project',
+  milestone: 'Milestone',
+  note: 'Note',
+  diary: 'Diary',
+  page: 'Page',
+  attachment: 'File',
+  link: 'Link',
+};
 
-/** Trash (§6.5): deleted tasks stay restorable until the retention purge removes them. */
+/** Trash (§6.5): what was deleted stays restorable until the retention purge removes them. */
 export function TrashScreen() {
   const { api, refresh, now } = useApp();
   const nav = useNav();
@@ -20,19 +32,21 @@ export function TrashScreen() {
         (data.data.length === 0 ? (
           <Empty icon="trash" title="Trash is empty">
             <p className="azu-muted">
-              Deleted tasks wait here for 30 days before they go for good.
+              What you delete waits here for 30 days before it goes for good.
             </p>
           </Empty>
         ) : (
           <ul className="azu-list">
             {data.data.map((t) => {
-              const days = Math.floor((now() - (t.deletedAtUtc ?? now())) / DAY);
+              const kind = KIND[t.kind];
+              const days = Math.floor((now() - t.deletedAtUtc) / DAY);
               return (
-                <li key={t.id} className="azu-row">
+                <li key={t.root.id} className="azu-row">
                   <div className="azu-row-body azu-row-pad">
                     <span className="azu-row-title">{t.title}</span>
                     <span className="azu-row-detail">
-                      Deleted{' '}
+                      {kind}
+                      {t.from ? ` from ${t.from}` : ''} · deleted{' '}
                       {days === 0 ? 'today' : days === 1 ? 'yesterday' : `${String(days)} days ago`}
                     </span>
                   </div>
@@ -41,7 +55,7 @@ export function TrashScreen() {
                     className="azu-text-button"
                     aria-label={`Restore ${t.title}`}
                     onClick={() => {
-                      void api.restoreTask(t.id).then((r) => {
+                      void api.restore(t.root).then((r) => {
                         if (r.ok) {
                           toast({ message: 'Restored.' });
                           refresh();

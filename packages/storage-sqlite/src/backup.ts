@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { strFromU8, strToU8, unzipSync, zipSync, type Unzipped } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync, type Unzipped, type Zippable } from 'fflate';
 import type { SqlValue } from './driver.js';
 import type { MigrationTarget } from './migrate.js';
 
@@ -22,6 +22,9 @@ export const BACKUP_TABLES = [
   'task_occurrences',
   'reminders',
   'xp_awards',
+  'attachments',
+  'attachment_chunks',
+  'project_links',
   'sync_changelog',
   // Per-field merge clocks; in an archive only when there are any (see azu-db/src/backup.rs).
   'field_clocks',
@@ -29,8 +32,9 @@ export const BACKUP_TABLES = [
 
 const LIMITS = {
   maxEntries: BACKUP_TABLES.length + 1,
-  maxEntryBytes: 64 << 20,
-  maxTotalBytes: 256 << 20,
+  // Files are the largest entry: at most 120 MB in one profile, a third more as base64.
+  maxEntryBytes: 256 << 20,
+  maxTotalBytes: 512 << 20,
   maxRatio: 100,
   ratioFloorBytes: 64 << 10,
   maxRows: 1_000_000,
@@ -71,7 +75,7 @@ export function schemaVersionOf(db: MigrationTarget): number {
 /** Reads every archived table; the caller holds a read transaction for one snapshot. */
 export function exportBackup(db: MigrationTarget, appVersion: string, nowUtc: number): Uint8Array {
   const files: Manifest['files'] = {};
-  const zip: Record<string, Uint8Array> = {};
+  const zip: Zippable = {};
   for (const table of BACKUP_TABLES) {
     // The clocks table has no rowid.
     const order = table === 'field_clocks' ? 'entity_type, entity_id, field' : 'rowid';
@@ -86,7 +90,8 @@ export function exportBackup(db: MigrationTarget, appVersion: string, nowUtc: nu
     );
     const path = `data/${table}.jsonl`;
     files[path] = { sha256: hex(body), rows: rows.length };
-    zip[path] = body;
+    // Files are mostly compressed already; the reader refuses an entry that shrank too well.
+    zip[path] = table === 'attachment_chunks' ? [body, { level: 0 }] : body;
   }
   const manifest: Manifest = {
     formatVersion: BACKUP_FORMAT_VERSION,
@@ -215,12 +220,11 @@ export function restoreBackup(
 ): RestoreReport {
   const { manifest, data } = readBackup(bytes);
   const current = schemaVersionOf(db);
-  if (manifest.schemaVersion !== current)
-    throw invalid(
-      manifest.schemaVersion > current
-        ? 'this backup is from a newer Questline; update the app first'
-        : `this backup uses schema ${manifest.schemaVersion}; restore it in the Android or Windows app`,
-    );
+  // An older backup fits as it is: every migration so far only adds tables and columns with
+  // defaults. One that changes existing data must run over the restored rows here as well.
+  if (manifest.schemaVersion > current)
+    throw invalid('this backup is from a newer Questline; update the app first');
+  if (manifest.schemaVersion < 1) throw invalid('this backup has no schema version');
   db.execScript('PRAGMA foreign_keys = ON');
   db.execScript('BEGIN IMMEDIATE');
   try {

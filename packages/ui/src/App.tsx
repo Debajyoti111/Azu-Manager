@@ -13,12 +13,19 @@ import { HabitsScreen } from './screens/HabitsScreen.js';
 import { InboxScreen } from './screens/InboxScreen.js';
 import { ProgressScreen } from './screens/ProgressScreen.js';
 import { SearchScreen } from './screens/SearchScreen.js';
-import { NotesScreen } from './screens/NotesScreen.js';
-import { NoteSheet } from './sheets/NoteSheet.js';
-import { NewMilestoneSheet } from './sheets/NewMilestoneSheet.js';
+import { PictureScreen } from './screens/PictureScreen.js';
+import { DiaryDetailsSheet } from './logs/DiaryDetailsSheet.js';
+import { DiaryScreen } from './logs/DiaryScreen.js';
+import { LogsScreen } from './logs/LogsScreen.js';
+import { NewLogSheet } from './logs/NewLogSheet.js';
+import { NoteScreen } from './logs/NoteScreen.js';
 import { useSavedTheme } from './screens/AppearanceSection.js';
 import { TrashScreen } from './screens/TrashScreen.js';
-import { ProjectScreen, ProjectsScreen } from './screens/ProjectsScreen.js';
+import { LinkSheet } from './projects/LinksTab.js';
+import { MilestoneSheet } from './projects/MilestoneSheet.js';
+import { ProjectScreen } from './projects/ProjectScreen.js';
+import { ProjectSettings } from './projects/ProjectSettings.js';
+import { ProjectsScreen } from './projects/ProjectsScreen.js';
 import { TodayScreen } from './screens/TodayScreen.js';
 import { NewProjectSheet } from './sheets/NewProjectSheet.js';
 import { QuickAddSheet } from './sheets/QuickAddSheet.js';
@@ -30,7 +37,7 @@ const TABS: readonly { tab: Tab; label: string }[] = [
   { tab: 'today', label: 'Today' },
   { tab: 'habits', label: 'Habits' },
   { tab: 'projects', label: 'Projects' },
-  { tab: 'notes', label: 'Notes' },
+  { tab: 'logs', label: 'Logs' },
   // Shown in the wide layout's sidebar only; phones reach Profile from Today's level badge.
   { tab: 'profile', label: 'Profile' },
 ];
@@ -40,7 +47,7 @@ const ADD: Record<Tab, { label: string; overlay: Overlay }> = {
   today: { label: 'Add task', overlay: { kind: 'quickAdd' } },
   habits: { label: 'Add habit', overlay: { kind: 'quickAdd', habit: true } },
   projects: { label: 'Add project', overlay: { kind: 'newProject' } },
-  notes: { label: 'Add note', overlay: { kind: 'note' } },
+  logs: { label: 'New log', overlay: { kind: 'newLog' } },
   profile: { label: 'Add task', overlay: { kind: 'quickAdd' } },
 };
 
@@ -70,6 +77,7 @@ function OverlayView({
       return (
         <QuickAddSheet
           projectId={overlay.projectId}
+          milestoneId={overlay.milestoneId}
           initialText={overlay.text}
           habit={overlay.habit}
           onClose={nav.close}
@@ -80,12 +88,28 @@ function OverlayView({
       return <TaskEditorSheet taskId={overlay.taskId} onClose={nav.close} />;
     case 'newProject':
       return <NewProjectSheet onClose={nav.close} onCreated={created} />;
-    case 'newMilestone':
+    case 'milestone':
+      return <MilestoneSheet projectId={overlay.projectId} milestoneId={overlay.milestoneId} />;
+    case 'link':
       return (
-        <NewMilestoneSheet projectId={overlay.projectId} onClose={nav.close} onCreated={created} />
+        <LinkSheet
+          projectId={overlay.projectId}
+          linkId={overlay.linkId}
+          insteadOf={overlay.insteadOf}
+        />
       );
+    case 'projectSettings':
+      return <ProjectSettings projectId={overlay.projectId} />;
+    case 'newLog':
+      return <NewLogSheet projectId={overlay.projectId} diaries={overlay.diaries} />;
     case 'note':
-      return <NoteSheet noteId={overlay.noteId} onClose={nav.close} />;
+      return <NoteScreen noteId={overlay.noteId} projectId={overlay.projectId} />;
+    case 'diary':
+      return <DiaryScreen diaryId={overlay.diaryId} write={overlay.write} />;
+    case 'diaryDetails':
+      return <DiaryDetailsSheet diaryId={overlay.diaryId} projectId={overlay.projectId} />;
+    case 'picture':
+      return <PictureScreen fileId={overlay.fileId} />;
     case 'trash':
       return <TrashScreen />;
     case 'search':
@@ -167,7 +191,7 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
         {nav.tab === 'today' && <TodayScreen />}
         {nav.tab === 'habits' && <HabitsScreen />}
         {nav.tab === 'projects' && <ProjectsScreen />}
-        {nav.tab === 'notes' && <NotesScreen />}
+        {nav.tab === 'logs' && <LogsScreen />}
         {nav.tab === 'profile' && <ProgressScreen version={appVersion} asTab />}
       </main>
       <TabBar covered={covered} />
@@ -294,7 +318,7 @@ function TabButton({ tab, label }: { readonly tab: Tab; readonly label: string }
         nav.setTab(tab);
       }}
     >
-      <Icon name={tab} />
+      <Icon name={tab === 'logs' ? 'notes' : tab} />
       {label}
     </button>
   );

@@ -22,7 +22,13 @@ export interface NotFoundError {
   readonly id: string;
 }
 
-export type DomainError = ValidationError | RangeConflictError | NotFoundError;
+/** A task can only be done when its subtasks are; the caller may ask to finish them too. */
+export interface OpenSubtasksError {
+  readonly kind: 'open_subtasks';
+  readonly subtasks: readonly string[];
+}
+
+export type DomainError = ValidationError | RangeConflictError | NotFoundError | OpenSubtasksError;
 
 export const validation = (field: string, message: string): ValidationError => ({
   kind: 'validation',

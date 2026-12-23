@@ -14,13 +14,16 @@ async function setup() {
     dayStartsAt: () => unwrap(parseWallTime('00:00')),
   });
   const project = unwrap(
-    await service.createProject({
+    await env.projects.createProject({
       title: 'Launch',
       dates: { start: d('2026-12-01'), end: d('2027-01-31') },
     }),
   );
   const other = unwrap(
-    await service.createProject({ title: 'Home', dates: { start: d('2026-12-01'), end: null } }),
+    await env.projects.createProject({
+      title: 'Home',
+      dates: { start: d('2026-12-01'), end: null },
+    }),
   );
   const task = unwrap(
     await service.createTask({
@@ -41,14 +44,14 @@ async function setup() {
 describe('milestones', () => {
   it('must fit inside the project dates', async () => {
     const env = await setup();
-    const bad = await env.service.createMilestone(env.project.id, {
+    const bad = await env.projects.createMilestone(env.project.id, {
       shortName: 'Late',
       start: d('2027-01-20'),
       end: d('2027-02-10'),
     });
     expect(bad.ok).toBe(false);
     const good = unwrap(
-      await env.service.createMilestone(env.project.id, {
+      await env.projects.createMilestone(env.project.id, {
         shortName: ' Design ',
         start: d('2026-12-01'),
         end: d('2026-12-15'),
@@ -61,14 +64,14 @@ describe('milestones', () => {
   it('assigns a task, refuses another project milestone, and clears on project change', async () => {
     const env = await setup();
     const m = unwrap(
-      await env.service.createMilestone(env.project.id, {
+      await env.projects.createMilestone(env.project.id, {
         shortName: 'M1',
         start: d('2026-12-01'),
         end: d('2026-12-31'),
       }),
     );
     const foreign = unwrap(
-      await env.service.createMilestone(env.other.id, {
+      await env.projects.createMilestone(env.other.id, {
         shortName: 'X',
         start: d('2026-12-01'),
         end: d('2026-12-31'),

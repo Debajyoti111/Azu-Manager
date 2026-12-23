@@ -102,6 +102,26 @@ fn seed(env: &Env) {
         &[json!(HLC_A)],
     );
     ex(
+        "INSERT INTO notes (id, title, body, kind, format, project_id, created_at_utc, updated_at_utc, hlc) VALUES ('n1', 'Days', '', 'diary', 'markdown', 'p1', 1, 1, ?)",
+        &[json!(HLC_A)],
+    );
+    ex(
+        "INSERT INTO notes (id, title, body, kind, format, book_id, page_date, created_at_utc, updated_at_utc, hlc) VALUES ('n2', '2026-12-09', '![](azu:f1)', 'page', 'markdown', 'n1', '2026-12-09', 1, 1, ?)",
+        &[json!(HLC_A)],
+    );
+    ex(
+        "INSERT INTO attachments (id, note_id, role, name, mime, size, chunk_count, created_at_utc, updated_at_utc, hlc) VALUES ('f1', 'n2', 'inline', 'a.png', 'image/png', 3, 1, 1, 1, ?)",
+        &[json!(HLC_A)],
+    );
+    ex(
+        "INSERT INTO attachment_chunks (id, attachment_id, seq, data, hlc) VALUES ('f1:0', 'f1', 0, 'AAAA', ?)",
+        &[json!(HLC_A)],
+    );
+    ex(
+        "INSERT INTO project_links (id, project_id, title, url, created_at_utc, updated_at_utc, hlc) VALUES ('l1', 'p1', 'Plan', 'https://example.com', 1, 1, ?)",
+        &[json!(HLC_A)],
+    );
+    ex(
         "INSERT INTO sync_changelog (entity_type, entity_id, operation, changed_fields_json, hlc, origin_device_id, changed_at_utc) VALUES ('task', 't1', 'upsert', '[]', ?, 'deviceaaaa', 1)",
         &[json!(HLC_A)],
     );
@@ -119,6 +139,10 @@ const COMPARED: &[&str] = &[
     "task_occurrences",
     "reminders",
     "xp_awards",
+    "notes",
+    "attachments",
+    "attachment_chunks",
+    "project_links",
     "sync_changelog",
 ];
 

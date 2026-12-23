@@ -2,7 +2,9 @@ import { consentPlan } from '@azu/core';
 import {
   allChanges,
   applyRemoteChanges,
+  chunkChange,
   dataSummary,
+  missingChunkIds,
   requestCloudFullUpload,
   syncCounts,
   type SqliteExecutor,
@@ -37,6 +39,12 @@ export interface LanWire {
 const DECISION_WAIT_MS = 10 * 60 * 1000;
 const STEP_WAIT_MS = 60 * 1000;
 const BATCH = 200;
+/** One message may be 16 MiB (Rust `MAX_FRAME`); smaller ones also keep a phone's memory low. */
+const BATCH_CHARS = 4 << 20;
+/** Parts of files per message, each at most 256 KiB. */
+const PARTS = 8;
+/** More parts than the largest profile can have. */
+const MAX_WANTED = 10_000;
 /** Applying a batch on a slow phone can take a while; the sender waits this long for it. */
 const APPLY_WAIT_MS = 5 * 60 * 1000;
 
@@ -45,6 +53,9 @@ type Msg =
   | { t: 'choice'; choice: SyncChoice | 'cancel' | 'nothing' }
   | { t: 'rows'; rows: SyncChange[]; last: boolean }
   | { t: 'ack' }
+  /** All rows were sent: which parts of files are missing? */
+  | { t: 'wants' }
+  | { t: 'want'; ids: string[] }
   | { t: 'done'; applied: number };
 
 class ProtocolError extends Error {}
@@ -96,6 +107,15 @@ function parse(text: string): Msg {
     return o as unknown as Msg;
   }
   if (o && o['t'] === 'ack') return { t: 'ack' };
+  if (o && o['t'] === 'wants') return { t: 'wants' };
+  if (
+    o &&
+    o['t'] === 'want' &&
+    Array.isArray(o['ids']) &&
+    o['ids'].length <= MAX_WANTED &&
+    o['ids'].every((id) => typeof id === 'string')
+  )
+    return o as unknown as Msg;
   if (o && o['t'] === 'done' && isCount(o['applied'])) return o as unknown as Msg;
   throw new ProtocolError('The other device sent an unexpected message.');
 }
@@ -113,19 +133,47 @@ async function expect<T extends Msg['t']>(
 const send = (wire: LanWire, m: Msg) => wire.send(JSON.stringify(m));
 
 async function sendRows(wire: LanWire, db: SqliteExecutor): Promise<void> {
-  const rows = await allChanges(db);
-  for (let i = 0; i < rows.length || i === 0; i += BATCH) {
-    await send(wire, { t: 'rows', rows: rows.slice(i, i + BATCH), last: i + BATCH >= rows.length });
+  const batch = async (rows: SyncChange[], last: boolean) => {
+    await send(wire, { t: 'rows', rows, last });
     // One batch in flight: the next waits until the other side has applied this one, so a
     // slow phone never leaves this side stuck in a full socket buffer.
     await expect(wire, 'ack', APPLY_WAIT_MS);
+  };
+  let rows: SyncChange[] = [];
+  let chars = 0;
+  for (const c of await allChanges(db)) {
+    const size = JSON.stringify(c).length;
+    if (rows.length === BATCH || (rows.length && chars + size > BATCH_CHARS)) {
+      await batch(rows, false);
+      rows = [];
+      chars = 0;
+    }
+    rows.push(c);
+    chars += size;
+  }
+  await batch(rows, false);
+  // Files are large and never change, so only the parts the other side lacks are sent.
+  await send(wire, { t: 'wants' });
+  const { ids } = await expect(wire, 'want');
+  for (let i = 0; i < ids.length || i === 0; i += PARTS) {
+    const parts: SyncChange[] = [];
+    for (const id of ids.slice(i, i + PARTS)) {
+      const c = await chunkChange(db, id);
+      if (c) parts.push(c);
+    }
+    await batch(parts, i + PARTS >= ids.length);
   }
 }
 
 async function receiveRows(wire: LanWire, db: SqliteExecutor): Promise<number> {
   let applied = 0;
   for (;;) {
-    const m = await expect(wire, 'rows');
+    const m = parse(await wire.recv(STEP_WAIT_MS));
+    if (m.t === 'wants') {
+      await send(wire, { t: 'want', ids: (await missingChunkIds(db)).slice(0, MAX_WANTED) });
+      continue;
+    }
+    if (m.t !== 'rows') throw new ProtocolError('The other device is out of step.');
     // Parents are sent first, so each batch applies on its own.
     if (m.rows.length) applied += await applyRemoteChanges(db, m.rows);
     await send(wire, { t: 'ack' });

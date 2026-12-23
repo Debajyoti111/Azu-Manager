@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCivilDate, unwrap } from '@azu/core';
 import { createCloudSync, memoryPrefs, type CloudWire, type Timers } from '@azu/app-shell';
-import { testApi } from './support.js';
+import { storedBytes, testApi } from './support.js';
 
 /** A stand-in for Rust plus the store: plaintext batches per device, numbered from 1. */
 function fakeCloud() {
@@ -11,6 +11,8 @@ function fakeCloud() {
   const calls: string[] = [];
   let failPush: { code: string; message: string } | null = null;
   let problems = 0;
+  /** Batches in one answer; Rust stops after a few megabytes. */
+  let pageSize = Infinity;
 
   function wire(start: 'disconnected' | 'joined' = 'disconnected'): CloudWire {
     let device: { id: string; generation: number } | null = null;
@@ -49,7 +51,11 @@ function fakeCloud() {
                 .filter(([seq]) => seq > (cursors[deviceId] ?? 0))
                 .map(([seq, payload]) => ({ deviceId, seq, payload })),
         );
-        return Promise.resolve({ batches, problems });
+        return Promise.resolve({
+          batches: batches.slice(0, pageSize),
+          problems,
+          more: batches.length > pageSize,
+        });
       },
       activate: (replace) => {
         if (replace) {
@@ -92,6 +98,9 @@ function fakeCloud() {
     size: () => [...blobs.values()].reduce((n, m) => n + m.size, 0),
     failNextPush: (code: string, message: string) => {
       failPush = { code, message };
+    },
+    setPageSize: (n: number) => {
+      pageSize = n;
     },
     setProblems: (n: number) => {
       problems = n;
@@ -238,6 +247,33 @@ describe('cloud sync', () => {
     await a.sync.syncNow();
     await b.sync.check();
     expect(b.titles()).toEqual(['From A', 'From B', 'Later']);
+  });
+
+  it('downloads page by page, with the pictures of a note', async () => {
+    const cloud = fakeCloud();
+    const a = await device(cloud, 1);
+    const b = await device(cloud, 2);
+    await a.join('merge');
+    await b.join('merge');
+    const bytes = Uint8Array.from({ length: 600_000 }, (_, i) => (i * 7) % 251);
+    const note = unwrap(await a.api.saveNote({ kind: 'note', title: 'Trip', body: '' }));
+    const file = unwrap(
+      await a.api.addFile(
+        { role: 'inline', noteId: note.id },
+        { name: 'a.png', mime: 'image/png', bytes, width: 10, height: 10 },
+      ),
+    );
+    await a.sync.syncNow();
+    await a.add('Later');
+    await a.sync.syncNow();
+    await a.add('Last');
+    await a.sync.syncNow();
+    cloud.setPageSize(1);
+    const before = cloud.calls.length;
+    await b.sync.check();
+    expect(cloud.calls.length - before).toBeGreaterThan(2);
+    expect(b.titles()).toEqual(['Last', 'Later']);
+    expect(await storedBytes(b.db, file)).toEqual(bytes);
   });
 
   it('a check downloads and never uploads', async () => {

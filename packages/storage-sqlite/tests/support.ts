@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { LogService, ProjectService } from '@azu/core';
 import { FakeClock, SeededIds } from '@azu/core/testing';
 import {
   ensureDeviceState,
@@ -81,5 +82,14 @@ export async function freshStore(seed = 42) {
   const ids = new SeededIds(seed, clock);
   const db = nodeExecutor(raw);
   await ensureDeviceState(db, ids, clock);
-  return { raw, db, clock, ids, store: new SqliteStore(db, clock) };
+  const store = new SqliteStore(db, clock);
+  return {
+    raw,
+    db,
+    clock,
+    ids,
+    store,
+    projects: new ProjectService({ storage: store, clock, ids }),
+    logs: new LogService({ storage: store, ids }),
+  };
 }

@@ -1,11 +1,13 @@
 import {
   adoptCloudStore,
   applyCloudBatches,
+  CHUNK,
   changelogTop,
   cloudBatchCount,
   cloudBatchSent,
   cloudCursors,
   cloudDeviceId,
+  cloudPayload,
   cloudPendingCount,
   cloudSnapshot,
   nextCloudBatch,
@@ -13,6 +15,7 @@ import {
   requestCloudFullUpload,
   stageCloudOutbox,
   startCloudSync,
+  storeChunks,
   syncCounts,
   type CloudBatch,
   type CloudMoved,
@@ -71,7 +74,10 @@ export interface CloudWire {
     readonly needsKey?: boolean;
     readonly remoteExists?: boolean;
   }>;
-  /** Other devices' batches after `cursors`. `leaving` reads the storage being left. */
+  /**
+   * Other devices' batches after `cursors`, a few megabytes at most; `more` says to call again
+   * from where these end. `leaving` reads the storage being left.
+   */
   pull(
     cursors: Readonly<Record<string, number>>,
     options?: { readonly next?: boolean; readonly leaving?: boolean },
@@ -79,6 +85,7 @@ export interface CloudWire {
     readonly batches: readonly { deviceId: string; seq: number; payload: string }[];
     /** How many devices have a batch that is missing or does not decrypt. */
     readonly problems: number;
+    readonly more?: boolean;
   }>;
   /**
    * Makes the unlocked key this device's and returns its new device id in the store.
@@ -144,6 +151,9 @@ const unreadable = (where: string) => ({
   message: `Some of the data in ${where} could not be read. Nothing from it was applied. Try again later.`,
 });
 
+/** Rows of one download are applied together, so they are held in memory: this bounds them. */
+const MAX_PULLED_ROWS = 256 << 20;
+
 type DeviceLabel = 'phone' | 'PC';
 
 function failure(e: unknown): Extract<AccountResult, { ok: false }> {
@@ -200,7 +210,11 @@ export function countBatches(batches: readonly CloudBatch[]): SyncCounts {
     }
   const live = { project: 0, task: 0, note: 0 };
   for (const c of newest.values())
-    if (c.row['deleted_at_utc'] == null && Object.hasOwn(live, c.entityType))
+    if (
+      c.row['deleted_at_utc'] == null &&
+      c.row['kind'] !== 'page' &&
+      Object.hasOwn(live, c.entityType)
+    )
       live[c.entityType as keyof typeof live] += 1;
   return { projects: live.project, tasks: live.task, notes: live.note, newestChangeUtc: newestMs };
 }
@@ -293,6 +307,35 @@ export function createCloudSync(deps: {
 
   const where = () => cloudProviderName(place.provider);
 
+  /**
+   * Everything after `from`, page by page. The parts of files go into the database at once, so
+   * only rows are held here until they are applied. Parts whose rows are then not taken belong
+   * to no file, and the next start clears them.
+   */
+  async function pullAll(
+    from: Readonly<Record<string, number>>,
+    options?: Parameters<CloudWire['pull']>[1],
+  ): Promise<{ batches: Received[]; problems: number; parts: number }> {
+    const cursors = { ...from };
+    const batches: Received[] = [];
+    let size = 0;
+    let parts = 0;
+    for (;;) {
+      const r = await (options ? wire.pull(cursors, options) : wire.pull(cursors));
+      for (const [i, b] of decode(r.batches).entries()) {
+        const chunks = b.changes.filter((c) => c.entityType === CHUNK);
+        await storeChunks(db, chunks);
+        parts += chunks.length;
+        if (chunks.length < b.changes.length) size += r.batches[i]?.payload.length ?? 0;
+        batches.push({ ...b, changes: b.changes.filter((c) => c.entityType !== CHUNK) });
+        cursors[b.deviceId] = b.seq;
+      }
+      if (!r.more) return { batches, problems: r.problems, parts };
+      if (r.batches.length === 0 || size > MAX_PULLED_ROWS)
+        throw new Error(`The data in ${where()} could not be downloaded completely.`);
+    }
+  }
+
   const tried = (): string[] => (prefs.get(triedKey) ?? '').split(',').filter(Boolean);
 
   /** Splits off this device's own earlier move attempts, keeping only how far they go. */
@@ -333,9 +376,9 @@ export function createCloudSync(deps: {
     if (m.takeTheirs) {
       try {
         await wire.backupLocal();
-        const r = await wire.pull({});
+        const r = await pullAll({});
         if (r.problems > 0) return false;
-        const { theirs, own } = apart(decode(r.batches));
+        const { theirs, own } = apart(r.batches);
         await adoptTheirs(deviceId, theirs, own, m.upTo ?? 0);
       } catch {
         return false;
@@ -400,16 +443,13 @@ export function createCloudSync(deps: {
 
   async function download(): Promise<void> {
     patch({ activity: { phase: 'download' } });
-    const r = await wire.pull(await cloudCursors(db));
-    if (r.batches.length) {
-      const batches = decode(r.batches);
+    const { batches, problems, parts } = await pullAll(await cloudCursors(db));
+    if (batches.length) {
       const applied = await applyCloudBatches(db, batches);
-      if (applied > 0) {
-        patch({ note: updatedNote(where(), applied, batches) });
-        remoteRows();
-      }
+      if (applied > 0) patch({ note: updatedNote(where(), applied, batches) });
+      if (applied > 0 || parts > 0) remoteRows();
     }
-    if (r.problems > 0) {
+    if (problems > 0) {
       const u = unreadable(where());
       throw Object.assign(new Error(u.message), u);
     }
@@ -494,10 +534,10 @@ export function createCloudSync(deps: {
         : wire.unlock(secret, false, password));
       takingOver = password !== undefined;
       if (left) refused(null);
-      const r = await wire.pull({});
+      const r = await pullAll({});
       damaged = r.problems > 0;
       if (damaged && !canReplace) return { ok: false, ...unreadable(where()) };
-      pulled = decode(r.batches);
+      pulled = r.batches;
       return {
         ok: true,
         value: {
@@ -555,9 +595,9 @@ export function createCloudSync(deps: {
       return f.code === 'need_key' ? done({ kind: 'new_key' }) : f;
     }
     if (found.needsKey) return done({ kind: 'need_key', canReplace: found.canReplace });
-    const r = await wire.pull({}, { next: true });
+    const r = await pullAll({}, { next: true });
     damaged = r.problems > 0;
-    ({ theirs: pulled, own: leftovers } = apart(decode(r.batches)));
+    ({ theirs: pulled, own: leftovers } = apart(r.batches));
     if (damaged) return done({ kind: 'unreadable' });
     // Nothing there that could be lost or duplicated: go on without asking.
     if (!pulled.length) return move('merge');
@@ -605,7 +645,8 @@ export function createCloudSync(deps: {
       const total = payloads.length;
       for (const [i, payload] of payloads.entries()) {
         patch({ activity: { phase: 'upload', done: i, total } });
-        await wire.push(i + 1, `{"from":"${deps.deviceLabel}","changes":${payload}}`, true);
+        const changes = await cloudPayload(db, payload);
+        await wire.push(i + 1, `{"from":"${deps.deviceLabel}","changes":${changes}}`, true);
       }
       const cursors: Record<string, number> = {};
       for (const b of [...theirs, ...own])
@@ -753,9 +794,9 @@ export function createCloudSync(deps: {
         if (!skipOld) {
           try {
             patch({ activity: { phase: 'download' } });
-            const r = await wire.pull(await cloudCursors(db), { leaving: true });
+            const r = await pullAll(await cloudCursors(db), { leaving: true });
             if (r.problems > 0) throw new Error(unreadable(where()).message);
-            if ((await applyCloudBatches(db, decode(r.batches))) > 0) remoteRows();
+            if ((await applyCloudBatches(db, r.batches)) > 0) remoteRows();
           } catch (e) {
             return done({ kind: 'old_unreachable', message: failure(e).message });
           }

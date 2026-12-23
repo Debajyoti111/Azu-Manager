@@ -10,7 +10,7 @@ import {
 import type { EntityId } from '@azu/core';
 import { motionAllowed } from './effects.js';
 
-export type Tab = 'today' | 'habits' | 'projects' | 'notes' | 'profile';
+export type Tab = 'today' | 'habits' | 'projects' | 'logs' | 'profile';
 
 /** Things that open above a tab. The system back gesture closes the top one first (§11.2). */
 export type Overlay =
@@ -20,14 +20,32 @@ export type Overlay =
   | {
       readonly kind: 'quickAdd';
       readonly projectId?: EntityId;
+      readonly milestoneId?: EntityId;
       readonly text?: string;
       readonly habit?: boolean;
     }
   | { readonly kind: 'editor'; readonly taskId: EntityId }
   | { readonly kind: 'newProject' }
   | { readonly kind: 'trash' }
-  | { readonly kind: 'note'; readonly noteId?: EntityId }
-  | { readonly kind: 'newMilestone'; readonly projectId: EntityId }
+  | { readonly kind: 'newLog'; readonly projectId?: EntityId; readonly diaries?: boolean }
+  | { readonly kind: 'note'; readonly noteId?: EntityId; readonly projectId?: EntityId }
+  /** `write` opens it on a new page for today. */
+  | { readonly kind: 'diary'; readonly diaryId: EntityId; readonly write?: boolean }
+  | { readonly kind: 'diaryDetails'; readonly diaryId?: EntityId; readonly projectId?: EntityId }
+  | { readonly kind: 'picture'; readonly fileId: EntityId }
+  | {
+      readonly kind: 'milestone';
+      readonly projectId: EntityId;
+      readonly milestoneId?: EntityId;
+    }
+  | {
+      readonly kind: 'link';
+      readonly projectId: EntityId;
+      readonly linkId?: EntityId;
+      /** The file that was too large to store. */
+      readonly insteadOf?: string;
+    }
+  | { readonly kind: 'projectSettings'; readonly projectId: EntityId }
   | { readonly kind: 'search' };
 
 /** An open overlay. The id keeps one overlay's state apart from the next in the same place. */
@@ -43,6 +61,8 @@ interface Nav {
   readonly leaving: OpenOverlay | null;
   readonly setTab: (t: Tab) => void;
   readonly open: (o: Overlay) => void;
+  /** Puts another overlay in the place of the top one, as one step of the back gesture. */
+  readonly replace: (o: Overlay) => void;
   readonly close: () => void;
 }
 
@@ -100,6 +120,11 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     setStack((s) => [...s, { id, overlay: o }]);
   }, []);
 
+  const replace = useCallback((o: Overlay) => {
+    const id = nextId.current++;
+    setStack((s) => [...s.slice(0, -1), { id, overlay: o }]);
+  }, []);
+
   const close = useCallback(() => {
     if (depth.current > 0) window.history.back();
   }, []);
@@ -116,7 +141,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <NavContext.Provider value={{ tab, stack, leaving, setTab, open, close }}>
+    <NavContext.Provider value={{ tab, stack, leaving, setTab, open, replace, close }}>
       {children}
     </NavContext.Provider>
   );

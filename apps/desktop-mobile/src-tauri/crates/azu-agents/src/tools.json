@@ -145,6 +145,33 @@
  },
  {
   "level": "read",
+  "name": "get_project",
+  "title": "Project page",
+  "description": "One project with its milestones, notes and diaries, files (names only) and links. For its tasks use list_project_tasks.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "project_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_projects"
+    }
+   },
+   "required": [
+    "project_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Project page",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "read",
   "name": "list_project_tasks",
   "title": "Project tasks",
   "description": "A project's tasks: open first, completed last.",
@@ -259,7 +286,7 @@
   "level": "read",
   "name": "list_notes",
   "title": "Notes",
-  "description": "Notes, pinned first, with a short preview. Use get_note for the full text.",
+  "description": "Notes and diaries, pinned first, with a short preview. With diary_id, the pages of that diary. query also finds diary pages. Use get_note for the full text.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -273,6 +300,11 @@
      "type": "string",
      "format": "uuid",
      "description": "Only notes of this project"
+    },
+    "diary_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Only the pages of this diary"
     },
     "limit": {
      "type": "integer",
@@ -296,7 +328,7 @@
   "level": "read",
   "name": "get_note",
   "title": "Read note",
-  "description": "The full text of one note.",
+  "description": "The full text of one note, diary or diary page. format says whether the text is Markdown or plain.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -323,7 +355,7 @@
   "level": "read",
   "name": "list_trash",
   "title": "Trash",
-  "description": "Tasks in Trash, newest first. restore_task brings one back.",
+  "description": "What is in Trash, newest first: tasks, habits, projects, milestones, notes, diaries, pages, files and links. restore_task, restore_note and restore_item bring them back.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -643,7 +675,7 @@
   "level": "edit",
   "name": "complete_task",
   "title": "Complete task",
-  "description": "Marks a one-off task done and awards its XP. For a habit use set_habit_day.",
+  "description": "Marks a one-off task done and awards its XP. A task with open subtasks is refused unless include_subtasks is true. For a habit use set_habit_day.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -651,6 +683,10 @@
      "type": "string",
      "format": "uuid",
      "description": "Task id"
+    },
+    "include_subtasks": {
+     "type": "boolean",
+     "description": "Also finish its open subtasks. Ask the person first."
     }
    },
    "required": [
@@ -687,6 +723,42 @@
   },
   "annotations": {
    "title": "Reopen task",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "set_task_stage",
+  "title": "Move on the board",
+  "description": "Moves a one-off task to To do or Doing on its project's board. For Done use complete_task.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    },
+    "stage": {
+     "type": "string",
+     "enum": [
+      "todo",
+      "doing"
+     ],
+     "description": "Board column"
+    }
+   },
+   "required": [
+    "task_id",
+    "stage"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Move on the board",
    "readOnlyHint": false,
    "destructiveHint": false,
    "idempotentHint": true,
@@ -779,7 +851,7 @@
   "level": "edit",
   "name": "set_subtask_done",
   "title": "Check off subtask",
-  "description": "Marks a subtask done or not done.",
+  "description": "Marks a subtask done or not done. Reopening one opens its completed task again.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -809,6 +881,46 @@
    "title": "Check off subtask",
    "readOnlyHint": false,
    "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "rename_subtask",
+  "title": "Edit subtask",
+  "description": "Changes the text of a subtask.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    },
+    "subtask_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From get_task"
+    },
+    "text": {
+     "type": "string",
+     "maxLength": 500,
+     "minLength": 1,
+     "description": "New text"
+    }
+   },
+   "required": [
+    "task_id",
+    "subtask_id",
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Edit subtask",
+   "readOnlyHint": false,
+   "destructiveHint": true,
    "idempotentHint": true,
    "openWorldHint": false
   }
@@ -938,6 +1050,102 @@
  },
  {
   "level": "edit",
+  "name": "update_project",
+  "title": "Edit project",
+  "description": "Changes only the fields you give. end_date null makes the project ongoing. New dates must still hold its tasks and milestones.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "project_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_projects"
+    },
+    "title": {
+     "type": "string",
+     "maxLength": 200,
+     "minLength": 1,
+     "description": "New name"
+    },
+    "description": {
+     "type": "string",
+     "maxLength": 20000,
+     "description": "New description"
+    },
+    "start_date": {
+     "type": "string",
+     "format": "date",
+     "description": "First day (YYYY-MM-DD)"
+    },
+    "end_date": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "date",
+     "description": "Last day (YYYY-MM-DD), or null"
+    }
+   },
+   "required": [
+    "project_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Edit project",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "add_link",
+  "title": "Add link",
+  "description": "Saves a web link with a project.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "project_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_projects"
+    },
+    "url": {
+     "type": "string",
+     "maxLength": 2000,
+     "minLength": 1,
+     "description": "Web address"
+    },
+    "title": {
+     "type": "string",
+     "maxLength": 200,
+     "description": "Name to show; the site name when left out"
+    },
+    "request_id": {
+     "type": "string",
+     "maxLength": 100,
+     "minLength": 1,
+     "description": "Optional id you choose. Sending the same call again with the same id does not create a second item (remembered for an hour while Questline stays open)."
+    }
+   },
+   "required": [
+    "project_id",
+    "url"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Add link",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
   "name": "create_milestone",
   "title": "Create milestone",
   "description": "Creates a dated stage inside a project. It must fit inside the project's dates.",
@@ -995,9 +1203,41 @@
  },
  {
   "level": "edit",
+  "name": "set_milestone_done",
+  "title": "Reach milestone",
+  "description": "Marks a milestone as reached, or takes that back. Its tasks stay as they are.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "milestone_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_milestones"
+    },
+    "done": {
+     "type": "boolean",
+     "description": "Reached or not"
+    }
+   },
+   "required": [
+    "milestone_id",
+    "done"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Reach milestone",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
   "name": "create_note",
   "title": "Write note",
-  "description": "Creates a note.",
+  "description": "Creates a note, or an empty diary with kind diary (add pages with add_diary_page). The text is Markdown.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1007,14 +1247,32 @@
      "minLength": 1,
      "description": "Note title"
     },
+    "subtitle": {
+     "type": "string",
+     "maxLength": 200,
+     "description": "Second line under the title"
+    },
     "body": {
      "type": "string",
      "maxLength": 100000,
-     "description": "Note text"
+     "description": "Note text, as Markdown"
     },
     "pinned": {
      "type": "boolean",
      "description": "Keep at the top"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "note",
+      "diary"
+     ],
+     "description": "note (default) or diary"
+    },
+    "project_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Keep it with this project"
     },
     "request_id": {
      "type": "string",
@@ -1038,9 +1296,57 @@
  },
  {
   "level": "edit",
+  "name": "add_diary_page",
+  "title": "Write diary page",
+  "description": "Adds a page to a diary. The text is Markdown.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "diary_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "A note of kind diary, from list_notes"
+    },
+    "date": {
+     "type": "string",
+     "format": "date",
+     "description": "Day the page is about; today when left out"
+    },
+    "title": {
+     "type": "string",
+     "maxLength": 200,
+     "description": "Page title; the date is shown when left out"
+    },
+    "body": {
+     "type": "string",
+     "maxLength": 100000,
+     "description": "Page text, as Markdown"
+    },
+    "request_id": {
+     "type": "string",
+     "maxLength": 100,
+     "minLength": 1,
+     "description": "Optional id you choose. Sending the same call again with the same id does not create a second item (remembered for an hour while Questline stays open)."
+    }
+   },
+   "required": [
+    "diary_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Write diary page",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
   "name": "update_note",
   "title": "Edit note",
-  "description": "Changes a note. Only the given fields change; body replaces the whole text, so read it first with get_note.",
+  "description": "Changes a note, diary or diary page. Only the given fields change; body replaces the whole text and keeps its format, so read it first with get_note.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1054,6 +1360,11 @@
      "maxLength": 200,
      "minLength": 1,
      "description": "New title"
+    },
+    "subtitle": {
+     "type": "string",
+     "maxLength": 200,
+     "description": "New second line"
     },
     "body": {
      "type": "string",
@@ -1109,7 +1420,7 @@
   "level": "edit",
   "name": "restore_note",
   "title": "Restore note",
-  "description": "Brings back a note that was moved to Trash, by its id.",
+  "description": "Brings back a note, diary or page from Trash. Ids come from list_trash.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1126,6 +1437,44 @@
   },
   "annotations": {
    "title": "Restore note",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "edit",
+  "name": "restore_item",
+  "title": "Restore from Trash",
+  "description": "Brings back a project, milestone, file or link from Trash, with everything that went with it. Ids come from list_trash.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "project",
+      "milestone",
+      "file",
+      "link"
+     ],
+     "description": "What it is"
+    },
+    "id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From list_trash"
+    }
+   },
+   "required": [
+    "type",
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Restore from Trash",
    "readOnlyHint": false,
    "destructiveHint": false,
    "idempotentHint": true,
@@ -1163,7 +1512,7 @@
   "level": "full",
   "name": "trash_note",
   "title": "Move note to Trash",
-  "description": "Moves a note to Trash. Keep the id: restore_note needs it, and the app has no screen that lists trashed notes.",
+  "description": "Moves a note, a diary with its pages, or one page to Trash. It can be restored for 30 days.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1180,6 +1529,77 @@
   },
   "annotations": {
    "title": "Move note to Trash",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "full",
+  "name": "trash_item",
+  "title": "Move to Trash",
+  "description": "Moves a project with everything in it, or a milestone, file or link, to Trash. It can be restored for 30 days. Tasks of a trashed milestone stay in the project.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "project",
+      "milestone",
+      "file",
+      "link"
+     ],
+     "description": "What it is"
+    },
+    "id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Its id"
+    }
+   },
+   "required": [
+    "type",
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Move to Trash",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "level": "full",
+  "name": "remove_subtask",
+  "title": "Remove subtask",
+  "description": "Removes a subtask from a task. It cannot be restored; add it again if needed.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Task id"
+    },
+    "subtask_id": {
+     "type": "string",
+     "format": "uuid",
+     "description": "From get_task"
+    }
+   },
+   "required": [
+    "task_id",
+    "subtask_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Remove subtask",
    "readOnlyHint": false,
    "destructiveHint": true,
    "idempotentHint": true,

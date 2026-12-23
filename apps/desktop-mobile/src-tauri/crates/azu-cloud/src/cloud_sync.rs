@@ -11,10 +11,11 @@ use crate::{BlobId, Cancel, CloudError, CloudStore, Kind, is_id};
 /// Largest plaintext batch accepted for upload. The storage layer cuts batches at 512 KiB;
 /// the headroom is for one row that is larger than that on its own.
 pub const MAX_PLAIN: usize = 4 << 20;
-/// Most plaintext one pull hands to the app, so a hostile store cannot exhaust memory.
-const MAX_PULL: usize = 256 << 20;
+/// One pull stops after the page that reaches this, so files never pile up in memory; the app
+/// calls again from there and bounds the whole.
+const PULL_BYTES: usize = 4 << 20;
 const MAX_DEVICES: usize = 64;
-const PAGE: usize = 50;
+const PAGE: usize = 16;
 const MAX_KEYSLOTS_PER_DEVICE: usize = 16;
 const MAX_PROFILES: usize = 16;
 
@@ -117,6 +118,9 @@ pub enum Problem {
 pub struct Pulled {
     pub batches: Vec<Batch>,
     pub problems: Vec<Problem>,
+    /// There may be more after these batches. The call that says there is not visits every
+    /// device, so its `problems` are complete.
+    pub more: bool,
 }
 
 /// A stored wrapped key (a key slot or an invite): opaque to this crate. The app wraps and
@@ -200,7 +204,7 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
     }
 
     /// Everything other devices wrote after `cursors` (device id to the last applied seq).
-    /// A transport failure fails the whole pull, so the caller applies all of it or nothing.
+    /// A transport failure fails the whole call.
     pub fn pull(
         &self,
         key: &Key,
@@ -247,15 +251,16 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
                         break 'device;
                     };
                     bytes += plain.len();
-                    if bytes > MAX_PULL {
-                        return Err(CloudError::Protocol("too much data in one pull".into()));
-                    }
                     out.batches.push(Batch {
                         device_id: device.clone(),
                         seq: expected,
                         plain,
                     });
                     after = expected;
+                }
+                if bytes >= PULL_BYTES {
+                    out.more = true;
+                    return Ok(out);
                 }
             }
         }
@@ -599,6 +604,23 @@ mod tests {
             with(&store, |s| s.push(&key, A, seq, b"x")).unwrap();
         }
         assert_eq!(pull(&store, &key, &[]).batches.len(), PAGE * 2 + 3);
+    }
+
+    #[test]
+    fn a_large_pull_comes_in_parts_and_ends_with_every_problem() {
+        let (store, key) = (MemoryStore::default(), crypto::new_key().unwrap());
+        let big = vec![b'x'; 1 << 20];
+        for seq in 1..=(PAGE as u64 + 2) {
+            with(&store, |s| s.push(&key, A, seq, &big)).unwrap();
+        }
+        // Listed before A: its problem must still be in the last answer.
+        with(&store, |s| s.push(&key, &"0".repeat(32), 2, b"gap")).unwrap();
+        let first = pull(&store, &key, &[]);
+        assert!(first.more);
+        assert_eq!(first.batches.len(), PAGE);
+        let rest = pull(&store, &key, &[(A, PAGE as u64)]);
+        assert!(!rest.more);
+        assert_eq!((rest.batches.len(), rest.problems.len()), (2, 1));
     }
 
     #[test]

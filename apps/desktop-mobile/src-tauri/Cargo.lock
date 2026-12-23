@@ -195,13 +195,14 @@ dependencies = [
 
 [[package]]
 name = "azu-manager"
-version = "0.1.0-beta.9"
+version = "0.1.0-beta.10"
 dependencies = [
  "argon2",
  "azu-agents",
  "azu-cloud",
  "azu-db",
  "azu-sync",
+ "base64 0.22.1",
  "chacha20poly1305",
  "getrandom 0.4.4",
  "hex",

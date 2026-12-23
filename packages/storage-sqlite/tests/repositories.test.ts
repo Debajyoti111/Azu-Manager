@@ -46,6 +46,9 @@ async function addProject(
       status: 'active',
       colorToken: 'indigo',
       iconToken: 'folder',
+      coverId: null,
+      attachmentsOn: true,
+      diariesOn: true,
     };
     await uow.putProject(p);
     return p;
@@ -186,7 +189,7 @@ describe('purge (§6.5)', () => {
       await env.service.createTask({ title: 'a', schedule: dated(), projectId: project.id }),
     );
     await env.service.addSubtask(a.id, 'step');
-    await env.service.setCompleted(a.id, true);
+    await env.service.setCompleted(a.id, true, true);
     await env.store.runInTransaction((uow) =>
       uow.softDeleteTree({ type: 'project', id: project.id }),
     );
@@ -194,7 +197,7 @@ describe('purge (§6.5)', () => {
     expect(await purgeDeleted(env.db, T0 + TRASH_RETENTION_MS + 1)).toBe(3);
     expect(env.count('SELECT COUNT(*) AS n FROM projects')).toBe(0);
     expect(env.count('SELECT COUNT(*) AS n FROM tasks')).toBe(0);
-    expect(env.count('SELECT COUNT(*) AS n FROM xp_awards')).toBe(1);
+    expect(env.count('SELECT COUNT(*) AS n FROM xp_awards')).toBe(2);
   });
   it('never purges a parent something live still references', async () => {
     const env = await setup();

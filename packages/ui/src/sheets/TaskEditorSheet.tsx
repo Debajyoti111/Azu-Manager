@@ -1,8 +1,9 @@
 import { useState, type SyntheticEvent } from 'react';
-import type { EntityId, Result } from '@azu/core';
+import type { EntityId, Result, Subtask } from '@azu/core';
 import { errorText, type TaskDetail } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { useConfirm } from '../components/Confirm.js';
+import { Icon } from '../components/Icon.js';
 import { Loading } from '../components/Screen.js';
 import { Sheet } from '../components/Sheet.js';
 import { useToast } from '../components/UndoToast.js';
@@ -107,7 +108,7 @@ function EditorForm({
       toast({
         message: `Deleted “${detail.task.title}”`,
         undo: () => {
-          void api.restoreTask(id).then(refresh);
+          void api.restore({ type: 'task', id }).then(refresh);
         },
       });
     });
@@ -118,6 +119,12 @@ function EditorForm({
       if (r.ok) refresh();
       else setError(errorText(r.error));
     });
+  };
+
+  const addStep = () => {
+    if (newSubtask.trim() === '') return;
+    after(api.addSubtask(id, newSubtask));
+    setNewSubtask('');
   };
 
   return (
@@ -162,18 +169,19 @@ function EditorForm({
           <legend>Subtasks</legend>
           <ul className="azu-list">
             {detail.subtasks.map((s) => (
-              <li key={s.id}>
-                <label className="azu-check-line">
-                  <input
-                    type="checkbox"
-                    checked={s.isDone}
-                    onChange={(e) => {
-                      after(api.setSubtaskDone(id, s.id, e.target.checked));
-                    }}
-                  />
-                  <span>{s.text}</span>
-                </label>
-              </li>
+              <SubtaskRow
+                key={s.id}
+                subtask={s}
+                onDone={(done) => {
+                  after(api.setSubtaskDone(id, s.id, done));
+                }}
+                onRename={(text) => {
+                  after(api.renameSubtask(id, s.id, text));
+                }}
+                onRemove={() => {
+                  after(api.deleteSubtask(id, s.id));
+                }}
+              />
             ))}
           </ul>
           <div className="azu-inline">
@@ -185,15 +193,18 @@ function EditorForm({
               onChange={(e) => {
                 setNewSubtask(e.target.value);
               }}
+              onKeyDown={(e) => {
+                // Enter adds the step instead of saving the whole task.
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                addStep();
+              }}
             />
             <button
               type="button"
               className="azu-text-button"
               disabled={newSubtask.trim() === ''}
-              onClick={() => {
-                after(api.addSubtask(id, newSubtask));
-                setNewSubtask('');
-              }}
+              onClick={addStep}
             >
               Add
             </button>
@@ -235,5 +246,61 @@ function EditorForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/** One step: ticked, reworded in place, or removed. */
+function SubtaskRow({
+  subtask,
+  onDone,
+  onRename,
+  onRemove,
+}: {
+  readonly subtask: Subtask;
+  readonly onDone: (done: boolean) => void;
+  readonly onRename: (text: string) => void;
+  readonly onRemove: () => void;
+}) {
+  const [text, setText] = useState(subtask.text);
+  return (
+    <li className={`azu-step${subtask.isDone ? ' is-done' : ''}`}>
+      <button
+        type="button"
+        className="azu-row-check"
+        role="checkbox"
+        aria-checked={subtask.isDone}
+        aria-label={subtask.text}
+        onClick={() => {
+          onDone(!subtask.isDone);
+        }}
+      >
+        <span className="azu-check-mark" aria-hidden="true" />
+      </button>
+      <input
+        className="azu-step-text"
+        aria-label={`Text of step ${subtask.text}`}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          e.currentTarget.blur();
+        }}
+        onBlur={() => {
+          if (text.trim() === '') setText(subtask.text);
+          else if (text !== subtask.text) onRename(text);
+        }}
+      />
+      <button
+        type="button"
+        className="azu-icon-button"
+        aria-label={`Remove step ${subtask.text}`}
+        onClick={onRemove}
+      >
+        <Icon name="close" />
+      </button>
+    </li>
   );
 }

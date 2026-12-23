@@ -1,4 +1,5 @@
 import {
+  type CivilDate,
   describeSchedule,
   type HabitDay,
   type HabitView,
@@ -18,6 +19,15 @@ import { useToast } from '../components/UndoToast.js';
 import { SampleHabits } from '../sheets/SampleHabits.js';
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const LONG_DAY = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+] as const;
 const LABEL: Record<HabitDay, string> = {
   done: 'done',
   skipped: 'skipped',
@@ -40,6 +50,16 @@ function habitDays(s: TaskSchedule): string {
   return s.horizon === 'intraday' ? `${which} at ${s.startTime}` : which;
 }
 
+/** The weekday it is next due on, for a habit that rests today. */
+function nextDay(s: TaskSchedule, today: CivilDate): string | null {
+  if (s.kind !== 'recurring') return null;
+  const now = weekdayOf(today);
+  const days = maskDays(s.weekdays);
+  const ahead = [1, 2, 3, 4, 5, 6, 7].find((n) => days.some((d) => d === (now + n) % 7));
+  if (ahead === undefined) return null;
+  return ahead === 1 ? 'tomorrow' : `on ${LONG_DAY[(now + ahead) % 7] ?? ''}`;
+}
+
 /** The week ends today, so its last day is the one the big button ticks. */
 const todayOf = (h: HabitView) => h.week.at(-1);
 
@@ -51,6 +71,8 @@ function HabitCard({ habit }: { readonly habit: HabitView }) {
   const today = todayOf(habit);
   const done = today?.state === 'done';
   const paused = task.status === 'paused';
+  const rests = today?.state === 'not_due' && !paused;
+  const next = rests ? nextDay(task.schedule, today.date) : null;
   return (
     <li className={`azu-habit${done ? ' is-done' : ''}`}>
       <button
@@ -60,12 +82,14 @@ function HabitCard({ habit }: { readonly habit: HabitView }) {
           nav.open({ kind: 'editor', taskId: task.id });
         }}
       >
-        <span className="azu-habit-name">
+        <span className={`azu-habit-name${rests ? ' is-resting' : ''}`}>
+          {rests && <span className="azu-rest-pill">Not due today</span>}
           <span className="azu-row-title">
             {task.title}
             {paused ? ' (paused)' : ''}
           </span>
           <span className="azu-row-detail">{habitDays(task.schedule)}</span>
+          {next && <span className="azu-row-detail">Next {next}</span>}
         </span>
         <span className="azu-habit-foot">
           <span className="azu-week">

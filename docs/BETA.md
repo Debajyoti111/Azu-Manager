@@ -26,7 +26,9 @@ Each update is signed with the same key, so it installs over the old version and
 - Not in the Play Store or Microsoft Store. Updates are manual: download the new file.
 - The Windows installer is unsigned, so SmartScreen warns on each new version.
 - Google Drive sync is not ready ("coming soon" in Settings). Use backups to move data.
-- No AI assistant, attachments, encrypted backups or app lock yet.
+- Files in a project and pictures in logs: 10 MB each, 60 MB for one profile. Add a link for anything larger.
+- Beta 10 stores new kinds of data. Update all your devices: one on beta 9 stops downloading until it is updated, and cannot open a beta 10 backup. Nothing is lost while it waits.
+- No app lock yet.
 - Some phones (Xiaomi, Samsung and others) stop background apps. If reminders are late, allow Questline to run in the background in the phone's battery settings.
 - If you forget an account password, that account's data cannot be recovered. Make backups.
 - Beta data formats can change. Keep a backup before you install a new beta.

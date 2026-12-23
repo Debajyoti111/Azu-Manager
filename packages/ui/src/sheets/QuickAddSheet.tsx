@@ -27,12 +27,14 @@ const LEADS = ['0', '5', '10', '15', '30', '60'];
  */
 export function QuickAddSheet({
   projectId,
+  milestoneId,
   initialText = '',
   habit = false,
   onClose,
   onCreated,
 }: {
   readonly projectId?: EntityId | undefined;
+  readonly milestoneId?: EntityId | undefined;
   readonly initialText?: string | undefined;
   readonly habit?: boolean | undefined;
   readonly onClose: () => void;
@@ -46,7 +48,7 @@ export function QuickAddSheet({
   const [followTitle, setFollowTitle] = useState(true);
   const [place, setPlace] = useState({
     projectId: projectId ?? '',
-    milestoneId: '',
+    milestoneId: milestoneId ?? '',
     touched: false,
   });
   const [reminder, setReminder] = useState<{

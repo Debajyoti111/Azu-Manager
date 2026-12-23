@@ -7,7 +7,6 @@ import {
   type Task,
   type TodayItem,
 } from '@azu/core';
-import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { useCountUp, useWide } from '../effects.js';
 import { tick } from '../haptics.js';
@@ -18,6 +17,7 @@ import { Icon } from '../components/Icon.js';
 import { Empty, Loading, ProgressBar } from '../components/Screen.js';
 import { TabHeader } from '../components/TabHeader.js';
 import { TaskRow } from '../components/TaskRow.js';
+import { useComplete } from '../components/complete.js';
 import { useToast } from '../components/UndoToast.js';
 import { daysSince, lastBackupText } from './BackupSection.js';
 import { CloudNotice } from '../sync/CloudNotice.js';
@@ -62,6 +62,7 @@ export function TodayScreen() {
   const { api, refresh, now } = useApp();
   const nav = useNav();
   const toast = useToast();
+  const complete = useComplete();
   // null = follow the real today, so the screen rolls over at midnight by itself.
   const [picked, setPicked] = useState<CivilDate | null>(null);
   const [lens, setLens] = useState<LensValue>(ALL);
@@ -130,9 +131,8 @@ export function TodayScreen() {
     if (t.schedule.kind === 'recurring')
       run(api.setOccurrence(t.id, view.date, done ? 'done' : null));
     else
-      void api.setCompleted(t.id, done).then((r) => {
-        if (r.ok) refresh();
-        else toast({ message: errorText(r.error) });
+      void complete(t, done ? 'completed' : 'pending').then((changed) => {
+        if (changed) refresh();
       });
   };
   // Done items keep their place, so the line lights up where the work was and nothing jumps.

@@ -49,7 +49,7 @@ fn data_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, FileError> {
         .ok_or_else(|| FileError::new("locked", "No account is open."))
 }
 
-fn ready_db<R: Runtime>(app: &AppHandle<R>) -> Result<Db, FileError> {
+pub(crate) fn ready_db<R: Runtime>(app: &AppHandle<R>) -> Result<Db, FileError> {
     match app.state::<DbState>().lock().as_ref() {
         Some(s) => s.db.clone().map_err(|m| FileError::new("unavailable", m)),
         None => Err(FileError::new("locked", "No account is open.")),

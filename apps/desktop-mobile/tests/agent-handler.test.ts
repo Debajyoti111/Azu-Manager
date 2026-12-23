@@ -254,6 +254,56 @@ describe('tool calls', () => {
     expect(data(await call('list_trash'))['total']).toBe(0);
   });
 
+  it('finish a task with open subtasks only when told to finish those too', async () => {
+    const { call } = await setup();
+    const task_id = id(task(await call('create_task', { title: 'Move', date: '2026-12-09' })));
+    data(await call('add_subtask', { task_id, text: 'Pack' }));
+    const refused = await call('complete_task', { task_id });
+    expect(refused).toMatchObject({ ok: false, code: 'open_subtasks' });
+    expect(JSON.stringify(refused)).toContain('Pack');
+    expect(task(await call('get_task', { task_id }))).toMatchObject({ done: false });
+    expect((await call('complete_task', { task_id, include_subtasks: true })).ok).toBe(true);
+    expect(task(await call('get_task', { task_id }))).toMatchObject({ done: true });
+  });
+
+  it('run a whole project: stage, milestone, link, diary and page', async () => {
+    const { call } = await setup();
+    const project_id = id(
+      data(await call('create_project', { title: 'Launch' }))['project'] as Record<string, unknown>,
+    );
+    const task_id = id(task(await call('create_task', { title: 'Brief', project_id })));
+    expect(task(await call('set_task_stage', { task_id, stage: 'doing' }))).toMatchObject({
+      in_progress: true,
+    });
+    expect(await call('set_task_stage', { task_id, stage: 'done' })).toMatchObject({ ok: false });
+    expect(await call('add_link', { project_id, url: 'javascript:alert(1)' })).toMatchObject({
+      ok: false,
+    });
+    const link = data(await call('add_link', { project_id, url: 'example.com/plan' }))[
+      'link'
+    ] as Record<string, unknown>;
+    expect(link['url']).toBe('https://example.com/plan');
+    const diary = data(await call('create_note', { title: 'Days', kind: 'diary', project_id }))[
+      'note'
+    ] as Record<string, unknown>;
+    data(await call('add_diary_page', { diary_id: id(diary), body: 'Snow **today**' }));
+    const pages = data(await call('list_notes', { diary_id: id(diary) }));
+    expect(pages['total']).toBe(1);
+    // A page belongs to its diary, so the plain list does not repeat it.
+    expect(data(await call('list_notes'))['total']).toBe(1);
+    data(await call('update_project', { project_id, title: 'Launch day' }));
+    expect(data(await call('get_project', { project_id }))).toMatchObject({
+      project: { title: 'Launch day', open_tasks: 1 },
+      logs: [{ title: 'Days', kind: 'diary' }],
+      links: [{ url: 'https://example.com/plan' }],
+    });
+    expect((await call('trash_item', { type: 'link', id: id(link) }, 'edit')).ok).toBe(false);
+    data(await call('trash_item', { type: 'project', id: project_id }));
+    expect(await call('get_project', { project_id })).toMatchObject({ code: 'not_found' });
+    data(await call('restore_item', { type: 'project', id: project_id }));
+    expect(data(await call('get_project', { project_id }))['links']).toHaveLength(1);
+  });
+
   it('answer every read tool', async () => {
     const { call } = await setup();
     for (const [name, args] of [

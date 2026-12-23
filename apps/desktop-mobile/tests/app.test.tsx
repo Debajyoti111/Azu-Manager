@@ -115,9 +115,9 @@ describe('Phase 1 screens on the real api', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Notes' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Add note' }));
-    await screen.findByRole('dialog', { name: 'New note' });
+    fireEvent.click(screen.getByRole('button', { name: 'Logs' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'New log' }));
+    await screen.findByRole('dialog', { name: 'What are you writing?' });
   });
 
   it('deletes from the editor and undoes the delete from the toast', async () => {
@@ -166,13 +166,13 @@ describe('Phase 1 screens on the real api', () => {
     expect(screen.getByText('Strength 0%')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
-    await screen.findByText('Group tasks into a project');
+    await screen.findByText('Start a project');
     fireEvent.click(screen.getByRole('button', { name: 'New project' }));
     const sheet = await screen.findByRole('dialog', { name: 'New project' });
     fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Move house' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Create project' }));
-    await screen.findByRole('progressbar', { name: 'Move house progress' });
-    expect(screen.getByText('0 of 0 tasks done')).toBeTruthy();
+    const card = await screen.findByRole('button', { name: /Move house.*0%\s*done/ });
+    expect(within(card).getByText('No tasks yet')).toBeTruthy();
   });
 
   it('shows another day from the rail and the calendar, and filters Today by project', async () => {
