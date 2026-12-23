@@ -144,6 +144,17 @@ pub trait CloudStore {
     /// Every device that has stored anything for this profile.
     fn devices(&self, profile_id: &str, cancel: &Cancel) -> Result<Vec<String>, CloudError>;
 
+    /// Drops whatever the backend keeps only to list a device in [`Self::devices`], once
+    /// nothing is stored for it. Backends that list from the blobs themselves need nothing.
+    fn forget_device(
+        &self,
+        _profile_id: &str,
+        _device_id: &str,
+        _cancel: &Cancel,
+    ) -> Result<(), CloudError> {
+        Ok(())
+    }
+
     /// Deletes the blobs of `id`'s profile, device and kind with `seq <= id.seq`.
     fn delete_upto(&self, id: &BlobId, cancel: &Cancel) -> Result<(), CloudError>;
 }

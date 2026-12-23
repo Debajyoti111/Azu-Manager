@@ -1,6 +1,7 @@
 //! What every backend shares: encrypt and upload a batch, download and verify what other
 //! devices wrote, keep key slots, and retry within bounds.
 
+use crate::keyslot::{MOVED_DEVICE, SLOT_DEVICE};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -368,7 +369,20 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
                     .run(self.cancel, || self.store.delete_upto(&id, self.cancel))?;
             }
         }
+        for device in devices {
+            // The key slot and the moved marker stay, and must stay listed for `wipe`.
+            if device != SLOT_DEVICE && device != MOVED_DEVICE {
+                self.forget_device(device)?;
+            }
+        }
         Ok(())
+    }
+
+    fn forget_device(&self, device: &str) -> Result<(), CloudError> {
+        self.retry.run(self.cancel, || {
+            self.store
+                .forget_device(self.profile_id, device, self.cancel)
+        })
     }
 
     /// Deletes everything stored for the profile ("Keep this device's data"). Key slots go
@@ -387,6 +401,9 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
                 self.retry
                     .run(self.cancel, || self.store.delete_upto(&id, self.cancel))?;
             }
+        }
+        for device in &devices {
+            self.forget_device(device)?;
         }
         Ok(())
     }

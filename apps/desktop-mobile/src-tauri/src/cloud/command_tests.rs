@@ -43,7 +43,7 @@ fn saved_key() -> SavedKey {
     SavedKey {
         profile_id: P.into(),
         key_id: P.into(),
-        key: "00".repeat(32),
+        key: "00".repeat(32).into(),
         device_id: P.into(),
         user_id: "me".into(),
         label: "me@example.test".into(),

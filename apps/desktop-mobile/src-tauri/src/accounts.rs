@@ -69,6 +69,10 @@ struct Account {
     /// Empty only in registries from before version 2; `load` fills it.
     #[serde(default)]
     profile_id: String,
+    /// Set while a copy from another device is being written into this new profile. One
+    /// still set at start belongs to an import that was cut off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    importing: bool,
     username: String,
     nickname: String,
     /// The webview's AvatarPref, checked by `checked_avatar` before it is stored.
@@ -582,6 +586,33 @@ pub(crate) fn create_imported<R: Runtime>(
     )
 }
 
+/// The copy is in: the profile is complete and stays.
+pub(crate) fn finish_import<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), AccountError> {
+    let root = data_dir(app)?;
+    let lock = app.state::<RegistryLock>();
+    let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+    let mut reg = load(&root)?;
+    if let Some(a) = reg.accounts.iter_mut().find(|a| a.id == id) {
+        a.importing = false;
+        save(&root, &reg)?;
+    }
+    Ok(())
+}
+
+/// Removes what an import that was cut off (the app closed or the power went) left behind.
+/// Only at start, when no import can be running.
+pub(crate) fn drop_half_imported<R: Runtime>(app: &AppHandle<R>) -> Result<(), AccountError> {
+    let root = data_dir(app)?;
+    let cut_off: Vec<String> = {
+        let lock = app.state::<RegistryLock>();
+        let _guard = lock.0.lock().unwrap_or_else(|p| p.into_inner());
+        let reg = load(&root)?;
+        let half = reg.accounts.into_iter().filter(|a| a.importing);
+        half.map(|a| a.id).collect()
+    };
+    cut_off.iter().try_for_each(|id| remove_imported(app, id))
+}
+
 /// Undoes `create_imported` when the copy then fails, so the import can be tried again
 /// instead of leaving an empty profile that blocks the next try. Only that account's own
 /// folder is removed; a first account uses the data root, which is left as it was.
@@ -660,12 +691,14 @@ fn insert_account<R: Runtime>(
         } else {
             format!("accounts/{id}")
         };
+        let importing = imported_profile_id.is_some();
         let mut account = Account {
             id: id.clone(),
             profile_id: match imported_profile_id {
                 Some(p) => p,
                 None => new_id()?,
             },
+            importing,
             username,
             nickname,
             avatar,
@@ -1228,6 +1261,7 @@ mod tests {
 
     fn account(password: Option<&str>) -> Account {
         Account {
+            importing: false,
             id: "0123456789abcdef0123456789abcdef".into(),
             profile_id: "fedcba9876543210fedcba9876543210".into(),
             username: "neo".into(),

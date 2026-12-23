@@ -7,7 +7,7 @@ use azu_cloud::crypto::Key;
 use azu_cloud::is_id;
 use azu_cloud::project::Project;
 use serde::{Deserialize, Serialize};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use super::keys::Slots;
 use super::{ACCOUNT_FILE, CloudCmdError, DRIVE, JOIN_FILE, KEY_FILE, io};
@@ -58,7 +58,7 @@ pub(super) fn name_of(project: Option<&Project>) -> &'static str {
 pub(super) struct SavedKey {
     pub profile_id: String,
     pub key_id: String,
-    pub key: String,
+    pub key: KeyHex,
     pub device_id: String,
     /// The account this profile is linked to.
     pub user_id: String,
@@ -78,6 +78,30 @@ pub(super) fn parse_key(hex_key: &str) -> Option<Key> {
     Some(Zeroizing::new(<[u8; 32]>::try_from(bytes.as_slice()).ok()?))
 }
 
+/// The data key as stored, wiped from memory when dropped.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(super) struct KeyHex(String);
+
+impl Drop for KeyHex {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl std::ops::Deref for KeyHex {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<String> for KeyHex {
+    fn from(hex: String) -> Self {
+        KeyHex(hex)
+    }
+}
+
 /// What `JOIN_FILE` holds and what travels over Wi-Fi. Never a token.
 ///
 /// For a project, `userId` is left out on purpose: builds that only know Google Drive require
@@ -87,7 +111,7 @@ pub(super) fn parse_key(hex_key: &str) -> Option<Key> {
 pub(super) struct Link {
     pub profile_id: String,
     pub key_id: String,
-    pub key: String,
+    pub key: KeyHex,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub user_id: String,
     pub label: String,
@@ -179,7 +203,11 @@ fn write_sealed<T: Serialize>(
         )
     })?;
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, sealed).map_err(io)?;
+    // On disk before the rename, or a power cut can leave an empty record in its place.
+    let mut file = std::fs::File::create(&tmp).map_err(io)?;
+    std::io::Write::write_all(&mut file, &sealed).map_err(io)?;
+    file.sync_all().map_err(io)?;
+    drop(file);
     std::fs::rename(&tmp, path).map_err(io)
 }
 

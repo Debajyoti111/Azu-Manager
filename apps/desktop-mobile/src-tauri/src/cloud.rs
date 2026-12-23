@@ -1449,7 +1449,7 @@ pub async fn cloud_activate<R: Runtime>(
         let saved = SavedKey {
             profile_id: x.profile_id,
             key_id,
-            key: hex::encode(*key),
+            key: hex::encode(*key).into(),
             device_id: device_id.clone(),
             user_id: remote.user_id,
             label: remote.label,
@@ -1652,7 +1652,7 @@ pub async fn cloud_replace_exposed<R: Runtime>(app: AppHandle<R>) -> Result<Stri
         let (key_id, key, rotation) =
             keys::plan_rotation(&s, &k.key_id, &made, now_ms().max(0) as u64)?;
         k.key_id = key_id;
-        k.key = hex::encode(*key);
+        k.key = hex::encode(*key).into();
         k.device_id = crypto::new_id()?;
         k.slots = Slots {
             rotate: Some(rotation),

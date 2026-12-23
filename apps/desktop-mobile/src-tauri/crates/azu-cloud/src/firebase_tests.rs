@@ -195,6 +195,27 @@ fn put_is_idempotent_and_never_overwrites() {
 }
 
 #[test]
+fn a_wipe_leaves_no_device_markers() {
+    let (origin, state) = fake(Fake::default());
+    let s = store(&origin);
+    let (cancel, retry, key) = (Cancel::default(), retry(), crypto::new_key().unwrap());
+    let session = Session {
+        store: &s,
+        profile_id: P,
+        cancel: &cancel,
+        retry: &retry,
+    };
+    session.push(&key, A, 1, b"x").unwrap();
+    session.wipe_data().unwrap();
+    assert!(state.lock().unwrap().docs.is_empty());
+    // Written again by the same store, the device is listed again.
+    session.push(&key, A, 1, b"x").unwrap();
+    assert_eq!(s.devices(P, &cancel).unwrap(), [A]);
+    session.wipe().unwrap();
+    assert!(state.lock().unwrap().docs.is_empty());
+}
+
+#[test]
 fn a_blob_over_the_document_limit_is_split_and_joined() {
     let (origin, state) = fake(Fake::default());
     let s = store(&origin);

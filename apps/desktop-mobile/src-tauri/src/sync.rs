@@ -786,6 +786,9 @@ fn save_copy<R: Runtime>(
         }
         return Err(file_err(e));
     }
+    if let Some(c) = &created {
+        accounts::finish_import(app, &c.id)?;
+    }
     Ok(())
 }
 

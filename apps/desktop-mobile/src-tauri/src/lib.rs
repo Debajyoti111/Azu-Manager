@@ -130,6 +130,10 @@ pub fn run() {
             app.manage(sync::SyncState::default());
             app.manage(cloud::CloudState::default());
             app.manage(backup::PendingRestore::default());
+            // Not fatal: the profile list itself reports a damaged registry.
+            if let Err(e) = accounts::drop_half_imported(app.handle()) {
+                eprintln!("a cut-off import was not removed: {}", e.message());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

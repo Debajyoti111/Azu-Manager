@@ -572,6 +572,19 @@ impl<T: TokenSource> CloudStore for FirestoreStore<T> {
             .collect())
     }
 
+    fn forget_device(
+        &self,
+        profile_id: &str,
+        device_id: &str,
+        cancel: &Cancel,
+    ) -> Result<(), CloudError> {
+        self.marked
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&(profile_id.to_owned(), device_id.to_owned()));
+        self.remove(&self.device(profile_id, device_id)?, cancel)
+    }
+
     fn delete_upto(&self, id: &BlobId, cancel: &Cancel) -> Result<(), CloudError> {
         let device = self.device(&id.profile_id, &id.device_id)?;
         for _ in 0..MAX_PAGES * 20 {
