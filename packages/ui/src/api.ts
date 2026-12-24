@@ -511,6 +511,20 @@ export interface DeviceApi {
   openAppSettings(): Promise<void>;
 }
 
+/** Reads handwriting into text, on the device itself. */
+export interface HandwritingApi {
+  /**
+   * Gets ready to read a language (a BCP 47 tag). The first time it downloads what it needs;
+   * rejects when that fails.
+   */
+  prepare(language: string): Promise<void>;
+  /** The text of each written line. A line is its strokes, each as x and y in turn. */
+  read(
+    lines: readonly (readonly (readonly number[])[])[],
+    language: string,
+  ): Promise<readonly string[]>;
+}
+
 export interface TodayData {
   readonly view: TodayView;
   readonly stats: StatsView;
@@ -669,6 +683,8 @@ export interface AzuApi {
   readonly notifications?: NotificationsApi | undefined;
   readonly backups?: BackupsApi | undefined;
   readonly device?: DeviceApi | undefined;
+  /** Present where the app can turn handwriting into text itself. */
+  readonly handwriting?: HandwritingApi | undefined;
   /** Wi-Fi sync for the open profile; absent on the web build. */
   readonly sync?: SyncSessionApi | undefined;
   /** Cloud sync for the open profile; absent on the web build. */

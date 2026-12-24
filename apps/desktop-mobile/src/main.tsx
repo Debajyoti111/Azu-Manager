@@ -14,7 +14,13 @@ import {
   type PrefsPort,
 } from '@azu/app-shell';
 import { tauriExecutor } from './adapters/tauri-executor.js';
-import { androidDevice, androidNotifications, native, nativeOutside } from './adapters/native.js';
+import {
+  androidDevice,
+  androidHandwriting,
+  androidNotifications,
+  native,
+  nativeOutside,
+} from './adapters/native.js';
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 import { invoke } from '@tauri-apps/api/core';
@@ -121,7 +127,7 @@ async function boot(intro: boolean): Promise<void> {
     lanSync: tauriLanSync(android),
     cloud: tauriCloud,
     notifications: android ? androidNotifications : windowsNotifications,
-    ...(android ? { device: androidDevice } : {}),
+    ...(android ? { device: androidDevice, handwriting: androidHandwriting } : {}),
     ...(/Windows/.test(navigator.userAgent) ? { agents: tauriAgents } : {}),
   });
   autoBackupIfDue(Date.now()).catch((e: unknown) => {

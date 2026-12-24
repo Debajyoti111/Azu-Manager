@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { type EntityId, linkHost, type PictureSource } from '@azu/core';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type EntityId,
+  type Ink,
+  isInkName,
+  linkHost,
+  type PictureSource,
+  takeInk,
+} from '@azu/core';
 import type { AzuApi } from '../api.js';
+import { InkView } from '../ink/InkBlock.js';
 import { Icon } from './Icon.js';
 
 /** How many full pictures stay in memory; the rest load again when they are scrolled back to. */
@@ -24,6 +32,34 @@ async function fullPicture(api: AzuApi, id: EntityId): Promise<string | null> {
     cache.delete(old);
   }
   return url;
+}
+
+/** The strokes of a handwritten sheet, null for an ordinary picture, undefined while loading. */
+function useInk(api: AzuApi, id: EntityId | null): Ink | null | undefined {
+  const [ink, setInk] = useState<Ink | null | undefined>(id === null ? null : undefined);
+  useEffect(() => {
+    if (id === null) return;
+    let live = true;
+    const load = async () => {
+      const file = await api.file(id);
+      if (!file || !isInkName(file.name)) return null;
+      const data = (await api.picture(id))?.split(',')[1];
+      return data === undefined
+        ? null
+        : takeInk(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+    };
+    load()
+      // Shown as the picture it is stored as.
+      .catch(() => null)
+      .then((read) => {
+        if (live) setInk(read);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [api, id]);
+  return ink;
 }
 
 interface Shape {
@@ -138,6 +174,7 @@ export function PictureFigure({
   onOpen,
   onCaption,
   onRemove,
+  inkEditor,
 }: {
   readonly api: AzuApi;
   readonly source: PictureSource;
@@ -147,8 +184,20 @@ export function PictureFigure({
   /** Present while editing. */
   readonly onCaption?: ((text: string) => void) | undefined;
   readonly onRemove?: (() => void) | undefined;
+  /** Present while editing: what a handwritten sheet is shown in. */
+  readonly inkEditor?: ((ink: Ink) => ReactNode) | undefined;
 }) {
   const [text, setText] = useState(caption);
+  const ink = useInk(api, 'attachmentId' in source ? (source.attachmentId as EntityId) : null);
+  if (ink === undefined) return <figure className="azu-figure azu-picture-box" />;
+  if (ink !== null)
+    return inkEditor ? (
+      inkEditor(ink)
+    ) : (
+      <figure className="azu-figure azu-ink">
+        <InkView ink={ink} label={caption || 'Handwriting'} />
+      </figure>
+    );
   return (
     <figure className="azu-figure">
       {'url' in source ? (

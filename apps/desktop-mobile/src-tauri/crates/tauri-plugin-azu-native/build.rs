@@ -13,6 +13,8 @@ const COMMANDS: &[&str] = &[
     "share_text",
     // Returns scanned text only; Rust parses it again before connecting.
     "scan_qr",
+    "prepare_handwriting",
+    "read_handwriting",
 ];
 
 fn main() {

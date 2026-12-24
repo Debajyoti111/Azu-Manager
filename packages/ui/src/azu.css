@@ -932,7 +932,7 @@ body {
   letter-spacing: 0.02em;
 }
 
-@media (min-width: 840px) {
+@media (min-width: 840px), (min-width: 600px) and (min-height: 480px) {
   .azu-tabs {
     top: 0;
     right: auto;
@@ -1658,7 +1658,7 @@ body {
   }
 }
 
-@media (min-width: 840px) {
+@media (min-width: 840px), (min-width: 600px) and (min-height: 480px) {
   .azu-tabs > .azu-menu-anchor {
     display: block;
     margin-top: auto;
@@ -2017,7 +2017,7 @@ body {
 [data-style='minimal'] .azu-style-card[aria-checked='true'] {
   box-shadow: inset 0 0 0 1px var(--azu-accent);
 }
-@media (min-width: 840px) {
+@media (min-width: 840px), (min-width: 600px) and (min-height: 480px) {
   [data-style='minimal'] .azu-sheet {
     border: 1px solid var(--azu-border);
     border-radius: 1.25rem;
@@ -2670,7 +2670,7 @@ body {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-@media (min-width: 840px) {
+@media (min-width: 840px), (min-width: 600px) and (min-height: 480px) {
   .azu-rail-day {
     flex: 1 0 3.25rem;
   }
@@ -4388,7 +4388,7 @@ body {
   bottom: calc(5.5rem + var(--azu-bottom));
 }
 
-@media (min-width: 840px) {
+@media (min-width: 840px), (min-width: 600px) and (min-height: 480px) {
   .azu-tabs {
     display: flex;
     width: 15rem;
@@ -4513,7 +4513,7 @@ body {
     bottom: 2rem;
   }
 }
-@media (min-width: 1100px) {
+@media (min-width: 960px) {
   .azu-today {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 21rem;
@@ -6504,7 +6504,7 @@ body {
   height: auto;
 }
 
-@media (min-width: 840px) {
+@media (min-width: 840px), (min-width: 600px) and (min-height: 480px) {
   .azu-screen-layer > .azu-log-head {
     box-sizing: border-box;
     width: 100%;
@@ -6656,4 +6656,246 @@ body {
   .azu-log-kind > svg:first-child {
     transition: none;
   }
+}
+
+/* ---- Tablets (DESIGN.md §11.2): a slim rail in place of the tab bar and the sidebar ----
+   Upright tablets, small tablets on their side and split view. A phone on its side below
+   840px is wide too, but short: it keeps the tab bar, hence the height. */
+@media (min-width: 600px) and (max-width: 1099.98px) and (min-height: 480px),
+  (min-width: 840px) and (max-width: 1099.98px) {
+  .azu-tabs {
+    box-sizing: border-box;
+    width: calc(5.5rem + var(--azu-left));
+    align-items: center;
+    gap: 0.375rem;
+    padding: calc(1rem + var(--azu-top)) 0.375rem calc(0.75rem + var(--azu-bottom))
+      calc(0.375rem + var(--azu-left));
+  }
+  .azu-brand,
+  .azu-fab-label,
+  .azu-tab-who {
+    display: none;
+  }
+  .azu-fab {
+    flex: none;
+    width: 3.5rem;
+    height: 3.5rem;
+    min-height: 0;
+    margin: 0 0 0.75rem;
+  }
+  .azu-fab .azu-icon {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+  .azu-tab,
+  .azu-tab[aria-current='page'],
+  .azu-tab:hover {
+    width: 100%;
+    min-height: 3.75rem;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0;
+    font-size: 0.8125rem;
+  }
+  .azu-tabs > .azu-menu-anchor {
+    width: 100%;
+  }
+  .azu-tab-me,
+  .azu-tab-me[aria-current='page'] {
+    min-height: 4rem;
+    text-align: center;
+  }
+  .azu-main {
+    padding-left: calc(5.5rem + var(--azu-left));
+  }
+  .azu-toast-slot {
+    left: calc(5.5rem + var(--azu-left));
+  }
+  .azu-main > .azu-header,
+  .azu-main > .azu-content,
+  .azu-today {
+    padding-left: 1.5rem;
+    padding-right: calc(1.5rem + var(--azu-right));
+  }
+  .azu-card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  }
+  /* Three columns of a board side by side on an upright tablet. */
+  .azu-column {
+    min-width: 12.5rem;
+  }
+}
+/* A phone on its side: the same rail, packed to fit its height. */
+@media (min-width: 840px) and (max-width: 1099.98px) and (max-height: 479.98px) {
+  .azu-tabs {
+    gap: 0.125rem;
+    padding-top: calc(0.5rem + var(--azu-top));
+    padding-bottom: calc(0.25rem + var(--azu-bottom));
+  }
+  .azu-fab {
+    width: 3rem;
+    height: 3rem;
+    margin-bottom: 0.25rem;
+  }
+  .azu-tab,
+  .azu-tab[aria-current='page'],
+  .azu-tab:hover,
+  .azu-tab-me,
+  .azu-tab-me[aria-current='page'] {
+    min-height: 3rem;
+  }
+}
+
+/* ---- Handwriting (DESIGN.md §11.2) ---- */
+.azu-ink {
+  position: relative;
+}
+.azu-ink-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.azu-ink-paper {
+  --rule: color-mix(in srgb, var(--azu-muted) 28%, transparent);
+  position: relative;
+  width: 100%;
+  background-color: var(--azu-raised);
+}
+.azu-ink-paper.is-lines {
+  background-image: linear-gradient(transparent calc(100% - 1px), var(--rule) 0);
+  background-size: 100% var(--line);
+}
+.azu-ink-paper.is-dots {
+  background-image: radial-gradient(circle, var(--rule) 0 1.5px, transparent 2px);
+  background-size: var(--step) var(--line);
+}
+.azu-ink-paper > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.azu-ink-marker {
+  opacity: 0.38;
+}
+/* A finger scrolls past the sheet; the pen is held back from scrolling in InkSurface. */
+.azu-ink-paper.is-writing {
+  outline: 2px solid var(--azu-accent);
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.azu-ink-paper.is-finger {
+  touch-action: none;
+}
+.azu-ink-hint {
+  position: absolute;
+  inset: 0 1rem auto;
+  margin: 0;
+  padding-top: 1.25rem;
+  color: var(--azu-muted);
+  pointer-events: none;
+}
+.azu-tools.is-inking > .azu-tool-row,
+.azu-tools.is-inking > .azu-tray {
+  display: none;
+}
+.azu-ink-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.75rem;
+  padding: 0.25rem 0.5rem;
+}
+.azu-ink-tools > p {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+}
+.azu-ink-set {
+  display: flex;
+  align-items: center;
+}
+.azu-ink-set > .azu-tool {
+  flex: 0 0 auto;
+  width: var(--azu-touch);
+}
+.azu-ink-set > .azu-tool:disabled {
+  opacity: 0.4;
+}
+.azu-ink-colour > span {
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 999px;
+  background: var(--azu-text);
+}
+.azu-ink-colour.is-1 > span {
+  background: var(--azu-accent);
+}
+.azu-ink-colour.is-2 > span {
+  background: var(--azu-accent-2);
+}
+.azu-ink-colour.is-3 > span {
+  background: var(--azu-gold);
+}
+.azu-ink-size > span {
+  width: 1.375rem;
+  height: 0.125rem;
+  border-radius: 999px;
+  background: currentColor;
+}
+.azu-ink-size.is-1 > span {
+  height: 0.25rem;
+}
+.azu-ink-size.is-2 > span {
+  height: 0.5rem;
+}
+.azu-ink-done {
+  margin-left: auto;
+}
+.azu-pen-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.5rem;
+}
+.azu-pen-choice > button {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 4rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  background: var(--azu-surface);
+  clip-path: var(--azu-cut-sm);
+  text-align: left;
+}
+.azu-pen-choice .azu-icon {
+  color: var(--azu-accent);
+}
+.azu-pen-choice span {
+  display: flex;
+  flex-direction: column;
+}
+.azu-pen-choice small {
+  color: var(--azu-muted);
+  font-size: 0.875rem;
+}
+.azu-pen-strip {
+  display: grid;
+  gap: 0.375rem;
+}
+.azu-pen-button {
+  justify-self: start;
+}
+.azu-tray > .azu-tool-choice {
+  justify-self: start;
+}
+.azu-pen-strip > p {
+  margin: 0;
 }

@@ -5,6 +5,7 @@ export {
   type AzuApi,
   type BackupsApi,
   type DeviceApi,
+  type HandwritingApi,
   type DeviceInfo,
   type BackupStatus,
   type RestoreOutcome,

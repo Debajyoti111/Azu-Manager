@@ -48,6 +48,7 @@ import type {
   AzuApi,
   BackupsApi,
   DeviceApi,
+  HandwritingApi,
   NotificationsApi,
   AccountProfile,
   AgentLevel,
@@ -128,6 +129,7 @@ export interface ApiDeps {
   readonly notifications?: NotificationsApi;
   readonly backups?: BackupsApi;
   readonly device?: DeviceApi;
+  readonly handwriting?: HandwritingApi;
   readonly prefs?: PrefsPort;
   readonly outside?: OutsidePort;
   /** Wi-Fi sync (Tauri only); the web build leaves it out and has file backup only. */
@@ -419,6 +421,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     notifications: deps.notifications,
     backups: deps.backups,
     device: deps.device,
+    handwriting: deps.handwriting,
     sync: deps.lanSync ? wifiSync(deps.lanSync) : undefined,
     cloud,
     agents: deps.agents ? serveAgents(deps.agents, () => api) : undefined,

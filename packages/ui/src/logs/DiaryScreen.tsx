@@ -83,7 +83,7 @@ function Diary({
   const nav = useNav();
   const confirm = useConfirm();
   const remove = useRemove();
-  const wide = useWide();
+  const wide = useWide(1100);
   const { today } = api.quickAddContext();
   // Opened to write: today's page when it is there, else a new one.
   const [start] = useState((): { key: string; fresh: boolean; edit: boolean } => {
@@ -473,7 +473,9 @@ function PageEditor({
           type="button"
           className="azu-button"
           onClick={() => {
-            onDone(log.flush);
+            void log.settle().then((stored) => {
+              if (stored) onDone(log.flush);
+            });
           }}
         >
           Done
@@ -497,6 +499,7 @@ function PageEditor({
             autoFocus
             onChange={log.setBody}
             storePicture={log.storePicture}
+            holdInk={log.holdInk}
             onOpenPicture={(picture) => {
               nav.open({ kind: 'picture', fileId: picture });
             }}

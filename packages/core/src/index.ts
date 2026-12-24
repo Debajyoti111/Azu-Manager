@@ -18,6 +18,7 @@ export * from './entities/note.js';
 export * from './entities/attachment.js';
 export * from './entities/project-link.js';
 export * from './rich-text.js';
+export * from './ink.js';
 export * from './entities/task.js';
 export * from './entities/subtask.js';
 export * from './entities/occurrence.js';

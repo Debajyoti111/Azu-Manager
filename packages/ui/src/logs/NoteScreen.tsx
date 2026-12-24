@@ -103,7 +103,16 @@ function NoteEditor({
   return (
     <div className="azu-screen-layer azu-log" role="region" aria-label="Note">
       <header className="azu-header azu-log-head">
-        <button type="button" className="azu-icon-button" aria-label="Back" onClick={nav.close}>
+        <button
+          type="button"
+          className="azu-icon-button"
+          aria-label="Back"
+          onClick={() => {
+            void log.settle().then((stored) => {
+              if (stored) nav.close();
+            });
+          }}
+        >
           <Icon name="back" />
         </button>
         <SaveNote state={log.state} />
@@ -177,6 +186,7 @@ function NoteEditor({
               placeholder="Write here"
               onChange={log.setBody}
               storePicture={log.storePicture}
+              holdInk={log.holdInk}
               onOpenPicture={(id) => {
                 nav.open({ kind: 'picture', fileId: id });
               }}

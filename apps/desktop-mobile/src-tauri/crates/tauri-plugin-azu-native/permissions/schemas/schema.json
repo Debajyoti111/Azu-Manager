@@ -367,6 +367,30 @@
           "markdownDescription": "Denies the open_notification_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the prepare_handwriting command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-prepare-handwriting",
+          "markdownDescription": "Enables the prepare_handwriting command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the prepare_handwriting command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-prepare-handwriting",
+          "markdownDescription": "Denies the prepare_handwriting command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the read_handwriting command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-handwriting",
+          "markdownDescription": "Enables the read_handwriting command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_handwriting command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-handwriting",
+          "markdownDescription": "Denies the read_handwriting command without any pre-configured scope."
+        },
+        {
           "description": "Enables the request_notification_permission command without any pre-configured scope.",
           "type": "string",
           "const": "allow-request-notification-permission",
@@ -427,10 +451,10 @@
           "markdownDescription": "Denies the take_pending_events command without any pre-configured scope."
         },
         {
-          "description": "Reminder window, pending events, the permission/settings screens, device info, text sharing and the sync QR scanner.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`",
+          "description": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info, text sharing and the sync QR scanner.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`"
+          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`"
         }
       ]
     }

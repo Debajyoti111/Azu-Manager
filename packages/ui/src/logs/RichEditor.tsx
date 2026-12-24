@@ -16,6 +16,7 @@ import { type Command, EditorState, Plugin, TextSelection } from 'prosemirror-st
 import { EditorView, type NodeView } from 'prosemirror-view';
 import {
   type EntityId,
+  type Ink,
   linkHost,
   type PictureSource,
   type RichBlock,
@@ -26,6 +27,9 @@ import type { AzuApi } from '../api.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { PictureFigure } from '../components/Picture.js';
 import { readPicture } from '../files.js';
+import { inkFile } from '../ink/draw.js';
+import { InkBlock, type InkDesk, type InkPlace, type OpenPad } from '../ink/InkBlock.js';
+import { PenToText } from '../ink/PenToText.js';
 import type { PickedFile } from '../api.js';
 import { toBlocks, toDoc } from './convert.js';
 import { makeRoom } from './room.js';
@@ -47,6 +51,8 @@ export interface RichEditorProps {
   /** Stores a picture with this log. A string says why it did not work. */
   readonly storePicture: (file: PickedFile) => Promise<{ readonly id: EntityId } | string>;
   readonly onOpenPicture: (id: EntityId) => void;
+  /** An open handwritten sheet's way to be stored before the log closes; null when it is. */
+  readonly holdInk: (settle: (() => Promise<void>) | null) => void;
 }
 
 /** What the toolbar shows as pressed. */
@@ -237,46 +243,92 @@ function itemView(first: Node, view: EditorView, getPos: () => number | undefine
   };
 }
 
+/** What a picture in the text needs from the editor around it. */
+interface PictureDesk {
+  readonly api: AzuApi;
+  readonly ink: InkDesk;
+  readonly onOpen: (id: EntityId) => void;
+  readonly storeInk: (
+    find: FindNode,
+    ink: Ink,
+    storing: (id: EntityId) => void,
+  ) => Promise<string | null>;
+}
+
+/** Where a node is in a document; null when it was deleted. */
+type FindNode = (doc: Node) => number | null;
+
 function pictureView(
   first: Node,
   view: EditorView,
   getPos: () => number | undefined,
-  api: AzuApi,
-  onOpen: (id: EntityId) => void,
+  desk: PictureDesk,
 ): NodeView {
   let node = first;
   const dom = document.createElement('div');
   dom.className = 'azu-figure-slot';
   dom.contentEditable = 'false';
   const root: Root = createRoot(dom);
-  const { attachmentId, url } = first.attrs as { attachmentId: string | null; url: string | null };
-  const source: PictureSource = attachmentId === null ? { url: url ?? '' } : { attachmentId };
-  root.render(
-    <PictureFigure
-      api={api}
-      source={source}
-      caption={String(first.attrs['caption'])}
-      onOpen={onOpen}
-      onCaption={(caption) => {
-        const pos = getPos();
-        if (pos !== undefined)
-          view.dispatch(view.state.tr.setNodeMarkup(pos, null, { ...node.attrs, caption }));
-      }}
-      onRemove={() => {
-        const pos = getPos();
-        if (pos !== undefined) view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize));
-      }}
-    />,
-  );
+  const { attachmentId, url, draft } = first.attrs as {
+    attachmentId: string | null;
+    url: string | null;
+    draft: string | null;
+  };
+  /** The picture that this handwritten sheet was just stored as. */
+  let storedAs: string | null = null;
+  const remove = () => {
+    const pos = getPos();
+    if (pos !== undefined) view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize));
+  };
+  const place: InkPlace = {
+    store: (ink) =>
+      desk.storeInk(
+        (doc) => {
+          let at: number | null = null;
+          doc.forEach((n, pos) => {
+            if (n.type === nodes.picture && n.eq(node)) at = pos;
+          });
+          return at;
+        },
+        ink,
+        (id) => {
+          storedAs = id;
+        },
+      ),
+    remove,
+    toText: (lines) => {
+      const pos = getPos();
+      if (pos === undefined) return;
+      const text = lines.map((l) => nodes.paragraph.create(null, schema.text(l)));
+      view.dispatch(view.state.tr.replaceWith(pos, pos + node.nodeSize, text).scrollIntoView());
+    },
+  };
+  const inkEditor = (ink: Ink | null) => <InkBlock ink={ink} desk={desk.ink} place={place} />;
+  if (attachmentId === null && url === null) root.render(inkEditor(null));
+  else
+    root.render(
+      <PictureFigure
+        api={desk.api}
+        source={attachmentId === null ? { url: url ?? '' } : { attachmentId }}
+        caption={String(first.attrs['caption'])}
+        onOpen={desk.onOpen}
+        onCaption={(caption) => {
+          const pos = getPos();
+          if (pos !== undefined)
+            view.dispatch(view.state.tr.setNodeMarkup(pos, null, { ...node.attrs, caption }));
+        }}
+        onRemove={remove}
+        inkEditor={inkEditor}
+      />,
+    );
   return {
     dom,
     update: (next) => {
-      if (
-        next.type !== nodes.picture ||
-        next.attrs['attachmentId'] !== attachmentId ||
-        next.attrs['url'] !== url
-      )
-        return false;
+      if (next.type !== nodes.picture) return false;
+      const id = next.attrs['attachmentId'] as string | null;
+      // Storing an open sheet gives it a new picture; the sheet itself stays as it is.
+      const same = id === node.attrs['attachmentId'] || (id !== null && id === storedAs);
+      if (!same || next.attrs['url'] !== url || next.attrs['draft'] !== draft) return false;
       node = next;
       return true;
     },
@@ -291,7 +343,7 @@ function pictureView(
   };
 }
 
-type Tray = 'style' | 'list' | 'picture' | 'link';
+type Tray = 'style' | 'list' | 'picture' | 'link' | 'pen';
 
 /** The writing area with its toolbar. The text is the browser's to edit; this only shapes it. */
 export default function RichEditor(props: RichEditorProps) {
@@ -305,6 +357,11 @@ export default function RichEditor(props: RichEditorProps) {
   const [tray, setTray] = useState<Tray | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The strip that turns writing into text is open. */
+  const [strip, setStrip] = useState(false);
+  const [inking, setInking] = useState(false);
+  const pad = useRef<OpenPad | null>(null);
+  const inkTools = useRef<HTMLDivElement>(null);
 
   const addPictures = async (files: readonly File[]) => {
     setMessage(null);
@@ -335,15 +392,30 @@ export default function RichEditor(props: RichEditorProps) {
     }
   };
   const insertPicture = (source: PictureSource) => {
+    insertNode(nodes.picture.create({ ...source }));
+  };
+  const insertNode = (node: Node) => {
     const v = view.current;
     if (!v) return;
     const { $from } = v.state.selection;
     // After the block the cursor is in, so a list or a sentence is not cut in two.
     const at = $from.depth === 0 ? v.state.selection.to : $from.after(1);
-    const tr = v.state.tr.insert(at, nodes.picture.create({ ...source }));
+    const tr = v.state.tr.insert(at, node);
     const rest = tr.doc.nodeAt(at + 1);
     if (rest?.type !== nodes.paragraph) tr.insert(at + 1, nodes.paragraph.create());
     v.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(at + 2))).scrollIntoView());
+  };
+  /** Text from the pen goes where the cursor is, with a space between it and the words around it. */
+  const insertWritten = (text: string) => {
+    const v = view.current;
+    if (!v) return;
+    const { $from } = v.state.selection;
+    const { parent, parentOffset } = $from;
+    const before = parent.textBetween(0, parentOffset, undefined, ' ');
+    const after = parent.textBetween(parentOffset, parent.content.size, undefined, ' ');
+    const lead = before === '' || /\s$/.test(before) ? '' : ' ';
+    const trail = /^\w/.test(after) ? ' ' : '';
+    v.dispatch(v.state.tr.insertText(`${lead}${text}${trail}`).scrollIntoView());
   };
   const add = useRef(addPictures);
   useEffect(() => {
@@ -356,6 +428,50 @@ export default function RichEditor(props: RichEditorProps) {
     const pictures = (list: FileList | undefined) =>
       [...(list ?? [])].filter((f) => f.type.startsWith('image/'));
     const fits = makeRoom();
+    const ink: InkDesk = {
+      handwriting: api.handwriting,
+      tools: () => inkTools.current,
+      open: (next) => {
+        const last = pad.current;
+        pad.current = next;
+        setInking(true);
+        setTray(null);
+        setStrip(false);
+        if (last) void last.finish();
+      },
+      closed: (which) => {
+        if (pad.current !== which) return;
+        pad.current = null;
+        setInking(false);
+      },
+      hold: (settle) => {
+        latest.current.holdInk(settle);
+      },
+    };
+    const desk: PictureDesk = {
+      api,
+      ink,
+      onOpen: (id) => {
+        latest.current.onOpenPicture(id);
+      },
+      storeInk: async (find, sheet, storing) => {
+        if (find(v.state.doc) === null) return null;
+        const stored = await latest.current.storePicture(await inkFile(sheet));
+        if (typeof stored === 'string') return stored;
+        const pos = find(v.state.doc);
+        if (pos === null) return null;
+        storing(stored.id);
+        const attrs = { ...v.state.doc.nodeAt(pos)?.attrs, attachmentId: stored.id };
+        // Not a step to undo: the sheet has its own Undo.
+        const tr = v.state.tr.setNodeMarkup(pos, null, attrs).setMeta('addToHistory', false);
+        // The log may have closed while this was stored. Its last text still gets the sheet.
+        if (v.isDestroyed) {
+          const { doc } = tr;
+          latest.current.onChange(() => toBlocks(doc));
+        } else v.dispatch(tr);
+        return null;
+      },
+    };
     const v = new EditorView(host.current, {
       state: EditorState.create({ doc: toDoc(blocks), plugins }),
       attributes: {
@@ -370,10 +486,7 @@ export default function RichEditor(props: RichEditorProps) {
       scrollThreshold: { top: 80, bottom: 120, left: 0, right: 0 },
       nodeViews: {
         item: itemView,
-        picture: (n, vw, pos) =>
-          pictureView(n, vw, pos, api, (id) => {
-            latest.current.onOpenPicture(id);
-          }),
+        picture: (n, vw, pos) => pictureView(n, vw, pos, desk),
       },
       handlePaste: (_, e) => {
         const files = pictures(e.clipboardData?.files);
@@ -483,7 +596,22 @@ export default function RichEditor(props: RichEditorProps) {
   return (
     <div className="azu-write">
       <div ref={host} />
-      <div className="azu-tools">
+      <div className={`azu-tools${inking ? ' is-inking' : ''}`}>
+        <div ref={inkTools} />
+        {strip && props.api.handwriting && (
+          <div className="azu-tray">
+            <PenToText handwriting={props.api.handwriting} onText={insertWritten} />
+            <button
+              type="button"
+              className="azu-tool-choice"
+              onClick={() => {
+                setStrip(false);
+              }}
+            >
+              Close
+            </button>
+          </div>
+        )}
         {(tray || active.link || message) && (
           <div className="azu-tray" role="group" aria-label="More formatting">
             {message && (
@@ -580,6 +708,19 @@ export default function RichEditor(props: RichEditorProps) {
                 />
               </>
             )}
+            {tray === 'pen' && (
+              <PenChoice
+                reads={props.api.handwriting !== undefined}
+                onKeep={() => {
+                  setTray(null);
+                  insertNode(nodes.picture.create({ draft: crypto.randomUUID() }));
+                }}
+                onText={() => {
+                  setTray(null);
+                  setStrip(true);
+                }}
+              />
+            )}
             {tray === 'link' && (
               <AddressRow
                 label="Link to a page"
@@ -626,6 +767,10 @@ export default function RichEditor(props: RichEditorProps) {
           {button('Aa', 'Text style', tray === 'style', () => {
             toggleTray('style');
           })}
+          {button(<Icon name="pen" />, 'Write with a pen', tray === 'pen' || strip, () => {
+            if (strip) setStrip(false);
+            else toggleTray('pen');
+          })}
           {button(<Icon name="list" />, 'Lists', tray === 'list' || active.list !== null, () => {
             toggleTray('list');
           })}
@@ -643,6 +788,47 @@ export default function RichEditor(props: RichEditorProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** How writing with the pen is kept: as it is, or as text. */
+function PenChoice({
+  reads,
+  onKeep,
+  onText,
+}: {
+  /** The app can read handwriting itself. */
+  readonly reads: boolean;
+  readonly onKeep: () => void;
+  readonly onText: () => void;
+}) {
+  return (
+    <>
+      <div className="azu-pen-choice">
+        <button type="button" onClick={onKeep}>
+          <Icon name="pen" />
+          <span>
+            <strong>Keep my handwriting</strong>
+            <small>Write or draw on a sheet in this page</small>
+          </span>
+        </button>
+        {reads && (
+          <button type="button" onClick={onText}>
+            <Icon name="text" />
+            <span>
+              <strong>Turn into text</strong>
+              <small>Write by hand and get normal text</small>
+            </span>
+          </button>
+        )}
+      </div>
+      {!reads && (
+        <p className="azu-muted">
+          For normal text, write with the pen straight on the lines of this page. iPads and Windows
+          tablets turn that into text themselves when their handwriting setting is on.
+        </p>
+      )}
+    </>
   );
 }
 

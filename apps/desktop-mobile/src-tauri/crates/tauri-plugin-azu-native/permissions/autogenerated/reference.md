@@ -1,6 +1,6 @@
 ## Default Permission
 
-Reminder window, pending events, the permission/settings screens, device info, text sharing and the sync QR scanner.
+Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting.
 
 #### This default permission set includes the following:
 
@@ -15,6 +15,8 @@ Reminder window, pending events, the permission/settings screens, device info, t
 - `allow-device-info`
 - `allow-share-text`
 - `allow-scan-qr`
+- `allow-prepare-handwriting`
+- `allow-read-handwriting`
 
 ## Permission Table
 
@@ -177,6 +179,58 @@ Enables the open_notification_settings command without any pre-configured scope.
 <td>
 
 Denies the open_notification_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-prepare-handwriting`
+
+</td>
+<td>
+
+Enables the prepare_handwriting command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-prepare-handwriting`
+
+</td>
+<td>
+
+Denies the prepare_handwriting command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-read-handwriting`
+
+</td>
+<td>
+
+Enables the read_handwriting command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-read-handwriting`
+
+</td>
+<td>
+
+Denies the read_handwriting command without any pre-configured scope.
 
 </td>
 </tr>

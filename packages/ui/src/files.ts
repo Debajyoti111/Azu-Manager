@@ -17,7 +17,7 @@ const UNREADABLE: ReadFile = { ok: false, problem: 'unreadable' };
 const mimeOf = (file: File): string =>
   (file.type.split(';')[0] ?? '').trim().toLowerCase() || 'application/octet-stream';
 
-function draw(bitmap: ImageBitmap, maxSide: number): HTMLCanvasElement {
+function draw(bitmap: ImageBitmap | HTMLCanvasElement, maxSide: number): HTMLCanvasElement {
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -29,7 +29,7 @@ function draw(bitmap: ImageBitmap, maxSide: number): HTMLCanvasElement {
 }
 
 /** A preview small enough to load with every list; empty when even the smallest is too large. */
-function thumbOf(bitmap: ImageBitmap): string {
+export function thumbOf(bitmap: ImageBitmap | HTMLCanvasElement): string {
   for (const [side, quality] of [
     [THUMB_SIDE, 0.72],
     [360, 0.6],

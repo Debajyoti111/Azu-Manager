@@ -828,6 +828,14 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
 - A picture taken out of a text goes to the Trash with 30 days to come back. `purgeFiles` clears old ones and parts without a file at start-up.
 - Only PNG, JPEG, WebP and GIF are shown. SVG and everything else can only be saved.
 
+**Handwriting** **[v1.9 NEW]** is in notes and diary pages only. A sheet is a picture of the log: a PNG named `*.ink.png` whose strokes are in a private chunk (`azIk`, `core/ink.ts`).
+- *Why:* the Trash, sync, backup and the size limits work for it with no new table, and beta 10 shows it as a picture.
+- In the app a sheet is drawn from its strokes in the theme's colours. The picture itself has light paper, for other programs. Strokes that cannot be read, or are out of bounds, leave the plain picture.
+- Files are immutable, so each time an open sheet is stored it is a new picture. It is stored on Done, when the log closes or the app is hidden, and every three minutes.
+- **Handwriting to text** goes through `HandwritingApi`. On Android it is ML Kit's digital ink recognition: it runs on the device, and only its language model (about 20 MB) is downloaded on first use. Other platforms have no recognizer in the app; their own pen input writes text into any field.
+- A task's notes are always text. A pen there opens a strip whose writing becomes text.
+- Handwriting that is kept as it is cannot be searched.
+
 **Links** (`project_links`) are `http:` or `https:` without credentials. They open in the browser, never in the app's window (`open_link` checks again in Rust).
 
 **Project settings** (`projects.attachments_on`, `diaries_on`, `cover_id`) switch parts of a project off. Switching off hides; it deletes nothing. A project password was considered and dropped.
@@ -1281,6 +1289,13 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 - **Habits** that rest today say "Not due today" in a quiet red (`--azu-soft-red`) and name the next day.
 - **Dialogs** are drawn over the whole window, never inside a panel: a parent with a `clip-path` or `transform` would trap them.
 
+**[v1.9 CHANGED] Tablets and the pen (beta 11).**
+- **From 600 px, when at least 480 px high,** a slim rail stands on the left in place of the tab bar: **+**, the tabs, the level. From 1100 px it is the full sidebar. Phones keep the tab bar, except on their side from 840 px, where a lower rail fits better.
+- The wide layout (sheets as dialogs, tools at the top) starts with the rail. Today has its side panel from 960 px, a diary its two pages from 1100 px. The three columns of the board fit an upright tablet.
+- **The pen** button in the editor asks: keep my handwriting, or turn it into text. A sheet has pen, marker and eraser, four colours of the theme, three widths, lined, dotted or plain paper, and grows with the writing.
+- A pen always writes. A finger scrolls, unless its button is on, so a resting hand leaves no marks. The eraser end and the side button of a pen erase.
+- *Why:* owner request, 24 December 2026: Samsung tablets and iPads, with handwriting.
+
 **Android rules inside the WebView.**
 - Edge-to-edge with safe-area insets (§8.1.1 build rules); content never sits under the status or navigation bar.
 - Touch targets at least 48 × 48 dp; the checkbox on a task row is the whole left edge of the row, not the 20 dp box.
@@ -1512,3 +1527,13 @@ Owner requests of 23 December 2026, built for beta 10.
 | 3 | Files | Files, covers and pictures in the database, with limits; links for anything larger. | §6.3, §6.6, §9.1 |
 | 4 | Projects | Tabs, road, board, links, settings. Everything in a project goes to the Trash with it. | §6.5, §6.6, §11.2 |
 | 5 | Sync | Paged downloads; parts of files are sent once. | §6.6 |
+
+## Appendix H — **[v1.9 NEW]** Change Log from v1.8
+
+Owner requests of 24 December 2026, built for beta 11.
+
+| # | Area | Change | Section |
+| :-- | :-- | :-- | :-- |
+| 1 | Layout | Tablet layout with a rail, upright and on its side. | §11.2 |
+| 2 | Logs | Handwritten sheets in notes and diaries. | §6.6, §11.2 |
+| 3 | Text | Handwriting to text on Android, in logs and in a task's notes. | §6.6 |

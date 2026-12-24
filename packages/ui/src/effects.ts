@@ -46,13 +46,14 @@ export function useXpFloat(totalXp: number | null): void {
   }, [totalXp]);
 }
 
-/** True where Today has room for its side panel (same width as azu.css uses). */
-export function useWide(): boolean {
-  const query = typeof matchMedia === 'function' ? matchMedia('(min-width: 1100px)') : null;
+/** True from `minWidth` CSS pixels up. Pass the width that azu.css uses for the same layout. */
+export function useWide(minWidth: number): boolean {
+  const media = `(min-width: ${String(minWidth)}px)`;
+  const query = typeof matchMedia === 'function' ? matchMedia(media) : null;
   const [wide, setWide] = useState(query?.matches ?? false);
   useEffect(() => {
     if (typeof matchMedia !== 'function') return;
-    const q = matchMedia('(min-width: 1100px)');
+    const q = matchMedia(media);
     const on = () => {
       setWide(q.matches);
     };
@@ -61,7 +62,7 @@ export function useWide(): boolean {
     return () => {
       q.removeEventListener('change', on);
     };
-  }, []);
+  }, [media]);
   return wide;
 }
 

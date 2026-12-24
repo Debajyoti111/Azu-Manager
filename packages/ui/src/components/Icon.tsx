@@ -29,6 +29,15 @@ const PATHS = {
   checklist: 'M11 6h9M11 12h9M11 18h9M3.5 6l1.5 1.5L8 4.500M3.5 12l1.5 1.5 3-3M3.5 18l1.5 1.5 3-3',
   board: 'M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v11h-4z',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  pen: 'M14.5 4.5l5 5L9 20l-5.5.5L4 15zM12 7l5 5M14 20.5h6',
+  marker: 'M9 14l-3 3v3h4l2-3M9 14l7-10 5 4-9 9zM3 20.5h3',
+  eraser:
+    'M9 19l-5-5a1.5 1.5 0 0 1 0-2l8-8a1.5 1.5 0 0 1 2 0l5.5 5.5a1.5 1.5 0 0 1 0 2L12 19zM8 8l8 8M9 19h11',
+  undo: 'M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-4',
+  redo: 'M16 5l4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h4',
+  paper: 'M5 4h14v16H5zM8 9h8M8 12.5h8M8 16h8',
+  hand: 'M9 12V5.5a1.5 1.5 0 0 1 3 0V11l5 1.200a2 2 0 0 1 1.5 2.200L18 18a3 3 0 0 1-3 3h-3a4 4 0 0 1-3.200-1.600L5 14.5a1.400 1.400 0 0 1 2.200-1.700L9 14.500',
+  text: 'M5 6V4.5h14V6M12 4.5v15M9 19.5h6',
 } as const;
 
 export type IconName = keyof typeof PATHS;

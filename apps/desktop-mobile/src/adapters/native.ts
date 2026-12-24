@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { FiringEvent } from '@azu/storage-sqlite';
-import type { DeviceApi, DeviceInfo, NotificationsApi } from '@azu/ui';
+import type { DeviceApi, DeviceInfo, HandwritingApi, NotificationsApi } from '@azu/ui';
 import type { MirrorEntry, OutsidePort } from '@azu/app-shell';
 
 export type { MirrorEntry } from '@azu/app-shell';
@@ -63,6 +63,35 @@ export const androidDevice: DeviceApi = {
   openAppSettings: async () => {
     await invoke('plugin:azu-native|open_app_settings');
   },
+};
+
+/** Rejects when `work` takes longer; the plugin has no way to be cancelled. */
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('timeout'));
+      }, ms);
+    }),
+  ]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+/** Android reads handwriting on the device; the first use downloads a model of about 20 MB. */
+export const androidHandwriting: HandwritingApi = {
+  prepare: async (language) => {
+    await within(180_000, invoke('plugin:azu-native|prepare_handwriting', { language }));
+  },
+  read: async (lines, language) =>
+    (
+      await within(
+        20_000,
+        invoke<{ lines: string[] }>('plugin:azu-native|read_handwriting', { lines, language }),
+      )
+    ).lines,
 };
 
 /** Links open in the system browser; Rust reads a stored file itself and shows the picker. */
