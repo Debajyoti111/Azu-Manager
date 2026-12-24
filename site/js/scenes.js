@@ -63,7 +63,8 @@ export function hero({ $, fx, motion, pointer, award, world, now }) {
         spin.vx -= ((y - p.top) / p.height - 0.5) * 260;
         spin.z = 0.93;
       }
-      award(`quest${String(i)}`, 20, x, y);
+      // The app's own amounts: 15 for a habit, 20 for a task.
+      award(`quest${String(i)}`, i % 2 ? 20 : 15, x, y);
       if (done === 4) {
         const c = middle($('dial'));
         award('sweep', 30, c.x, c.y);
@@ -164,7 +165,12 @@ export function day({ $, fx, motion, view, award, clamp }) {
           if (lit && motion.on) {
             const s = c.getBoundingClientRect();
             fx.burst(s.left + s.width / 2, s.top + s.height / 2, { n: 30, power: 800 });
-            award(`day${String(k)}`, 10, s.left + s.width / 2, s.top);
+            award(
+              `day${String(k)}`,
+              c.querySelector('span').textContent === 'Habit' ? 15 : 20,
+              s.left + s.width / 2,
+              s.top,
+            );
           }
         }
       });
@@ -216,7 +222,7 @@ export function habits({ $, fx, INK, motion, award, world, now, clamp }) {
   function complete() {
     full = true;
     wave = 0;
-    $('heat-note').textContent = 'A full week. Keep that up and half a year looks like this.';
+    $('heat-note').textContent = 'A full week. Keep that up and the blocks keep growing.';
     if (!motion.on) {
       rise = 1;
       paint(0);
@@ -226,7 +232,6 @@ export function habits({ $, fx, INK, motion, award, world, now, clamp }) {
     for (let i = 0; i < 7; i++) link(nodes[0], nodes[6], 0.35 + i * 0.09, 6);
     fx.burst(c.x, c.y, { n: 110, power: 1300 });
     world()?.shock(0, -0.4, now(), 1.7);
-    award('week', 30, c.x, c.y);
   }
 
   days.forEach((b) => {
@@ -585,7 +590,7 @@ export function board({ $, fx, INK, motion, award, world, now }) {
 const HELLO =
   'M10 90C30 80 45 20 35 12C25 8 22 50 22 92C24 66 44 52 46 70C47 82 44 92 54 90C66 86 84 66 74 58C62 54 58 90 76 92C92 90 108 30 100 14C92 8 88 60 94 84C97 94 106 90 112 82C122 66 132 26 124 14C116 8 112 60 118 84C121 94 130 90 138 82C140 60 164 54 166 74C166 94 140 98 140 80C142 62 160 60 184 66';
 
-export function logs({ $, fx, INK, motion, award }) {
+export function logs({ $, fx, INK, motion }) {
   // ---- diary ----
   const book = $('book');
   const leaves = [...book.querySelectorAll('.leaf')];
@@ -621,8 +626,6 @@ export function logs({ $, fx, INK, motion, award }) {
   back.addEventListener('click', () => go(open - 1));
   next.addEventListener('click', () => {
     go(open + 1);
-    const c = middle(book);
-    award('page', 10, c.x, c.y);
   });
   let grab = null;
   book.addEventListener('pointerdown', (e) => {
@@ -724,7 +727,7 @@ export function logs({ $, fx, INK, motion, award }) {
   canvas.addEventListener('pointermove', (e) => stroke?.id === e.pointerId && add(e));
   const lift = (e) => {
     if (stroke?.id !== e.pointerId) return;
-    if (stroke.points.length > 8) award('ink', 15, e.clientX, e.clientY);
+
     stroke = null;
   };
   canvas.addEventListener('pointerup', lift);
@@ -845,7 +848,7 @@ export function logs({ $, fx, INK, motion, award }) {
 }
 
 // ---------------------------------------------------------------- the three screens
-export function devices({ $, motion, pointer, clamp, award, fx }) {
+export function devices({ $, motion, pointer, clamp, fx }) {
   const run = document.querySelector('.dev-scroll');
   const all = [...document.querySelectorAll('.dev')];
   const slide = $('wipe-in');
@@ -861,8 +864,6 @@ export function devices({ $, motion, pointer, clamp, award, fx }) {
   const paint = () => wipe.style.setProperty('--wipe', `${String(100 - Number(slide.value))}%`);
   slide.addEventListener('input', () => {
     paint();
-    const c = middle(slide);
-    award('theme', 5, c.x, c.y);
   });
   paint();
   return {

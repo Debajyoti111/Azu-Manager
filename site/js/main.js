@@ -69,7 +69,7 @@ function showXp() {
       easing: 'ease-out',
     });
   if (level > before)
-    celebrate(String(level), `Level ${String(level)}`, 'That is how it feels in the app.');
+    celebrate(String(level), `Level ${String(level)}`, 'You level up the same way in the app.');
 }
 
 /** Each key pays once, so nothing here can be farmed. */
@@ -352,7 +352,6 @@ addEventListener('click', (e) => {
   world?.shock(nx, ny, clock, 1);
   fx.burst(e.clientX, e.clientY, { n: 22, power: 460 });
   for (const l of letters) l.kick(e.clientX, e.clientY, 1.1);
-  award('wave', 5, e.clientX, e.clientY);
 });
 
 // ---- what the newest release is: a nicety, never needed for the links ----
