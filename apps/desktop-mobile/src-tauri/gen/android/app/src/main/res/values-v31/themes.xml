@@ -1,0 +1,9 @@
+<resources>
+    <!-- Android 12+ draws the start screen from the launcher icon. Its dark ground matches the
+         opening animation that follows, in the light theme too. -->
+    <style name="Theme.azu_manager" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/opening_background</item>
+        <item name="android:windowSplashScreenBackground">@color/opening_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

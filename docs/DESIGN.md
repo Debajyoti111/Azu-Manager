@@ -1289,6 +1289,8 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 - **Habits** that rest today say "Not due today" in a quiet red (`--azu-soft-red`) and name the next day.
 - **Dialogs** are drawn over the whole window, never inside a panel: a parent with a `clip-path` or `transform` would trap them.
 
+**[v1.9 NEW] Logo (beta 13).** A Q whose tail is a trail of light ending in a star. `scripts/make-icons.mjs` holds its shapes and colours and writes every icon: Windows, Android (adaptive, themed, status bar), web, website, and the store pictures in `brand/`. Change the logo there and run `npm run icons`. At 32 px and below a heavier drawing is used. The start screen, the opening animation (`components/Intro.tsx`) and the website show the unlit mark, then the line lights it up.
+
 **[v1.9 CHANGED] Tablets and the pen (beta 11).**
 - **From 600 px, when at least 480 px high,** a slim rail stands on the left in place of the tab bar: **+**, the tabs, the level. From 1100 px it is the full sidebar. Phones keep the tab bar, except on their side from 840 px, where a lower rail fits better.
 - The wide layout (sheets as dialogs, tools at the top) starts with the rail. Today has its side panel from 960 px, a diary its two pages from 1100 px. The three columns of the board fit an upright tablet.

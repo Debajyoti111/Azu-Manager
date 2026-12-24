@@ -792,6 +792,11 @@ body {
 .azu-brand {
   display: none;
 }
+.azu-logo {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+}
 .azu-fab {
   border-radius: 0;
   clip-path: var(--azu-cut-lg);
@@ -966,16 +971,6 @@ body {
     font-size: 1.25rem;
     font-weight: 800;
     letter-spacing: -0.02em;
-  }
-  .azu-brand-mark {
-    width: 2rem;
-    height: 2rem;
-    display: grid;
-    place-items: center;
-    clip-path: var(--azu-cut-sm);
-    background: var(--azu-accent-2);
-    color: var(--azu-on-accent);
-    font-size: 1rem;
   }
   .azu-tab:hover {
     background: color-mix(in srgb, var(--azu-accent) 6%, transparent);
@@ -1508,54 +1503,41 @@ body {
   overflow: visible;
   animation: azu-intro-mark 1.9s ease-out both;
 }
-.azu-intro-mark path,
-.azu-intro-mark polygon {
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
+.azu-intro-track {
+  fill: #6f63c9;
+  opacity: 0.28;
 }
-.azu-intro-frame {
-  stroke: #22e6ff;
-  stroke-opacity: 0.35;
-  stroke-width: 6;
-  animation: azu-draw 650ms ease-out forwards;
+.azu-intro-halo {
+  opacity: 0;
+  animation: azu-enter-fade 500ms 850ms ease-out forwards;
 }
 .azu-intro-ring {
-  stroke: url(#azu-intro-ring);
-  stroke-width: 38;
-  filter: drop-shadow(0 0 10px rgb(34 230 255 / 70%));
+  fill: none;
+  stroke-width: 80;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
   animation: azu-draw 700ms 150ms cubic-bezier(0.6, 0, 0.3, 1) forwards;
 }
 .azu-intro-trail {
-  stroke: #ff4fd8;
-  stroke-width: 34;
-  filter: drop-shadow(0 0 8px rgb(255 79 216 / 75%));
-  animation: azu-draw 220ms 820ms ease-out forwards;
+  /* Shoots out from its thin end, inside the ring. */
+  transform-origin: 242px 242px;
+  transform: scale(0);
+  animation: azu-grow 260ms 780ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
 }
-.azu-intro-trail-2 {
-  stroke-width: 22;
-  animation-delay: 1000ms;
-  animation-duration: 120ms;
-}
-.azu-intro-mark .azu-intro-star {
-  fill: #fff6c2;
-  stroke: none;
+.azu-intro-star {
   transform-box: fill-box;
   transform-origin: center;
   transform: scale(0);
-  filter: drop-shadow(0 0 10px rgb(255 246 194 / 90%));
-  animation: azu-star 500ms 1100ms cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+  animation: azu-star 500ms 960ms cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
 }
 .azu-intro-burst {
   fill: none;
   stroke: #fff6c2;
-  stroke-width: 4;
+  stroke-width: 5;
   transform-box: fill-box;
   transform-origin: center;
   opacity: 0;
-  animation: azu-burst 600ms 1150ms ease-out forwards;
+  animation: azu-burst 600ms 1020ms ease-out forwards;
 }
 .azu-intro-word {
   margin: 1rem 0 0;
@@ -1564,8 +1546,8 @@ body {
   font-weight: 800;
   letter-spacing: 0.32em;
   padding-left: 0.32em;
-  color: var(--azu-accent);
-  text-shadow: 0 0 1rem var(--azu-glow);
+  color: #5ef2ff; /* the ground is dark in the light theme too */
+  text-shadow: 0 0 1rem rgb(94 242 255 / 45%);
 }
 .azu-intro-word span {
   display: inline-block;
@@ -1574,14 +1556,14 @@ body {
 }
 .azu-intro-tag {
   margin: 0;
-  color: var(--azu-muted);
+  color: #a9add0;
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.4em;
   padding-left: 0.4em;
   text-transform: uppercase;
   opacity: 0;
-  animation: azu-enter 400ms 1450ms ease-out forwards;
+  animation: azu-enter-fade 400ms 1350ms ease-out forwards;
 }
 .azu-intro-scan {
   position: absolute;
@@ -1597,6 +1579,16 @@ body {
 @keyframes azu-draw {
   to {
     stroke-dashoffset: 0;
+  }
+}
+@keyframes azu-grow {
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes azu-enter-fade {
+  to {
+    opacity: 1;
   }
 }
 @keyframes azu-flicker {
@@ -1679,9 +1671,6 @@ body {
     background: var(--azu-accent);
     box-shadow: 0 0 0.625rem var(--azu-accent);
   }
-  .azu-brand-mark {
-    box-shadow: inset 0 0 0.5rem rgb(255 255 255 / 35%);
-  }
   .azu-brand {
     text-shadow: 0 0 0.75rem var(--azu-glow-2);
   }
@@ -1727,16 +1716,6 @@ body {
   font-family: var(--azu-font-display);
   font-size: 1.25rem;
   font-weight: 800;
-}
-.azu-gate-brand .azu-brand-mark {
-  width: 2rem;
-  height: 2rem;
-  display: grid;
-  place-items: center;
-  clip-path: var(--azu-cut-sm);
-  background: var(--azu-accent-2);
-  color: var(--azu-on-accent);
-  font-size: 1rem;
 }
 .azu-account-list {
   display: grid;
@@ -2003,10 +1982,6 @@ body {
 }
 [data-style='minimal'] .azu-avatar {
   border-radius: 50%;
-}
-[data-style='minimal'] .azu-brand-mark {
-  border-radius: 0.5rem;
-  background: var(--azu-accent);
 }
 [data-style='minimal'] .azu-row:hover,
 [data-style='minimal'] .azu-card:hover,

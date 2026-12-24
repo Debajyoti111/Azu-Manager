@@ -1,0 +1,8 @@
+/* Until React draws, keep the dark ground of the system start screen and of the opening
+   animation, so the light theme does not flash between them. Same colour as
+   `backgroundColor` in tauri.conf.json and `opening_background` in the Android colours. */
+#root:empty {
+  position: fixed;
+  inset: 0;
+  background: #0d0920;
+}

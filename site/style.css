@@ -164,6 +164,100 @@ main {
     sans-serif;
   text-decoration: none;
 }
+.logo {
+  flex: none;
+}
+.logo-track {
+  fill: #6f63c9;
+  opacity: 0.28;
+}
+.logo-ring {
+  stroke-dasharray: 100;
+}
+.logo-trail {
+  transform-origin: 242px 242px; /* its thin end, inside the ring */
+}
+.logo-star {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.curtain {
+  display: none;
+}
+/* The opening: the logo lights up large in the middle, then flies to its place in the bar. It
+   is all CSS, so it starts with the first paint, and it blocks no input. main.js adds
+   `no-opening` when the page opens part-way down or the visitor turned animations off. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.no-opening) .curtain {
+    display: block;
+    position: fixed;
+    z-index: 9;
+    inset: 0;
+    background: var(--surface);
+    pointer-events: none;
+    animation: curtain 0.5s 1.05s ease-out both;
+  }
+  html:not(.no-opening) .logo {
+    animation: logo-fly 0.6s 1.05s cubic-bezier(0.7, 0, 0.2, 1) backwards;
+  }
+  html:not(.no-opening) .logo-ring {
+    animation: logo-draw 0.6s 0.1s cubic-bezier(0.6, 0, 0.3, 1) backwards;
+  }
+  html:not(.no-opening) .logo-trail {
+    animation: logo-grow 0.22s 0.62s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+  }
+  html:not(.no-opening) .logo-star {
+    animation: logo-pop 0.45s 0.76s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+  }
+}
+@media (hover: hover) {
+  .live .brand:hover .logo-ring {
+    animation: logo-draw-again 0.6s cubic-bezier(0.6, 0, 0.3, 1);
+  }
+  .live .brand:hover .logo-star {
+    animation: logo-spin 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+}
+@keyframes curtain {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes logo-fly {
+  from {
+    transform: translate(
+        calc(50vw - var(--gutter) - 20px),
+        calc(46vh - 34px - env(safe-area-inset-top))
+      )
+      scale(5);
+  }
+}
+@keyframes logo-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+@keyframes logo-draw-again {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+@keyframes logo-grow {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes logo-pop {
+  from {
+    transform: scale(0) rotate(-90deg);
+  }
+}
+@keyframes logo-spin {
+  from {
+    transform: rotate(-90deg);
+  }
+}
 .btn,
 .chip {
   display: inline-flex;
