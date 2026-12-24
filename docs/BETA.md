@@ -37,7 +37,7 @@ Each update is signed with the same key, so it installs over the old version and
 
 ## Report a bug
 
-Open an issue at <https://github.com/Debajyoti111/Azu-Manager/issues>. Include:
+Open an issue at <https://github.com/Debajyoti111/Questline/issues>. Include:
 
 - The app version (Settings → About) and your device: Windows version, or phone model and Android version.
 - What you did, what you expected, and what happened.
@@ -79,10 +79,11 @@ Add these in the repository under Settings → Secrets and variables → Actions
 | `ANDROID_KEYSTORE_PASSWORD` | Store password |
 | `ANDROID_KEY_ALIAS` | Key alias, for example `azu` |
 | `ANDROID_KEY_PASSWORD` | Key password |
+| `QUESTLINE_RELEASE_TOKEN` | Fine-grained personal access token for the `Questline` repository only, with **Contents: Read and write**. It publishes the installers there. Make a new one before it expires. |
 
 ### Publish a release
 
 1. Set the version in `package.json`, `apps/*/package.json`, `tauri.conf.json` and `src-tauri/Cargo.toml`. Raise `bundle.android.versionCode` in `tauri.conf.json` by 1.
-2. Push a tag such as `v0.1.0-beta.1`. `.github/workflows/release.yml` builds both files and makes a GitHub Release. Every release, beta tags included, is marked as the latest release, so the install site's download links always get the newest build.
+2. Push a tag such as `v0.1.0-beta.1`. `.github/workflows/release.yml` builds both files and makes a GitHub Release in the public [Questline](https://github.com/Debajyoti111/Questline/releases) repository, which also holds the website. Every release, beta tags included, is marked as the latest release, so the install site's download links always get the newest build.
 
 The release keeps stable asset names: `Questline-Setup.exe` and `Questline.apk`.
