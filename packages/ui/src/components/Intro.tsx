@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { LogoGradients } from './Logo.js';
+import { LOGO } from './logo-shapes.js';
 
 const LENGTH_MS = 2400;
 
@@ -25,28 +27,41 @@ export function Intro() {
       <div className="azu-intro-stage">
         <svg className="azu-intro-mark" viewBox="0 0 512 512">
           <defs>
-            <linearGradient id="azu-intro-ring" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#22e6ff" />
-              <stop offset="1" stopColor="#8b7bff" />
-            </linearGradient>
+            <LogoGradients id="azu-intro" />
+            <radialGradient id="azu-intro-halo">
+              <stop offset="0" stopColor="#ff4fd8" stopOpacity="0.55" />
+              <stop offset="0.45" stopColor="#d03fd8" stopOpacity="0.2" />
+              <stop offset="1" stopColor="#8b3fd8" stopOpacity="0" />
+            </radialGradient>
+            <clipPath id="azu-intro-ring-shape">
+              <path d={LOGO.ring} />
+            </clipPath>
           </defs>
-          <polygon
-            className="azu-intro-frame"
-            points="150,60 452,60 452,362 362,452 60,452 60,150"
-            pathLength="100"
+          <circle
+            className="azu-intro-halo"
+            cx="380"
+            cy="380"
+            r="230"
+            fill="url(#azu-intro-halo)"
           />
-          <path className="azu-intro-ring" d="M293 320 A110 110 0 1 1 325 285" pathLength="100" />
-          <path className="azu-intro-trail" d="M292 292 L346 346" pathLength="100" />
-          <path
-            className="azu-intro-trail azu-intro-trail-2"
-            d="M372 372 L388 388"
-            pathLength="100"
-          />
-          <circle className="azu-intro-burst" cx="418" cy="416" r="40" />
-          <path
-            className="azu-intro-star"
-            d="M418 380 Q424 410 454 416 Q424 422 418 452 Q412 422 382 416 Q412 410 418 380 Z"
-          />
+          {/* The unlit line: the same picture as the system's start screen, dimmed. */}
+          <g className="azu-intro-track">
+            <path d={LOGO.ring} />
+            <path d={LOGO.trail} />
+            <path d={LOGO.star} />
+          </g>
+          {/* A thick stroke runs round inside the ring's own outline and lights it up. */}
+          <g clipPath="url(#azu-intro-ring-shape)">
+            <path
+              className="azu-intro-ring"
+              d="M287.2 287.2A112 112 0 1 1 287.21 287.19"
+              pathLength="100"
+              stroke="url(#azu-intro-ring)"
+            />
+          </g>
+          <path className="azu-intro-trail" d={LOGO.trail} fill="url(#azu-intro-trail)" />
+          <circle className="azu-intro-burst" cx="380" cy="380" r="60" />
+          <path className="azu-intro-star" d={LOGO.star} fill="url(#azu-intro-star)" />
         </svg>
         <p className="azu-intro-word">
           {Array.from('QUESTLINE').map((l, i) => (

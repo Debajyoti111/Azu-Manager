@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ensureDeviceState } from '@azu/storage-sqlite';
 import { AccountGate, AzuApp, applyTheme, parseAvatar, type AvatarPref } from '@azu/ui';
 import '@azu/ui/azu.css';
+import './opening.css';
 import {
   createAzuApi,
   createReminderSync,

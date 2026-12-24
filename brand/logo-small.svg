@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" gradientUnits="userSpaceOnUse" cx="184" cy="154" r="486"><stop offset="0" stop-color="#33268a"/><stop offset="0.55" stop-color="#17103f"/><stop offset="1" stop-color="#090616"/></radialGradient>
+    <radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="380" cy="380" r="230"><stop offset="0" stop-color="#ff4fd8" stop-opacity="0.5"/><stop offset="0.45" stop-color="#d03fd8" stop-opacity="0.2"/><stop offset="1" stop-color="#8b3fd8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ring" gradientUnits="userSpaceOnUse" x1="108" y1="108" x2="312" y2="312"><stop offset="0" stop-color="#3af2ff"/><stop offset="0.42" stop-color="#4c9dff"/><stop offset="0.74" stop-color="#8f63ff"/><stop offset="1" stop-color="#e04df0"/></linearGradient>
+    <linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="244" y1="244" x2="380" y2="380"><stop offset="0" stop-color="#ff3fc8"/><stop offset="0.5" stop-color="#ff62b8"/><stop offset="1" stop-color="#ffc46b"/></linearGradient>
+    <linearGradient id="star" gradientUnits="userSpaceOnUse" x1="294" y1="294" x2="466" y2="466"><stop offset="0" stop-color="#fffdf0"/><stop offset="1" stop-color="#ffd467"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="116" fill="url(#halo)"/>
+  <path d="M273.45 338.51A146 146 0 1 1 338.51 273.45L285.07 220.02A78 78 0 1 0 220.02 285.07Z" fill="url(#ring)"/>
+  <path d="M230.63 250.43L346.59 391.85L391.85 346.59L250.43 230.63A14 14 0 0 0 230.63 250.43Z" fill="url(#trail)"/>
+  <path d="M380 280Q407 353 480 380Q407 407 380 480Q353 407 280 380Q353 353 380 280Z" fill="url(#star)"/>
+</svg>

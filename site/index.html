@@ -41,9 +41,90 @@
     <canvas id="world" aria-hidden="true"></canvas>
     <canvas id="fx" aria-hidden="true"></canvas>
 
+    <div class="curtain" aria-hidden="true"></div>
     <header class="top">
       <a class="brand" href="#top" aria-label="Questline, back to the top">
-        <img src="icon.svg" width="40" height="40" alt="" />
+        <svg class="logo" viewBox="0 0 512 512" width="40" height="40" aria-hidden="true">
+          <defs>
+            <radialGradient id="l-bg" gradientUnits="userSpaceOnUse" cx="184" cy="154" r="486">
+              <stop offset="0" stop-color="#33268a" />
+              <stop offset="0.55" stop-color="#17103f" />
+              <stop offset="1" stop-color="#090616" />
+            </radialGradient>
+            <radialGradient id="l-halo" gradientUnits="userSpaceOnUse" cx="380" cy="380" r="230">
+              <stop offset="0" stop-color="#ff4fd8" stop-opacity="0.5" />
+              <stop offset="0.45" stop-color="#d03fd8" stop-opacity="0.2" />
+              <stop offset="1" stop-color="#8b3fd8" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient
+              id="l-ring"
+              gradientUnits="userSpaceOnUse"
+              x1="108"
+              y1="108"
+              x2="312"
+              y2="312"
+            >
+              <stop offset="0" stop-color="#3af2ff" />
+              <stop offset="0.42" stop-color="#4c9dff" />
+              <stop offset="0.74" stop-color="#8f63ff" />
+              <stop offset="1" stop-color="#e04df0" />
+            </linearGradient>
+            <linearGradient
+              id="l-trail"
+              gradientUnits="userSpaceOnUse"
+              x1="244"
+              y1="244"
+              x2="380"
+              y2="380"
+            >
+              <stop offset="0" stop-color="#ff3fc8" />
+              <stop offset="0.5" stop-color="#ff62b8" />
+              <stop offset="1" stop-color="#ffc46b" />
+            </linearGradient>
+            <linearGradient
+              id="l-star"
+              gradientUnits="userSpaceOnUse"
+              x1="294"
+              y1="294"
+              x2="466"
+              y2="466"
+            >
+              <stop offset="0" stop-color="#fffdf0" />
+              <stop offset="1" stop-color="#ffd467" />
+            </linearGradient>
+          </defs>
+          <clipPath id="l-shape">
+            <path
+              d="M278.78 331.1A142 142 0 1 1 331.1 278.78L285.91 233.58A82 82 0 1 0 233.58 285.91Z"
+            />
+          </clipPath>
+          <rect width="512" height="512" rx="116" fill="url(#l-bg)" />
+          <rect width="512" height="512" rx="116" fill="url(#l-halo)" />
+          <path
+            class="logo-track"
+            d="M278.78 331.1A142 142 0 1 1 331.1 278.78L285.91 233.58A82 82 0 1 0 233.58 285.91Z"
+          />
+          <g clip-path="url(#l-shape)">
+            <path
+              class="logo-ring"
+              d="M287.2 287.2A112 112 0 1 1 287.21 287.19"
+              pathLength="100"
+              fill="none"
+              stroke="url(#l-ring)"
+              stroke-width="80"
+            />
+          </g>
+          <path
+            class="logo-trail"
+            d="M234.87 249.01L350.13 388.31L388.31 350.13L249.01 234.87A10 10 0 0 0 234.87 249.01Z"
+            fill="url(#l-trail)"
+          />
+          <path
+            class="logo-star"
+            d="M380 294Q399.78 360.22 466 380Q399.78 399.78 380 466Q360.22 399.78 294 380Q360.22 360.22 380 294Z"
+            fill="url(#l-star)"
+          />
+        </svg>
         <span>Questline</span>
       </a>
       <button class="chip" id="motion" type="button" aria-pressed="true" hidden>
