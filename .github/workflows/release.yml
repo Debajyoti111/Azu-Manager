@@ -176,5 +176,5 @@ jobs:
           # use releases/latest, which skips pre-releases. Fixed notes: generated ones would list
           # the website's commits, not the app's changes. Edit them on GitHub after publishing.
           gh release create "$TAG" --repo "$PUBLIC_REPO" --target main --title "Questline $TAG" \
-            --notes "To update, install this over your current version. Your data stays. Make a backup first." \
+            --notes "New: a preview of Questline Plus on Android, with pretend payments. Turn it on in Profile, under Try Questline Plus. Everything stays free in this beta. Profile now shows a whole year of activity. To update, install this over your current version. Your data stays. Make a backup first." \
             --latest out/Questline-Setup.exe out/Questline.apk
