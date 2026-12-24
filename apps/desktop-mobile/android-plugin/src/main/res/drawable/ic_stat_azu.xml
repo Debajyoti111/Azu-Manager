@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon: a check mark in a ring, white on transparent as Android requires. -->
+<!-- Written by scripts/make-icons.mjs; change the logo there. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M12,2A10,10 0,1 0,22 12A10,10 0,0 0,12 2ZM12,20A8,8 0,1 1,20 12A8,8 0,0 1,12 20ZM10.5,14.6L7.9,12L6.5,13.4L10.5,17.4L17.5,10.4L16.1,9Z" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:scaleX="0.054" android:scaleY="0.054" android:translateX="-2.36" android:translateY="-2.36">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M274.96 334.36A143 143 0 1 1 334.36 274.96L286.67 227.28A81 81 0 1 0 227.28 286.67Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M233.46 250.43L317.6 352.96L352.96 317.6L250.43 233.46A12 12 0 0 0 233.46 250.43Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M380 288Q403 357 472 380Q403 403 380 472Q357 403 288 380Q357 357 380 288Z" />
+    </group>
 </vector>

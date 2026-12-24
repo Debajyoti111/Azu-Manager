@@ -1,6 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.azu_manager" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <!-- Dark until the page draws, so the light theme does not flash before the opening. -->
+        <item name="android:windowBackground">@color/opening_background</item>
     </style>
 </resources>

@@ -22,6 +22,7 @@ try {
   // Storage can be off; the choice then lasts for this visit.
 }
 const motion = { on: saved ? saved === 'on' : !calm.matches };
+if (!motion.on || location.hash || scrollY > 0) root.classList.add('no-opening');
 
 const fx = createFx($('fx'));
 const pointer = { x: -1e4, y: -1e4, nx: 0, ny: 0, fine: false, moved: false, inside: false };

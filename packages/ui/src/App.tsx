@@ -9,6 +9,7 @@ import { Hud } from './components/Hud.js';
 import { Icon } from './components/Icon.js';
 import { Dial } from './components/Dial.js';
 import { Intro } from './components/Intro.js';
+import { Logo } from './components/Logo.js';
 import { HabitsScreen } from './screens/HabitsScreen.js';
 import { InboxScreen } from './screens/InboxScreen.js';
 import { ProgressScreen } from './screens/ProgressScreen.js';
@@ -247,7 +248,7 @@ function TabBar({ covered }: { readonly covered: boolean }) {
     <nav ref={bar} className="azu-tabs" aria-label="Main" aria-hidden={covered} inert={covered}>
       <span ref={glow} className="azu-tab-glow" aria-hidden="true" />
       <div className="azu-brand" aria-hidden="true">
-        <span className="azu-brand-mark">Q</span>
+        <Logo />
         Questline
       </div>
       {tabs.slice(0, 2)}

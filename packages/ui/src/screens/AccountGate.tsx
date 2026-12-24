@@ -8,6 +8,7 @@ import {
 } from '../account-rules.js';
 import { Avatar, PictureChooser } from '../components/Avatar.js';
 import { Intro } from '../components/Intro.js';
+import { Logo } from '../components/Logo.js';
 import { applyStyle } from './AppearanceSection.js';
 import { ImportProfile } from '../sync/ImportProfile.js';
 import { RecoveryKeySetup } from '../sync/parts.js';
@@ -63,7 +64,7 @@ export function AccountGate({
     <div className="azu-app azu-gate">
       <main className="azu-gate-panel">
         <div className="azu-gate-brand" aria-hidden="true">
-          <span className="azu-brand-mark">Q</span> Questline
+          <Logo /> Questline
         </div>
         {view.kind === 'loading' && (
           <p className="azu-muted" role="status">

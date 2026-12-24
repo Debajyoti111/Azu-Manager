@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="ring" gradientUnits="userSpaceOnUse" x1="108" y1="108" x2="312" y2="312"><stop offset="0" stop-color="#3af2ff"/><stop offset="0.42" stop-color="#4c9dff"/><stop offset="0.74" stop-color="#8f63ff"/><stop offset="1" stop-color="#e04df0"/></linearGradient>
+    <linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="244" y1="244" x2="380" y2="380"><stop offset="0" stop-color="#ff3fc8"/><stop offset="0.5" stop-color="#ff62b8"/><stop offset="1" stop-color="#ffc46b"/></linearGradient>
+    <linearGradient id="star" gradientUnits="userSpaceOnUse" x1="294" y1="294" x2="466" y2="466"><stop offset="0" stop-color="#fffdf0"/><stop offset="1" stop-color="#ffd467"/></linearGradient>
+  </defs>
+  <path d="M278.78 331.1A142 142 0 1 1 331.1 278.78L285.91 233.58A82 82 0 1 0 233.58 285.91Z" fill="url(#ring)"/>
+  <path d="M234.87 249.01L350.13 388.31L388.31 350.13L249.01 234.87A10 10 0 0 0 234.87 249.01Z" fill="url(#trail)"/>
+  <path d="M380 294Q399.78 360.22 466 380Q399.78 399.78 380 466Q360.22 399.78 294 380Q360.22 360.22 380 294Z" fill="url(#star)"/>
+</svg>
