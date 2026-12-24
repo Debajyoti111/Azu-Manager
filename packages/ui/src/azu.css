@@ -796,6 +796,7 @@ body {
   flex: none;
   width: 2.25rem;
   height: 2.25rem;
+  background: url('./logo.png') center / contain no-repeat;
 }
 .azu-fab {
   border-radius: 0;

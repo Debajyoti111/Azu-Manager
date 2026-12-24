@@ -297,6 +297,9 @@ try {
   });
   writeFileSync(join(icons, 'icon.ico'), Buffer.concat([head, ...frames.map((f) => f.data)]));
 
+  // Beside the name in the app, at 36 px on screens up to four times as dense.
+  writeFileSync(at('packages/ui/src/logo.png'), png('logo.svg', 144));
+
   const web = at('apps/web/public');
   writeFileSync(join(web, 'apple-touch-icon.png'), png('logo-square.svg', 180));
   writeFileSync(join(web, 'icon-192.png'), png('logo.svg', 192));
