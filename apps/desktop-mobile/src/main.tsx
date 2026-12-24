@@ -6,6 +6,7 @@ import '@azu/ui/azu.css';
 import './opening.css';
 import {
   createAzuApi,
+  createPlus,
   createReminderSync,
   cryptoIds,
   defaultDayStartsAt,
@@ -21,6 +22,7 @@ import {
   androidNotifications,
   native,
   nativeOutside,
+  playStore,
 } from './adapters/native.js';
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
@@ -73,6 +75,7 @@ async function start(): Promise<void> {
             initialAvatar={earlierAvatar()}
             {...(target ? { startWith: target.id } : {})}
             intro={!pick}
+            allStyles={plus?.view().limits.allStyles ?? true}
             onOpen={() => {
               boot(false).catch(failed);
             }}
@@ -84,6 +87,17 @@ async function start(): Promise<void> {
   }
   await boot(!pick);
 }
+
+const android = /Android/i.test(navigator.userAgent);
+/** One for the whole app: Plus belongs to the person's Google account, not to a profile. */
+const plus = android
+  ? createPlus({
+      store: playStore,
+      selling: __SELLS_PLUS__,
+      prefs: webviewPrefs,
+      nowUtc: () => systemClock.nowUtcMs(),
+    })
+  : undefined;
 
 /** The picture from before accounts existed (kept in local storage then). */
 function earlierAvatar(): AvatarPref {
@@ -101,7 +115,6 @@ async function boot(intro: boolean): Promise<void> {
   if (!profile) throw new Error('No account is open.');
   const db = tauriExecutor();
   await ensureDeviceState(db, cryptoIds, systemClock);
-  const android = /Android/i.test(navigator.userAgent);
   const plugin = android ? native : createWindowsReminderPlugin(() => systemClock.nowUtcMs());
   const reminders = createReminderSync({
     db,
@@ -114,6 +127,7 @@ async function boot(intro: boolean): Promise<void> {
   const sync = () => {
     void reminders.request();
   };
+  void plus?.refresh();
   const api = createAzuApi({
     db,
     clock: systemClock,
@@ -129,6 +143,7 @@ async function boot(intro: boolean): Promise<void> {
     cloud: tauriCloud,
     notifications: android ? androidNotifications : windowsNotifications,
     ...(android ? { device: androidDevice, handwriting: androidHandwriting } : {}),
+    ...(plus ? { plus } : {}),
     ...(/Windows/.test(navigator.userAgent) ? { agents: tauriAgents } : {}),
   });
   autoBackupIfDue(Date.now()).catch((e: unknown) => {
@@ -141,6 +156,8 @@ async function boot(intro: boolean): Promise<void> {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     sync();
+    // A gift code or a cancelled plan is dealt with in Google Play, outside the app.
+    void plus?.refresh();
     // Coming back to the app counts as opening it: look for other devices' changes.
     void api.cloud?.check();
   });

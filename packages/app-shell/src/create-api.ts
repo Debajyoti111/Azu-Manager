@@ -3,8 +3,11 @@ import {
   ATTACHMENT,
   diffDays,
   effectiveToday,
+  err,
   isPicture,
   LogService,
+  needsPlus,
+  PLUS_LIMITS,
   ProjectService,
   utcToLocal,
   TaskService,
@@ -63,6 +66,7 @@ import type {
 } from '@azu/ui';
 import { runAgentTool, changesData, type AgentOutcome } from './agent-handler.js';
 import { createCloudSync, watchWrites, type CloudWire } from './cloud-sync.js';
+import type { Plus } from './plus.js';
 import { syncSessionApi, type LanWire } from './lan-sync.js';
 
 /** The native half of assistant access: its settings, and the calls waiting to be run. */
@@ -138,6 +142,8 @@ export interface ApiDeps {
   readonly cloud?: CloudWire;
   /** Assistant access (Windows app only). */
   readonly agents?: AgentNative;
+  /** Questline Plus, where it can be bought. Without it nothing is limited. */
+  readonly plus?: Plus;
   /** The open account; tests get a fixed one. */
   readonly account?: { readonly profile: AccountProfile; readonly accounts?: AccountsApi };
 }
@@ -179,6 +185,7 @@ function parseTheme(raw: string | null): ThemePref {
  */
 export function createAzuApi(deps: ApiDeps): AzuApi {
   const { clock } = deps;
+  const limits = () => deps.plus?.view().limits ?? PLUS_LIMITS;
   const cloud = deps.cloud
     ? createCloudSync({
         wire: deps.cloud,
@@ -187,8 +194,19 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
         prefs: deps.prefs ?? memoryPrefs(),
         profileKey: deps.account?.profile.id ?? 'local',
         deviceLabel: deps.device ? 'phone' : 'PC',
+        access: () => {
+          const v = deps.plus?.view();
+          return !v || v.limits.cloudSync ? (v?.state.kind === 'grace' ? 'ending' : 'yes') : 'no';
+        },
       })
     : undefined;
+  let mayUpload = limits().cloudSync;
+  deps.plus?.subscribe(() => {
+    const may = limits().cloudSync;
+    // Paused sync goes on where it stopped.
+    if (may && !mayUpload) void cloud?.check();
+    mayUpload = may;
+  });
   // Cloud sync writes through `deps.db`; only the app's own writes schedule an upload.
   const db = cloud
     ? watchWrites(deps.db, () => {
@@ -303,7 +321,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     trash: () => loadTrash(db),
     search: (text) => searchTasks(db, text),
     stats: () => loadStats(db, today()),
-    xpHistory: () => loadXpHistory(db, today()),
+    xpHistory: () => loadXpHistory(db, today(), limits().historyDays),
     task: (id) => loadTaskDetail(db, id, today()),
     createTask: (input) => service.createTask(input),
     updateTask: (id, edit) => service.updateTask(id, edit),
@@ -315,7 +333,10 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     setSubtaskDone: (taskId, subtaskId, done) => service.setSubtaskDone(taskId, subtaskId, done),
     renameSubtask: (taskId, subtaskId, text) => service.renameSubtask(taskId, subtaskId, text),
     deleteSubtask: (taskId, subtaskId) => service.deleteSubtask(taskId, subtaskId),
-    createProject: (draft) => projects.createProject(draft),
+    async createProject(draft) {
+      const full = needsPlus(limits(), 'projects', (await loadProjects(db)).length);
+      return full ? err(full) : projects.createProject(draft);
+    },
     updateProject: (id, edit) => projects.updateProject(id, edit),
     projectPage: (id) => loadProjectPage(db, id),
     removeCover: (id) => projects.removeCover(id),
@@ -338,14 +359,27 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     note: (id) => loadNote(db, id),
     pages: (id) => loadPages(db, id),
     notes: () => loadNotes(db),
-    saveNote: (draft, id) => logs.saveNote(draft, id),
-    addFile: (owner, { bytes, ...file }) =>
+    async saveNote(draft, id) {
+      if (id === undefined && draft.kind === 'diary') {
+        const { diaries } = await loadLogs(db, today());
+        const full = needsPlus(limits(), 'diaries', diaries.length);
+        if (full) return err(full);
+      }
+      return logs.saveNote(draft, id);
+    },
+    async addFile(owner, { bytes, ...file }) {
       // Refused by its size before the work of encoding it.
-      logs.addAttachment(owner, {
+      const tooBig = bytes.length > ATTACHMENT.maxFile;
+      const full = tooBig
+        ? null
+        : needsPlus(limits(), 'fileBytes', await loadFileUsage(db), bytes.length);
+      if (full) return err(full);
+      return logs.addAttachment(owner, {
         ...file,
         size: bytes.length,
-        chunks: bytes.length > ATTACHMENT.maxFile ? [] : base64Parts(bytes),
-      }),
+        chunks: tooBig ? [] : base64Parts(bytes),
+      });
+    },
     fileUsage: () => loadFileUsage(db),
     file: (id) => loadAttachment(db, id),
     async picture(id) {
@@ -402,6 +436,13 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     },
     profile: () => profile,
     async updateProfile(patch) {
+      const { style = profile.style } = patch;
+      if (style !== profile.style && style !== 'neon' && !limits().allStyles)
+        return {
+          ok: false,
+          code: 'plus_needed',
+          message: 'This style is part of Questline Plus.',
+        };
       const r = accounts ? await accounts.update(patch) : ({ ok: true } as const);
       if (r.ok) profile = { ...profile, ...patch };
       return r;
@@ -424,18 +465,31 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     handwriting: deps.handwriting,
     sync: deps.lanSync ? wifiSync(deps.lanSync) : undefined,
     cloud,
-    agents: deps.agents ? serveAgents(deps.agents, () => api) : undefined,
+    plus: deps.plus,
+    agents: deps.agents
+      ? serveAgents(
+          deps.agents,
+          () => api,
+          () => limits().agentAccess,
+        )
+      : undefined,
   };
   return api;
 }
 
 /** Runs assistants' calls through `api` and tells the screens when one changed something. */
-function serveAgents(native: AgentNative, api: () => AzuApi): AgentsApi {
+function serveAgents(native: AgentNative, api: () => AzuApi, allowed: () => boolean): AgentsApi {
   const listeners = new Set<() => void>();
   // Deferred a tick: `api` is still being built when this is called.
   void Promise.resolve()
     .then(() =>
       native.serve(async (tool, args, level) => {
+        if (!allowed())
+          return {
+            ok: false,
+            code: 'plus_needed',
+            message: 'AI assistant access is part of Questline Plus.',
+          };
         const outcome = await runAgentTool(api(), tool, args, level);
         if (changesData(tool)) for (const l of listeners) l();
         return outcome;

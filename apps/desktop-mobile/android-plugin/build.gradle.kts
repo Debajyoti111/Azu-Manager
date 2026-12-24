@@ -12,6 +12,14 @@ android {
     defaultConfig {
         minSdk = 29
         consumerProguardFiles("consumer-rules.pro")
+        // The app's public licence key from Play Console. It checks purchases, and an app built
+        // with it sells Questline Plus (docs/PLUS.md).
+        val key = providers.environmentVariable("AZU_PLAY_LICENSE_KEY").getOrElse("")
+        buildConfigField("String", "PLAY_LICENSE_KEY", "\"$key\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {
@@ -39,6 +47,8 @@ dependencies {
     implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
     // AuthorizationClient: Google Drive sync signs in through Play services (DESIGN.md §9.3).
     implementation("com.google.android.gms:play-services-auth:21.4.0")
+    // Questline Plus is sold through Google Play (docs/PLUS.md).
+    implementation("com.android.billingclient:billing:9.2.1")
     testImplementation("junit:junit:4.13.2")
     implementation(project(":tauri-android"))
 }

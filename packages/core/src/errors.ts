@@ -28,7 +28,16 @@ export interface OpenSubtasksError {
   readonly subtasks: readonly string[];
 }
 
-export type DomainError = ValidationError | RangeConflictError | NotFoundError | OpenSubtasksError;
+/** The free version holds no more of these; nothing was made. */
+export interface PlusNeededError {
+  readonly kind: 'plus_needed';
+  readonly what: 'projects' | 'diaries' | 'fileBytes';
+  /** In bytes for `fileBytes`. */
+  readonly limit: number;
+}
+
+export type DomainError =
+  ValidationError | RangeConflictError | NotFoundError | OpenSubtasksError | PlusNeededError;
 
 export const validation = (field: string, message: string): ValidationError => ({
   kind: 'validation',

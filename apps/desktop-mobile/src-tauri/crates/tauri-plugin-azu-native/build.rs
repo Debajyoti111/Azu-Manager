@@ -15,6 +15,12 @@ const COMMANDS: &[&str] = &[
     "scan_qr",
     "prepare_handwriting",
     "read_handwriting",
+    "plus_offers",
+    "plus_owned",
+    // Opens Google Play's own payment sheet; the person pays there or not.
+    "plus_buy",
+    "plus_manage",
+    "plus_redeem",
 ];
 
 fn main() {

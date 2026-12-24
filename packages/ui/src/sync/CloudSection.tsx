@@ -10,6 +10,9 @@ import type {
   SyncCounts,
 } from '../api.js';
 import { useApp } from '../context.js';
+import { useConfirm } from '../components/Confirm.js';
+import { PlusAsk } from '../plus/PlusAsk.js';
+import { useLimits } from '../plus/use-plus.js';
 import { PasswordFirst } from './PasswordFirst.js';
 import { pendingText, providerName, useCloudView } from './cloud-view.js';
 import { MovePanel } from './MovePanel.js';
@@ -47,7 +50,47 @@ const warnings = (where: string) => ({
 /** Settings → online sync (DESIGN.md §9.3). Hidden where cloud sync does not exist. */
 export function CloudSection() {
   const { api } = useApp();
-  return api.cloud ? <CloudPanel cloud={api.cloud} /> : null;
+  const { cloudSync } = useLimits();
+  if (!api.cloud) return null;
+  return cloudSync ? <CloudPanel cloud={api.cloud} /> : <CloudLocked cloud={api.cloud} />;
+}
+
+/** Without Plus: nothing moves, but an online storage in use can still be disconnected. */
+function CloudLocked({ cloud }: { readonly cloud: CloudSyncApi }) {
+  const confirm = useConfirm();
+  const view = useCloudView(cloud);
+  const [error, setError] = useState<string | null>(null);
+  if (view.state === 'loading' || view.state === 'unavailable') return null;
+  const connected = view.state !== 'disconnected';
+  const where = providerName(view.provider);
+  const disconnect = async () => {
+    const sure = await confirm({
+      title: `Disconnect ${where}?`,
+      message: 'Your data stays on this device and online. Syncing again needs a new sign-in.',
+      confirmLabel: 'Disconnect',
+    });
+    if (!sure) return;
+    const r = await cloud.disconnect();
+    setError(r.ok ? null : r.message);
+  };
+  return (
+    <section className="azu-group azu-cloud" aria-labelledby="azu-cloud">
+      <h2 id="azu-cloud" className="azu-group-title">
+        {connected ? `${where} sync` : 'Online sync'}
+      </h2>
+      <PlusAsk what={connected ? 'cloudPaused' : 'cloudSync'} />
+      {connected && (
+        <button type="button" className="azu-text-button" onClick={() => void disconnect()}>
+          Disconnect
+        </button>
+      )}
+      {error && (
+        <p className="azu-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
 }
 
 function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {

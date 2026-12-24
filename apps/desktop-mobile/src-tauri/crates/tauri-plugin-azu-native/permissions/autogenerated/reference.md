@@ -1,6 +1,6 @@
 ## Default Permission
 
-Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting.
+Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting and Questline Plus.
 
 #### This default permission set includes the following:
 
@@ -17,6 +17,11 @@ Reminder window, pending events, the permission/settings screens, device info, t
 - `allow-scan-qr`
 - `allow-prepare-handwriting`
 - `allow-read-handwriting`
+- `allow-plus-offers`
+- `allow-plus-owned`
+- `allow-plus-buy`
+- `allow-plus-manage`
+- `allow-plus-redeem`
 
 ## Permission Table
 
@@ -179,6 +184,136 @@ Enables the open_notification_settings command without any pre-configured scope.
 <td>
 
 Denies the open_notification_settings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-plus-buy`
+
+</td>
+<td>
+
+Enables the plus_buy command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-plus-buy`
+
+</td>
+<td>
+
+Denies the plus_buy command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-plus-manage`
+
+</td>
+<td>
+
+Enables the plus_manage command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-plus-manage`
+
+</td>
+<td>
+
+Denies the plus_manage command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-plus-offers`
+
+</td>
+<td>
+
+Enables the plus_offers command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-plus-offers`
+
+</td>
+<td>
+
+Denies the plus_offers command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-plus-owned`
+
+</td>
+<td>
+
+Enables the plus_owned command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-plus-owned`
+
+</td>
+<td>
+
+Denies the plus_owned command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-plus-redeem`
+
+</td>
+<td>
+
+Enables the plus_redeem command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-plus-redeem`
+
+</td>
+<td>
+
+Denies the plus_redeem command without any pre-configured scope.
 
 </td>
 </tr>

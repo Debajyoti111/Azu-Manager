@@ -25,7 +25,7 @@ import {
   type Weekday,
   type WeekdayMask,
 } from '@azu/core';
-import type { AgentLevel, AzuApi } from '@azu/ui';
+import { errorText, type AgentLevel, type AzuApi } from '@azu/ui';
 
 /**
  * Executes one assistant tool call against the same api the screens use, so validation, XP,
@@ -59,6 +59,8 @@ function unwrap<T>(r: Result<T, DomainError>): T {
       throw new Refused('not_found', `There is no ${e.entity} with id ${e.id}.`);
     case 'range_conflict':
       throw invalid(e.conflicts.map((c) => c.reason).join('; '));
+    case 'plus_needed':
+      throw new Refused('plus_needed', errorText(e));
     case 'open_subtasks':
       throw new Refused(
         'open_subtasks',

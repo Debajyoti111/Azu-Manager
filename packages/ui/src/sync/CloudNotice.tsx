@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../context.js';
+import { useLimits } from '../plus/use-plus.js';
 import { pendingText, providerName, useCloudView } from './cloud-view.js';
 import { SyncProgress, useShownActivity } from './SyncProgress.js';
 
@@ -10,11 +11,12 @@ import { SyncProgress, useShownActivity } from './SyncProgress.js';
 export function CloudNotice() {
   const { api, refresh } = useApp();
   const cloud = api.cloud;
+  const { cloudSync } = useLimits();
   const view = useCloudView(cloud);
   const activity = useShownActivity(view.state === 'ready' ? view.activity : null);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (!cloud) return null;
+  if (!cloud || !cloudSync) return null;
   if (activity)
     return (
       <div className="azu-cloud-notice is-moving">

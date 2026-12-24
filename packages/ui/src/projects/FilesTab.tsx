@@ -1,4 +1,4 @@
-import { ATTACHMENT, type Attachment, isPicture } from '@azu/core';
+import { type Attachment, isPicture, PLUS_LIMITS } from '@azu/core';
 import type { CSSProperties } from 'react';
 import { Menu } from '../components/Menu.js';
 import { useRemove } from '../components/remove.js';
@@ -8,6 +8,8 @@ import { useApp, useData } from '../context.js';
 import { ago, fileSize } from '../dates.js';
 import { useNav } from '../navigation.js';
 import { StoredPicture } from '../components/Picture.js';
+import { PlusAsk } from '../plus/PlusAsk.js';
+import { useLimits } from '../plus/use-plus.js';
 
 const MB = 1024 * 1024;
 
@@ -49,6 +51,7 @@ export function FilesTab({
   const remove = useRemove();
   const save = useSaveCopy();
   const usage = useData((a) => a.fileUsage(), 'file-usage');
+  const { fileBytes } = useLimits();
   const { today } = api.quickAddContext();
   const pictures = files.filter((f) => isPicture(f.mime));
   const others = files.filter((f) => !isPicture(f.mime));
@@ -148,13 +151,13 @@ export function FilesTab({
         <div className="azu-usage">
           <span>Files in this profile</span>
           <span>
-            {used > 0 && used < MB ? 'Under 1' : Math.round(used / MB)} of{' '}
-            {ATTACHMENT.maxTotal / MB} MB
+            {used > 0 && used < MB ? 'Under 1' : Math.round(used / MB)} of {fileBytes / MB} MB
           </span>
-          <ProgressBar value={used / ATTACHMENT.maxTotal} label="Space used by files" />
+          <ProgressBar value={Math.min(1, used / fileBytes)} label="Space used by files" />
           <p className="azu-muted">For anything over 10 MB, add a link.</p>
         </div>
       )}
+      {fileBytes < PLUS_LIMITS.fileBytes && used >= 0.8 * fileBytes && <PlusAsk what="files" />}
     </>
   );
 }

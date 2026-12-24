@@ -1,7 +1,7 @@
 {
   "name": "azu-manager",
   "private": true,
-  "version": "0.1.0-beta.13",
+  "version": "0.1.0-beta.14",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -22,7 +22,8 @@
     "android:build:spike": "npm run tauri --workspace apps/desktop-mobile -- android build --apk --debug --config src-tauri/tauri.spike.conf.json",
     "desktop:build:gnullvm": "bash scripts/desktop-build-gnullvm.sh",
     "android:release": "npm run tauri --workspace apps/desktop-mobile -- android build --apk --aab --target aarch64 x86_64",
-    "android:release:apk": "npm run tauri --workspace apps/desktop-mobile -- android build --apk"
+    "android:release:apk": "npm run tauri --workspace apps/desktop-mobile -- android build --apk",
+    "android:release:play": "node scripts/android-play.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

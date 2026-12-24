@@ -22,6 +22,7 @@ import { NewLogSheet } from './logs/NewLogSheet.js';
 import { NoteScreen } from './logs/NoteScreen.js';
 import { useSavedTheme } from './screens/AppearanceSection.js';
 import { TrashScreen } from './screens/TrashScreen.js';
+import { PlusScreen } from './plus/PlusScreen.js';
 import { LinkSheet } from './projects/LinksTab.js';
 import { MilestoneSheet } from './projects/MilestoneSheet.js';
 import { ProjectScreen } from './projects/ProjectScreen.js';
@@ -115,6 +116,8 @@ function OverlayView({
       return <TrashScreen />;
     case 'search':
       return <SearchScreen />;
+    case 'plus':
+      return <PlusScreen />;
   }
 }
 

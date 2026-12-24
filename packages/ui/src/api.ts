@@ -1,3 +1,5 @@
+import { PLUS_LIMITS } from '@azu/core';
+import { fileSize } from './dates.js';
 import type {
   Attachment,
   AttachmentOwner,
@@ -14,6 +16,8 @@ import type {
   NewReminder,
   NewTask,
   Project,
+  PlanLimits,
+  PlusState,
   ProjectDraft,
   ProjectEdit,
   ProjectLink,
@@ -525,6 +529,57 @@ export interface HandwritingApi {
   ): Promise<readonly string[]>;
 }
 
+export type PlusPlan = 'monthly' | 'quarterly' | 'lifetime';
+
+/** A plan as the store sells it to this person; prices are never written in the app. */
+export interface PlusOffer {
+  readonly plan: PlusPlan;
+  /** Ready to show, in the person's currency. */
+  readonly price: string;
+  /** For comparing plans: millionths of `currency`. */
+  readonly micros: number;
+  readonly currency: string;
+  /** False for lifetime, and for a plan that is paid once for its period. */
+  readonly renews: boolean;
+}
+
+export interface PlusView {
+  /** False until Plus is on sale in this app: then nothing is limited or advertised. */
+  readonly selling: boolean;
+  readonly state: PlusState;
+  readonly limits: PlanLimits;
+  /** A payment the store is still waiting for, such as cash or a slow bank. */
+  readonly pending: boolean;
+  /** Pretend purchases: no money moves. */
+  readonly pretend: boolean;
+}
+
+export type PlusBought = 'bought' | 'pending' | 'cancelled';
+
+/** Questline Plus through the device's store. */
+export interface PlusApi {
+  view(): PlusView;
+  subscribe(listener: () => void): () => void;
+  offers(): Promise<ValueResult<readonly PlusOffer[]>>;
+  /** Opens the store's payment sheet. */
+  buy(plan: PlusPlan): Promise<ValueResult<PlusBought>>;
+  /** Asks the store again what this person has. True when that is Plus. */
+  restore(): Promise<ValueResult<boolean>>;
+  /** The store's page for changing or cancelling a subscription. */
+  manage(): Promise<AccountResult>;
+  /** Opens the store with a gift code filled in. */
+  redeem(code: string): Promise<AccountResult>;
+  /** Trying Plus out before it is on sale; absent in an app that sells it. */
+  readonly tryOut?: PlusTryOut | undefined;
+}
+
+export interface PlusTryOut {
+  readonly on: boolean;
+  set(on: boolean): void;
+  /** Pretends to be someone: new and free, whose plan just ended, or long after it ended. */
+  become(who: 'free' | 'ended' | 'lapsed'): void;
+}
+
 export interface TodayData {
   readonly view: TodayView;
   readonly stats: StatsView;
@@ -650,7 +705,7 @@ export interface AzuApi {
   ): Promise<Result<Milestone, DomainError>>;
   /** Stores a file with a project, or a picture in a log or on a project. */
   addFile(owner: AttachmentOwner, file: PickedFile): Promise<Result<Attachment, DomainError>>;
-  /** Bytes used by the files of this profile; the limit is `ATTACHMENT.maxTotal`. */
+  /** Bytes used by the files of this profile; the limit is `PlanLimits.fileBytes`. */
   fileUsage(): Promise<number>;
   /** What is known about a stored file, with its small preview. */
   file(id: EntityId): Promise<Attachment | null>;
@@ -691,6 +746,8 @@ export interface AzuApi {
   readonly cloud?: CloudSyncApi | undefined;
   /** Windows app only. */
   readonly agents?: AgentsApi | undefined;
+  /** Absent where Plus cannot be bought; nothing is limited there. */
+  readonly plus?: PlusApi | undefined;
 }
 
 export function errorText(e: DomainError): string {
@@ -701,6 +758,12 @@ export function errorText(e: DomainError): string {
       return `That ${e.entity} no longer exists.`;
     case 'range_conflict':
       return e.conflicts.map((c) => c.reason).join(' ');
+    case 'plus_needed': {
+      if (e.what === 'fileBytes')
+        return `The free version holds ${fileSize(e.limit)} of files, and this does not fit. Questline Plus holds ${fileSize(PLUS_LIMITS.fileBytes)}.`;
+      const what = e.limit === 1 ? { projects: 'project', diaries: 'diary' }[e.what] : e.what;
+      return `The free version holds ${String(e.limit)} ${what}. Questline Plus has no limit.`;
+    }
     case 'open_subtasks':
       return 'Finish its open steps first.';
   }

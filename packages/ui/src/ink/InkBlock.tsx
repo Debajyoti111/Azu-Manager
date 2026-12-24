@@ -17,6 +17,8 @@ export interface OpenPad {
 /** What the editor gives its handwritten sheets. */
 export interface InkDesk {
   readonly handwriting: HandwritingApi | undefined;
+  /** Why handwriting cannot be read now, or null. */
+  refusal(): string | null;
   /** Where an open sheet puts its tools. */
   tools(): HTMLElement | null;
   /** Shows this sheet's tools; one that was open is stored and closed first. */
@@ -244,6 +246,11 @@ function InkPad({
   const toText = async () => {
     const { handwriting } = desk;
     if (!handwriting || reading) return;
+    const refused = desk.refusal();
+    if (refused) {
+      setMessage(refused);
+      return;
+    }
     setReading(true);
     setMessage('Reading your handwriting…');
     try {

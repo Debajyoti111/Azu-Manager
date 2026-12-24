@@ -46,7 +46,8 @@ export type Overlay =
       readonly insteadOf?: string;
     }
   | { readonly kind: 'projectSettings'; readonly projectId: EntityId }
-  | { readonly kind: 'search' };
+  | { readonly kind: 'search' }
+  | { readonly kind: 'plus' };
 
 /** An open overlay. The id keeps one overlay's state apart from the next in the same place. */
 export interface OpenOverlay {

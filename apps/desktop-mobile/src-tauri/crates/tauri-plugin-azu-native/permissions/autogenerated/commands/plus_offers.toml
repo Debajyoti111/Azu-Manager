@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-plus-offers"
+description = "Enables the plus_offers command without any pre-configured scope."
+commands.allow = ["plus_offers"]
+
+[[permission]]
+identifier = "deny-plus-offers"
+description = "Denies the plus_offers command without any pre-configured scope."
+commands.deny = ["plus_offers"]

@@ -1,7 +1,9 @@
 import { useState, type SyntheticEvent } from 'react';
 import { parseCivilDate } from '@azu/core';
 import { errorText } from '../api.js';
-import { useApp } from '../context.js';
+import { useApp, useData } from '../context.js';
+import { PlusAsk } from '../plus/PlusAsk.js';
+import { useLimits } from '../plus/use-plus.js';
 import { Sheet } from '../components/Sheet.js';
 
 export function NewProjectSheet({
@@ -12,6 +14,8 @@ export function NewProjectSheet({
   readonly onCreated: () => void;
 }) {
   const { api } = useApp();
+  const limits = useLimits();
+  const have = useData((a) => a.projects(), 'projects');
   const today = api.quickAddContext().today;
   const [title, setTitle] = useState('');
   const [start, setStart] = useState<string>(today);
@@ -38,6 +42,14 @@ export function NewProjectSheet({
       });
   };
 
+  if (have.state === 'loading')
+    return <Sheet title="New project" onClose={onClose} children={null} />;
+  if (have.state === 'ready' && have.data.length >= limits.projects)
+    return (
+      <Sheet title="New project" onClose={onClose}>
+        <PlusAsk what="projects" />
+      </Sheet>
+    );
   return (
     <Sheet title="New project" onClose={onClose}>
       <form onSubmit={submit} className="azu-form">

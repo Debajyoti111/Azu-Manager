@@ -47,6 +47,8 @@ Do not attach backups or other files that hold your personal data.
 
 ## For the owner: release signing
 
+The Google Play build and Questline Plus are in [PLUS.md](PLUS.md).
+
 ### Android key
 
 Make the upload key once and keep a safe copy. Every later update must use the same key.

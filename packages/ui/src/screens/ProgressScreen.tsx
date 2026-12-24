@@ -1,17 +1,21 @@
 import { useState, type ReactNode, type SyntheticEvent } from 'react';
+import { PLUS_LIMITS } from '@azu/core';
 import type { ProfilePatch } from '../api.js';
 import { nicknameProblem, passwordProblem } from '../account-rules.js';
 import { useApp, useData } from '../context.js';
+import { plural, shortDate } from '../dates.js';
 import { Avatar, PictureChooser, useAvatar } from '../components/Avatar.js';
 import { useNav } from '../navigation.js';
 import { Loading, ProgressBar, Screen } from '../components/Screen.js';
-import { Heatmap } from '../components/Heatmap.js';
+import { Heatmap, records } from '../components/Heatmap.js';
 import { AppearanceSection } from './AppearanceSection.js';
 import { BackupSection } from './BackupSection.js';
 import { CloudSection } from '../sync/CloudSection.js';
 import { AgentSection } from '../agents/AgentSection.js';
 import { DeveloperSection } from '../sync/DeveloperSection.js';
 import { SET_PASSWORD_ID } from '../sync/PasswordFirst.js';
+import { useLimits } from '../plus/use-plus.js';
+import { PlusCard, PlusTryOutSection } from '../plus/PlusSection.js';
 import { SyncSection } from '../sync/SyncSection.js';
 import { RecoveryKeySetup } from '../sync/parts.js';
 import { DeleteProfile } from '../components/DeleteProfile.js';
@@ -63,6 +67,7 @@ export function ProgressScreen({
           </p>
         </section>
       )}
+      <PlusCard />
       <div className="azu-settings">
         <AccountSection />
       </div>
@@ -72,6 +77,7 @@ export function ProgressScreen({
             Activity
           </h2>
           <Heatmap days={history.data} />
+          <Records days={history.data} />
         </section>
       )}
       <button
@@ -96,9 +102,28 @@ export function ProgressScreen({
           <h2 className="azu-group-title">About</h2>
           <p className="azu-muted">Questline {version}. Your data stays on this device.</p>
         </section>
+        <PlusTryOutSection />
         <DeveloperSection />
       </div>
     </>,
+  );
+}
+
+/** The year's records; on the free version, what Plus adds here. */
+function Records({ days }: { readonly days: Parameters<typeof records>[0] }) {
+  const { today } = useApp().api.quickAddContext();
+  const { historyDays } = useLimits();
+  if (historyDays < PLUS_LIMITS.historyDays)
+    return (
+      <p className="azu-muted">Plus shows your whole year, your longest run and your best day.</p>
+    );
+  const found = records(days);
+  if (!found) return null;
+  const { run, best } = found;
+  return (
+    <p className="azu-muted">
+      Longest run: {plural(run, 'day')} · Best day: {shortDate(best.date, today)}, {best.xp} XP
+    </p>
   );
 }
 
