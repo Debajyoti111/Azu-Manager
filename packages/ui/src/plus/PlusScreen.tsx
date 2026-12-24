@@ -1,17 +1,19 @@
 import { useEffect, useState, type SyntheticEvent } from 'react';
-import { FREE_LIMITS, type PlusState } from '@azu/core';
+import { FREE_LIMITS, PLUS_LIMITS, type PlusState } from '@azu/core';
 import type { AccountResult, PlusApi, PlusOffer, PlusPlan, PlusView } from '../api.js';
 import { Celebration, type Reward } from '../components/Celebration.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { Loading, Screen } from '../components/Screen.js';
 import { useApp } from '../context.js';
+import { fileSize } from '../dates.js';
 import { useNav } from '../navigation.js';
 import { PlusRoad } from './PlusRoad.js';
 import { usePlus } from './use-plus.js';
 
-const SITE = 'https://debajyoti111.github.io/Azu-Manager';
+const SITE = 'https://debajyoti111.github.io/Questline';
 const REWARD_MS = 2600;
 
+/** What Plus adds in the app that sells it. AI assistants are left out: they need Windows. */
 const PERKS: readonly { icon: IconName; title: string; text: string }[] = [
   {
     icon: 'projects',
@@ -32,6 +34,21 @@ const PERKS: readonly { icon: IconName; title: string; text: string }[] = [
     icon: 'pen',
     title: 'Handwriting into text',
     text: 'Write with a pen or finger; Questline types it for you.',
+  },
+  {
+    icon: 'tune',
+    title: 'Every style',
+    text: 'Calm, rounded Minimal as well as Neon.',
+  },
+  {
+    icon: 'today',
+    title: 'Your whole year',
+    text: `Activity for a year, your longest run and best day. The free version shows ${String(FREE_LIMITS.historyDays / 7)} weeks.`,
+  },
+  {
+    icon: 'file',
+    title: 'More room for files',
+    text: `${fileSize(PLUS_LIMITS.fileBytes)} of files and pictures. The free version holds ${fileSize(FREE_LIMITS.fileBytes)}.`,
   },
 ];
 

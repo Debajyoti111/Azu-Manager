@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { parseCivilDate, unwrap, type PlusOwned } from '@azu/core';
-import { createPlus, memoryPrefs, type PlusStore } from '@azu/app-shell';
-import { AzuApp, type PlusBought, type PlusOffer } from '@azu/ui';
+import { FREE_LIMITS, parseCivilDate, unwrap, type PlusOwned } from '@azu/core';
+import { browserAccounts, createPlus, memoryPrefs, type PlusStore } from '@azu/app-shell';
+import { AccountGate, AzuApp, type PlusBought, type PlusOffer } from '@azu/ui';
 import { testApi } from './support.js';
 
 afterEach(cleanup);
@@ -91,6 +91,64 @@ describe('Questline Plus', () => {
     expect(await plus.buy('monthly')).toEqual({ ok: true, value: 'bought' });
     expect((await api.createProject(project('P7'))).ok).toBe(true);
     expect((await api.saveNote({ title: 'Dreams', kind: 'diary' })).ok).toBe(true);
+  });
+
+  it('holds 20 MB of files, 14 weeks of activity and one style until Plus', async () => {
+    const { store } = shop();
+    const plus = createPlus({ store, selling: true, prefs: memoryPrefs(), nowUtc: () => NOW });
+    const { api } = await testApi(NOW, { plus });
+    const p = unwrap(await api.createProject(project('P')));
+    const add = (mb: number) =>
+      api.addFile(
+        { projectId: p.id, role: 'file' },
+        { name: 'a.bin', mime: 'application/zip', bytes: new Uint8Array(mb * 1024 * 1024) },
+      );
+    unwrap(await add(10));
+    unwrap(await add(10));
+    expect(await add(1)).toMatchObject({
+      ok: false,
+      error: { kind: 'plus_needed', what: 'fileBytes', limit: FREE_LIMITS.fileBytes },
+    });
+    // Too big for anyone: Plus is not offered.
+    expect(await add(11)).toMatchObject({ ok: false, error: { kind: 'validation' } });
+    expect(await api.xpHistory()).toHaveLength(98);
+    expect(await api.updateProfile({ style: 'minimal' })).toMatchObject({ code: 'plus_needed' });
+    expect(api.profile().style).toBe('neon');
+
+    await plus.buy('monthly');
+    expect((await add(1)).ok).toBe(true);
+    expect(await api.xpHistory()).toHaveLength(371);
+    expect((await api.updateProfile({ style: 'minimal' })).ok).toBe(true);
+  });
+
+  it('keeps the style of someone whose Plus ended', async () => {
+    const { store, has } = shop();
+    let now = NOW;
+    const plus = createPlus({ store, selling: true, prefs: memoryPrefs(), nowUtc: () => now });
+    await plus.buy('monthly');
+    const { api } = await testApi(NOW, { plus });
+    await api.updateProfile({ style: 'minimal' });
+    has.owned = null;
+    await plus.refresh();
+    now += 8 * DAY;
+    expect(plus.view().state.kind).toBe('free');
+    expect((await api.updateProfile({ style: 'minimal', nickname: 'Neo' })).ok).toBe(true);
+    expect((await api.updateProfile({ style: 'neon' })).ok).toBe(true);
+    expect((await api.updateProfile({ style: 'minimal' })).ok).toBe(false);
+  });
+
+  it('asks for a style in set-up only when both can be picked', async () => {
+    const accounts = browserAccounts(memoryPrefs(), {
+      hasEarlierData: false,
+      restart: () => undefined,
+    });
+    const open = () => undefined;
+    const { unmount } = render(<AccountGate accounts={accounts} onOpen={open} />);
+    expect(await screen.findByText('Pick a style')).toBeTruthy();
+    unmount();
+    render(<AccountGate accounts={accounts} allStyles={false} onOpen={open} />);
+    expect(await screen.findByText('Who are you?')).toBeTruthy();
+    expect(screen.queryByText('Pick a style')).toBeNull();
   });
 
   it('remembers Plus while Google Play is out of reach, and ends it after 7 days', async () => {

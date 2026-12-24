@@ -1,4 +1,5 @@
-import { FREE_LIMITS } from '@azu/core';
+import { FREE_LIMITS, PLUS_LIMITS } from '@azu/core';
+import { fileSize } from '../dates.js';
 import { useNav } from '../navigation.js';
 
 const ASKS = {
@@ -17,6 +18,18 @@ const ASKS = {
   cloudPaused: {
     title: 'Online sync is paused',
     text: 'It goes on where it stopped when you have Plus again. Nothing was deleted, here or online. Sync over your own Wi-Fi stays free.',
+  },
+  files: {
+    title: `Your ${fileSize(FREE_LIMITS.fileBytes)} for files are nearly full`,
+    text: `Plus has room for ${fileSize(PLUS_LIMITS.fileBytes)}. Links take no space and have no limit.`,
+  },
+  style: {
+    title: 'The Minimal style comes with Plus',
+    text: 'Neon is free, in light and in dark.',
+  },
+  agents: {
+    title: 'AI assistants come with Plus',
+    text: 'Everything you can do in the app yourself stays as it is.',
   },
   handwriting: {
     title: 'Turning handwriting into text comes with Plus',

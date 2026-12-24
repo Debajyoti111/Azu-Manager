@@ -1,3 +1,4 @@
+import { ATTACHMENT } from '../entities/attachment.js';
 import type { PlusNeededError } from '../errors.js';
 
 /**
@@ -10,6 +11,14 @@ export interface PlanLimits {
   /** Google Drive, Supabase and Firebase. Wi-Fi sync and backups are free for everyone. */
   readonly cloudSync: boolean;
   readonly handwritingToText: boolean;
+  /** What all files and pictures of a profile may take, in bytes. */
+  readonly fileBytes: number;
+  /** How far back the activity history goes. */
+  readonly historyDays: number;
+  /** Every style of the app; without it Neon, and the one a profile already has. */
+  readonly allStyles: boolean;
+  /** AI assistants using the app. Only the Windows app has them, and Plus is not sold there yet. */
+  readonly agentAccess: boolean;
 }
 
 export const FREE_LIMITS: PlanLimits = {
@@ -17,6 +26,10 @@ export const FREE_LIMITS: PlanLimits = {
   diaries: 1,
   cloudSync: false,
   handwritingToText: false,
+  fileBytes: 20 * 1024 * 1024,
+  historyDays: 14 * 7,
+  allStyles: false,
+  agentAccess: false,
 };
 
 export const PLUS_LIMITS: PlanLimits = {
@@ -24,6 +37,10 @@ export const PLUS_LIMITS: PlanLimits = {
   diaries: Infinity,
   cloudSync: true,
   handwritingToText: true,
+  fileBytes: ATTACHMENT.maxTotal,
+  historyDays: 53 * 7,
+  allStyles: true,
+  agentAccess: true,
 };
 
 /** After Plus ends everything keeps working this long. */
@@ -79,11 +96,17 @@ export function plusState(record: PlusRecord | null, nowUtc: number): PlusState 
 export const limitsOf = (state: PlusState): PlanLimits =>
   state.kind === 'free' ? FREE_LIMITS : PLUS_LIMITS;
 
-/** Null when one more fits. What is over the limit already is never touched. */
+/**
+ * Null when `adding` more fits, or when Plus has no more room either. What is over the limit
+ * already is never touched.
+ */
 export function needsPlus(
   limits: PlanLimits,
-  what: 'projects' | 'diaries',
+  what: PlusNeededError['what'],
   have: number,
+  adding = 1,
 ): PlusNeededError | null {
-  return have < limits[what] ? null : { kind: 'plus_needed', what, limit: limits[what] };
+  return have + adding <= limits[what] || limits[what] >= PLUS_LIMITS[what]
+    ? null
+    : { kind: 'plus_needed', what, limit: limits[what] };
 }

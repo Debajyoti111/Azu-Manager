@@ -30,6 +30,7 @@ export function AccountGate({
   accounts,
   initialAvatar = { kind: 'none' },
   intro = false,
+  allStyles = true,
   startWith,
   onOpen,
 }: {
@@ -37,6 +38,8 @@ export function AccountGate({
   readonly startWith?: string;
   /** The installed apps' opening animation, when this is the first screen. */
   readonly intro?: boolean;
+  /** False leaves new accounts on the free style, without asking. */
+  readonly allStyles?: boolean;
   readonly accounts: AccountsApi;
   /** A picture chosen before accounts existed, offered to the first account. */
   readonly initialAvatar?: AvatarPref;
@@ -162,6 +165,7 @@ export function AccountGate({
         )}
         {view.kind === 'create' && (
           <CreateAccount
+            allStyles={allStyles}
             state={view.state}
             accounts={accounts}
             initialAvatar={view.state.accounts.length === 0 ? initialAvatar : { kind: 'none' }}
@@ -409,9 +413,11 @@ function CreateAccount({
   state,
   accounts,
   initialAvatar,
+  allStyles,
   onCreated,
   onCancel,
 }: {
+  readonly allStyles: boolean;
   readonly state: AccountsState;
   readonly accounts: AccountsApi;
   readonly initialAvatar: AvatarPref;
@@ -419,7 +425,7 @@ function CreateAccount({
   readonly onCancel?: () => void;
 }) {
   const steps: Step[] = [
-    'style',
+    ...(allStyles ? ['style' as const] : []),
     'name',
     'picture',
     ...(accounts.passwords ? ['lock' as const] : []),
@@ -436,7 +442,7 @@ function CreateAccount({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [keyFor, setKeyFor] = useState<string | null>(null);
-  const step = steps[index] ?? 'style';
+  const step = steps[index] ?? 'name';
   // The whole screen previews the chosen style.
   useEffect(() => {
     applyStyle(style);

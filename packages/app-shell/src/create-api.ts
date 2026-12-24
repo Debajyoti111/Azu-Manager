@@ -321,7 +321,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     trash: () => loadTrash(db),
     search: (text) => searchTasks(db, text),
     stats: () => loadStats(db, today()),
-    xpHistory: () => loadXpHistory(db, today()),
+    xpHistory: () => loadXpHistory(db, today(), limits().historyDays),
     task: (id) => loadTaskDetail(db, id, today()),
     createTask: (input) => service.createTask(input),
     updateTask: (id, edit) => service.updateTask(id, edit),
@@ -367,13 +367,19 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
       }
       return logs.saveNote(draft, id);
     },
-    addFile: (owner, { bytes, ...file }) =>
+    async addFile(owner, { bytes, ...file }) {
       // Refused by its size before the work of encoding it.
-      logs.addAttachment(owner, {
+      const tooBig = bytes.length > ATTACHMENT.maxFile;
+      const full = tooBig
+        ? null
+        : needsPlus(limits(), 'fileBytes', await loadFileUsage(db), bytes.length);
+      if (full) return err(full);
+      return logs.addAttachment(owner, {
         ...file,
         size: bytes.length,
-        chunks: bytes.length > ATTACHMENT.maxFile ? [] : base64Parts(bytes),
-      }),
+        chunks: tooBig ? [] : base64Parts(bytes),
+      });
+    },
     fileUsage: () => loadFileUsage(db),
     file: (id) => loadAttachment(db, id),
     async picture(id) {
@@ -430,6 +436,13 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     },
     profile: () => profile,
     async updateProfile(patch) {
+      const { style = profile.style } = patch;
+      if (style !== profile.style && style !== 'neon' && !limits().allStyles)
+        return {
+          ok: false,
+          code: 'plus_needed',
+          message: 'This style is part of Questline Plus.',
+        };
       const r = accounts ? await accounts.update(patch) : ({ ok: true } as const);
       if (r.ok) profile = { ...profile, ...patch };
       return r;
@@ -453,18 +466,30 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     sync: deps.lanSync ? wifiSync(deps.lanSync) : undefined,
     cloud,
     plus: deps.plus,
-    agents: deps.agents ? serveAgents(deps.agents, () => api) : undefined,
+    agents: deps.agents
+      ? serveAgents(
+          deps.agents,
+          () => api,
+          () => limits().agentAccess,
+        )
+      : undefined,
   };
   return api;
 }
 
 /** Runs assistants' calls through `api` and tells the screens when one changed something. */
-function serveAgents(native: AgentNative, api: () => AzuApi): AgentsApi {
+function serveAgents(native: AgentNative, api: () => AzuApi, allowed: () => boolean): AgentsApi {
   const listeners = new Set<() => void>();
   // Deferred a tick: `api` is still being built when this is called.
   void Promise.resolve()
     .then(() =>
       native.serve(async (tool, args, level) => {
+        if (!allowed())
+          return {
+            ok: false,
+            code: 'plus_needed',
+            message: 'AI assistant access is part of Questline Plus.',
+          };
         const outcome = await runAgentTool(api(), tool, args, level);
         if (changesData(tool)) for (const l of listeners) l();
         return outcome;

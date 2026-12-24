@@ -75,6 +75,7 @@ async function start(): Promise<void> {
             initialAvatar={earlierAvatar()}
             {...(target ? { startWith: target.id } : {})}
             intro={!pick}
+            allStyles={plus?.view().limits.allStyles ?? true}
             onOpen={() => {
               boot(false).catch(failed);
             }}
@@ -86,6 +87,17 @@ async function start(): Promise<void> {
   }
   await boot(!pick);
 }
+
+const android = /Android/i.test(navigator.userAgent);
+/** One for the whole app: Plus belongs to the person's Google account, not to a profile. */
+const plus = android
+  ? createPlus({
+      store: playStore,
+      selling: __SELLS_PLUS__,
+      prefs: webviewPrefs,
+      nowUtc: () => systemClock.nowUtcMs(),
+    })
+  : undefined;
 
 /** The picture from before accounts existed (kept in local storage then). */
 function earlierAvatar(): AvatarPref {
@@ -103,7 +115,6 @@ async function boot(intro: boolean): Promise<void> {
   if (!profile) throw new Error('No account is open.');
   const db = tauriExecutor();
   await ensureDeviceState(db, cryptoIds, systemClock);
-  const android = /Android/i.test(navigator.userAgent);
   const plugin = android ? native : createWindowsReminderPlugin(() => systemClock.nowUtcMs());
   const reminders = createReminderSync({
     db,
@@ -116,14 +127,6 @@ async function boot(intro: boolean): Promise<void> {
   const sync = () => {
     void reminders.request();
   };
-  const plus = android
-    ? createPlus({
-        store: playStore,
-        selling: __SELLS_PLUS__,
-        prefs: webviewPrefs,
-        nowUtc: () => systemClock.nowUtcMs(),
-      })
-    : undefined;
   void plus?.refresh();
   const api = createAzuApi({
     db,

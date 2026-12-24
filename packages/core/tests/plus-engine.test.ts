@@ -51,4 +51,11 @@ describe('Questline Plus', () => {
     expect(needsPlus(FREE_LIMITS, 'projects', 8)).not.toBeNull();
     expect(needsPlus(PLUS_LIMITS, 'projects', 800)).toBeNull();
   });
+
+  it('counts files by their size, and never offers Plus to someone who has it', () => {
+    const free = FREE_LIMITS.fileBytes;
+    expect(needsPlus(FREE_LIMITS, 'fileBytes', free - 10, 10)).toBeNull();
+    expect(needsPlus(FREE_LIMITS, 'fileBytes', free - 10, 11)).toMatchObject({ limit: free });
+    expect(needsPlus(PLUS_LIMITS, 'fileBytes', PLUS_LIMITS.fileBytes, 1)).toBeNull();
+  });
 });

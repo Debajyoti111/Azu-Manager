@@ -1,3 +1,5 @@
+import { PLUS_LIMITS } from '@azu/core';
+import { fileSize } from './dates.js';
 import type {
   Attachment,
   AttachmentOwner,
@@ -703,7 +705,7 @@ export interface AzuApi {
   ): Promise<Result<Milestone, DomainError>>;
   /** Stores a file with a project, or a picture in a log or on a project. */
   addFile(owner: AttachmentOwner, file: PickedFile): Promise<Result<Attachment, DomainError>>;
-  /** Bytes used by the files of this profile; the limit is `ATTACHMENT.maxTotal`. */
+  /** Bytes used by the files of this profile; the limit is `PlanLimits.fileBytes`. */
   fileUsage(): Promise<number>;
   /** What is known about a stored file, with its small preview. */
   file(id: EntityId): Promise<Attachment | null>;
@@ -757,6 +759,8 @@ export function errorText(e: DomainError): string {
     case 'range_conflict':
       return e.conflicts.map((c) => c.reason).join(' ');
     case 'plus_needed': {
+      if (e.what === 'fileBytes')
+        return `The free version holds ${fileSize(e.limit)} of files, and this does not fit. Questline Plus holds ${fileSize(PLUS_LIMITS.fileBytes)}.`;
       const what = e.limit === 1 ? { projects: 'project', diaries: 'diary' }[e.what] : e.what;
       return `The free version holds ${String(e.limit)} ${what}. Questline Plus has no limit.`;
     }

@@ -31,7 +31,8 @@ export interface OpenSubtasksError {
 /** The free version holds no more of these; nothing was made. */
 export interface PlusNeededError {
   readonly kind: 'plus_needed';
-  readonly what: 'projects' | 'diaries';
+  readonly what: 'projects' | 'diaries' | 'fileBytes';
+  /** In bytes for `fileBytes`. */
   readonly limit: number;
 }
 

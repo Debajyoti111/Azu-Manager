@@ -12,10 +12,15 @@ One paid tier, sold through Google Play in the Android app. There is no Questlin
 | Diaries | 1 | No limit |
 | Online sync (Drive, Supabase, Firebase) | No | Yes |
 | Handwriting into text | No | Yes |
+| Styles | Neon, light and dark | Neon and Minimal, light and dark |
+| Activity history | 14 weeks | A year, longest run, best day |
+| Files and pictures | 20 MB | 60 MB |
+| AI assistants (Windows app) | No, once Plus is sold on Windows | Yes |
 | Tasks, habits, notes, reminders, Wi-Fi sync, backups, export | Yes | Yes |
 
-- **What is over a limit stays.** Someone with 8 projects and no Plus keeps and edits all 8, but cannot add a ninth. Restoring from Trash, a backup or a sync is never refused.
+- **What is over a limit stays.** Someone with 8 projects and no Plus keeps and edits all 8, but cannot add a ninth. Restoring from Trash, a backup or a sync is never refused. The same goes for files over 20 MB, and a profile that has the Minimal style keeps it until its owner switches away.
 - **When Plus ends** everything works for 7 more days, and each start uploads what is waiting. Then online sync pauses. Nothing is deleted, here or online, and it goes on where it stopped when Plus is back.
+- **AI assistants** connect only to the Windows app, which does not sell Plus, so they are free there today. The Plus screen on Android does not mention them. The check (`agentAccess`) is in place for when Windows sells Plus.
 - **Offline** the last answer from Google Play counts: always for lifetime, 30 days for a subscription.
 - **A free phone and a Windows PC** can still sync over Wi-Fi. The phone does not take part in online sync.
 
