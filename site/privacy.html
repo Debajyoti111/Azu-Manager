@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Questline privacy policy</title>
+    <meta
+      name="description"
+      content="What Questline stores, what leaves your device, how Google Drive data is used, and how to delete it."
+    />
+    <meta name="theme-color" content="#07060f" />
+    <link rel="canonical" href="https://debajyoti111.github.io/Azu-Manager/privacy.html" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="legal.css" />
+  </head>
+  <body>
+    <main class="legal">
+      <a class="brand" href="./">
+        <img src="icon.svg" width="40" height="40" alt="" />
+        <span>Questline</span>
+      </a>
+
+      <h1>Privacy policy</h1>
+      <p class="when">Questline for Windows and Android. In effect from 24 December 2026.</p>
+
+      <p>
+        Questline is a planner for tasks, habits, projects and notes, made by AzuBlazeStudios
+        (“we”). This policy covers the Questline apps for Windows and Android and this website.
+      </p>
+      <p>
+        <strong>In short:</strong> what you write in Questline is stored on your device. We run no
+        server that receives it, so we cannot read it. It leaves your device only through features
+        you choose to use, such as sync, backups or an AI assistant. We show no ads and sell no
+        data. On Android, Google components inside the app send Google some technical data, which is
+        described below.
+      </p>
+
+      <h2 id="device">What is stored on your device</h2>
+      <ul>
+        <li>
+          What you add: tasks, habits, projects, notes, diaries, handwriting, files, pictures,
+          links, reminders, and your progress and XP.
+        </li>
+        <li>
+          Your profile: a username, a nickname, a picture if you choose one, and your settings. You
+          do not need to give your real name or an email address.
+        </li>
+        <li>
+          If you set a password or make a recovery key, only a protected form (an Argon2id hash) is
+          kept, never the password or key itself.
+        </li>
+        <li>
+          If you turn on sync, the sign-in details and keys it needs. They are encrypted with
+          Windows data protection or the Android Keystore.
+        </li>
+        <li>
+          Safety copies the app makes by itself before an update of its database or before a
+          restore. The newest three of each are kept.
+        </li>
+      </ul>
+      <p>
+        A profile password locks the app, but it does not encrypt the database on your device.
+        Someone who can open your device’s files could read it. Use your device’s own screen lock
+        and disk encryption to guard against that.
+      </p>
+      <p>
+        Reminder titles are handed to Windows or Android so that they can be shown on time. They can
+        appear on your lock screen, depending on your device’s settings.
+      </p>
+
+      <h2 id="google">Google user data and Google Drive sync</h2>
+      <p>
+        Google Drive sync is optional and off until you connect a Google account. It keeps your own
+        devices in step by storing an encrypted copy of your profile in your own Google Drive.
+      </p>
+      <h3>What Questline accesses</h3>
+      <ul>
+        <li>
+          <strong>Its own hidden app folder in your Drive.</strong> The only permission Questline
+          asks for is <code>drive.appdata</code>. It cannot see, change or delete any of your other
+          Drive files.
+        </li>
+        <li>
+          <strong>Your Google account’s email address and Drive account ID.</strong> They come from
+          Google Drive when you connect.
+        </li>
+        <li>
+          <strong>A sign-in token</strong> from Google. Questline never sees your Google password.
+        </li>
+      </ul>
+      <h3>How it is used</h3>
+      <p>
+        The folder is used only to upload, download and remove Questline’s own sync files. The email
+        address is used to show which account is connected, and with the account ID to make sure
+        that a profile keeps syncing with the same account. Nothing is used for advertising, for
+        profiling, or to train AI models.
+      </p>
+      <h3>How it is stored and protected</h3>
+      <ul>
+        <li>
+          Your content is encrypted on your device before it is uploaded (XChaCha20-Poly1305) and
+          travels over HTTPS. Google stores it but cannot read it, and neither can we. The key stays
+          on your devices. A copy of the key in your Drive is itself locked with your sync key.
+        </li>
+        <li>
+          Some labels are not encrypted, because the app needs them to find its files: your
+          Questline username, random IDs for the profile and each device, the type and order of each
+          file. Google can also see file sizes and times.
+        </li>
+        <li>
+          Your email address, account ID and, on Windows, the long-lived sign-in token are stored
+          encrypted on your device. On Android, Google Play services looks after the sign-in.
+        </li>
+      </ul>
+      <h3>Who it is shared with</h3>
+      <p>
+        We do not receive your Google user data, and we do not sell it or pass it to anyone. If you
+        add another device over Wi-Fi, your device gives that device the connected email address,
+        account ID and encryption key directly, over an encrypted connection and after you approve
+        it. If you connect an AI assistant, it can read your planner content as described below, but
+        not your Google account details, tokens or keys.
+      </p>
+      <p>
+        Questline’s use and transfer of information received from Google APIs adheres to the
+        <a href="https://developers.google.com/terms/api-services-user-data-policy"
+          >Google API Services User Data Policy</a
+        >, including the Limited Use requirements.
+      </p>
+      <h3>How long it is kept</h3>
+      <p>
+        The encrypted copy stays in your Drive until you delete it. Sync adds new files instead of
+        rewriting old ones, so earlier encrypted versions of something you changed or deleted can
+        stay there too. <a href="#delete">How to delete it</a> is explained below.
+      </p>
+
+      <h2 id="sharing">Other ways data leaves your device</h2>
+      <h3>Sync over Wi-Fi</h3>
+      <p>
+        Two devices on the same network can sync directly after you scan a QR code. The connection
+        is end-to-end encrypted and uses no server. The devices tell each other their device name,
+        your username and a random profile ID.
+      </p>
+      <h3>Your own Supabase or Firebase project</h3>
+      <p>
+        If you set up your own project for sync, Questline sends it the same encrypted copy and
+        unencrypted labels as with Google Drive. The provider also receives the email address you
+        sign in with and, for Firebase, the password you choose for that project. Questline does not
+        store that password. The provider’s own privacy policy applies.
+      </p>
+      <h3>Backups</h3>
+      <p>
+        A backup goes where you save it. It is encrypted if your profile has a password.
+        <strong>Without a password, the backup is not encrypted.</strong> If you save it in a cloud
+        folder, that service receives the file.
+      </p>
+      <h3>AI assistants (Windows only)</h3>
+      <p>
+        You can let an AI assistant on your PC, such as Claude, work with a profile. This is off
+        until you turn it on and add a connection, and you can end it at any time. What the
+        assistant reads, such as your tasks and notes, is then handled by that assistant’s provider
+        under its own terms. Assistants cannot read passwords, keys or the content of attached
+        files.
+      </p>
+      <h3>Links</h3>
+      <p>A link you open from Questline opens in your browser, and that website sees your visit.</p>
+
+      <h2 id="components">Google and Microsoft components</h2>
+      <p>
+        We add no analytics or crash reporting of our own. These parts come from other companies:
+      </p>
+      <ul>
+        <li>
+          <strong>Google ML Kit (Android)</strong> scans the sync QR code and turns handwriting into
+          text. Both happen on your device: camera images and handwriting are not sent to Google or
+          to us, and camera images are not saved. The first time you convert handwriting, a language
+          model is downloaded from Google. ML Kit also sends Google data for diagnostics and usage
+          analytics: device model and Android version, app name and version, an ID for this
+          installation, performance figures, error codes, the size of the input, which features were
+          used and the handwriting language. Google lists it in its
+          <a href="https://developers.google.com/ml-kit/android-data-disclosure"
+            >ML Kit data disclosure</a
+          >. We do not receive this data, and Questline has no switch for it.
+        </li>
+        <li>
+          <strong>Google Play services (Android)</strong> handles the Google sign-in for Drive sync.
+        </li>
+        <li>
+          <strong>Microsoft Edge WebView2 (Windows) and Android System WebView</strong> draw the
+          app’s screens. Microsoft and Google may collect diagnostic data through them. Your
+          device’s diagnostic settings control part of it. See
+          <a href="https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy"
+            >Microsoft’s explanation for WebView2</a
+          >.
+        </li>
+        <li>
+          <strong>App stores.</strong> If you install Questline from Google Play or the Microsoft
+          Store, the store handles your download under its own policy and may give us install and
+          crash statistics. We do not use them to identify you.
+        </li>
+      </ul>
+      <p>Any service your device connects to can see your IP address.</p>
+
+      <h2 id="permissions">Android permissions</h2>
+      <ul>
+        <li><strong>Camera:</strong> only to scan the sync QR code.</li>
+        <li>
+          <strong>Notifications, alarms, full-screen alerts, vibration, run at start-up:</strong> to
+          show your reminders on time, also after a restart.
+        </li>
+        <li>
+          <strong>Internet:</strong> for sync, Google sign-in and the handwriting model, and used by
+          the Google components above.
+        </li>
+      </ul>
+      <p>Questline does not ask for your location, contacts, microphone or phone calls.</p>
+
+      <h2 id="delete">How to delete your data</h2>
+      <h3>One item</h3>
+      <p>
+        Deleted items go to the Trash in the app. Files and pictures are erased the first time you
+        open the app after 30 days. Other items, such as tasks and notes, currently stay in the
+        profile’s database until you delete the profile.
+      </p>
+      <h3>A whole profile</h3>
+      <p>
+        Use <strong>Delete profile</strong> in the app. It removes the profile and its content from
+        that device. It does not remove online copies, backups you saved elsewhere, or data on your
+        other devices. The titles of reminders already handed to the system can stay until you open
+        another profile or uninstall the app.
+      </p>
+      <h3>Everything on a device</h3>
+      <p>
+        On Android, uninstall Questline. On Windows, tick the option to delete the application data
+        when you uninstall. If you did not, delete the folder <code>com.azulul.azu</code> in both
+        <code>%APPDATA%</code> and <code>%LOCALAPPDATA%</code>.
+      </p>
+      <h3>The copy in Google Drive</h3>
+      <p>
+        Questline has no button that deletes only the online copy. You can delete it in Google
+        Drive:
+      </p>
+      <ol>
+        <li>
+          In Questline, disconnect Google Drive sync on each device, so that nothing is uploaded
+          again.
+        </li>
+        <li>On a computer, open <a href="https://drive.google.com">drive.google.com</a>.</li>
+        <li>Open <strong>Settings</strong>, then <strong>Manage apps</strong>.</li>
+        <li>
+          Next to Questline, open <strong>Options</strong> and choose
+          <strong>Delete hidden app data</strong>.
+        </li>
+        <li>
+          To take away Questline’s access as well, choose <strong>Disconnect from Drive</strong>
+          there, or remove Questline at
+          <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>.
+        </li>
+      </ol>
+      <p>
+        Disconnecting in Questline removes the sign-in and keys from that device. It does not delete
+        the copy in Drive or withdraw the permission you gave at Google.
+      </p>
+      <h3>Supabase or Firebase</h3>
+      <p>Delete the data, or the whole project, in that provider’s dashboard.</p>
+
+      <h2 id="website">This website</h2>
+      <p>
+        This site sets no cookies and has no analytics. It remembers in your browser whether you
+        turned animations off. It is hosted by GitHub, which also serves the downloads. The home
+        page asks GitHub for the newest version. GitHub receives your IP address and handles it
+        under the
+        <a
+          href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+          >GitHub privacy statement</a
+        >. Bug reports on GitHub are public, so leave personal data out of them.
+      </p>
+
+      <h2 id="rights">Your choices and rights</h2>
+      <p>
+        You can see, change, export and delete your data in the app yourself. Because we do not have
+        it, we cannot look it up, restore it or delete it for you. If you email us, we receive your
+        address and message, use them only to answer you, and delete them if you ask.
+      </p>
+
+      <h2 id="children">Children</h2>
+      <p>Questline is a general planner and is not aimed at children under 13.</p>
+
+      <h2 id="changes">Changes</h2>
+      <p>
+        If this policy changes, the new version appears here with a new date. If Questline starts to
+        use Google user data in a new way, we will tell you in the app and ask first. Earlier
+        versions can be seen in the
+        <a href="https://github.com/Debajyoti111/Azu-Manager/commits/main/site/privacy.html"
+          >public history of this page</a
+        >.
+      </p>
+
+      <h2 id="contact">Contact</h2>
+      <p>
+        AzuBlazeStudios,
+        <a href="mailto:debajyotidhar120@gmail.com">debajyotidhar120@gmail.com</a>
+      </p>
+
+      <nav class="legal-nav" aria-label="Site">
+        <a href="./">Questline home</a>
+        <a href="privacy.html">Privacy policy</a>
+        <a href="terms.html">Terms of service</a>
+      </nav>
+    </main>
+  </body>
+</html>
