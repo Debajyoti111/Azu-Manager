@@ -48,6 +48,8 @@ jobs:
         with:
           name: azu-manager-windows
           path: apps/desktop-mobile/src-tauri/target/release/azu-manager.exe
+          # A private repository on GitHub Free has 500 MB for all kept files.
+          retention-days: 1
 
   rust:
     runs-on: ubuntu-latest
@@ -101,4 +103,4 @@ jobs:
         with:
           name: azu-debug-apk
           path: apps/desktop-mobile/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-          retention-days: 14
+          retention-days: 1
