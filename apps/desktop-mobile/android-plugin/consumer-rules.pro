@@ -10,3 +10,8 @@
 -keep class com.google.android.gms.internal.mlkit_common.** { *; }
 -keep class com.google.android.gms.internal.mlkit_vision_digital_ink.** { *; }
 -keep class com.google.firebase.components.** { *; }
+# digital-ink-recognition brings in WorkManager, which starts with the app and creates its Room
+# database and input mergers by reflection. Full-mode R8 drops their constructors, and the app
+# then crashes before its first screen (seen in release builds only).
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class * extends androidx.work.InputMerger { <init>(); }
