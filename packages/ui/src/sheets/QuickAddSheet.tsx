@@ -4,6 +4,7 @@ import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { Icon } from '../components/Icon.js';
 import { Sheet } from '../components/Sheet.js';
+import { NotesField } from '../ink/NotesField.js';
 import {
   emptyWhen,
   ProjectFields,
@@ -248,17 +249,12 @@ export function QuickAddSheet({
             }}
           />
 
-          <label className="azu-field">
-            <span>Notes (optional)</span>
-            <textarea
-              className="azu-input"
-              rows={2}
-              value={description}
-              onChange={(e) => {
-                setDescription(e.target.value);
-              }}
-            />
-          </label>
+          <NotesField
+            label="Notes (optional)"
+            rows={2}
+            value={description}
+            onChange={setDescription}
+          />
         </div>
         {error && (
           <p className="azu-error" role="alert">

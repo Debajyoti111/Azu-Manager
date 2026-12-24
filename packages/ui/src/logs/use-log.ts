@@ -28,6 +28,8 @@ interface Pending {
   read: (() => RichBlock[]) | null;
   dirty: boolean;
   timer: ReturnType<typeof setTimeout> | undefined;
+  /** Stores an open handwritten sheet, which only then becomes a part of the text. */
+  settle: (() => Promise<void>) | null;
   saves: Promise<void>;
 }
 
@@ -48,6 +50,7 @@ export function useLog(note: Note | null, start: Omit<NoteDraft, 'title'>) {
     read: null,
     dirty: false,
     timer: undefined,
+    settle: null,
     saves: Promise.resolve(),
   });
   // What a new log starts as; later renders do not change it.
@@ -83,8 +86,8 @@ export function useLog(note: Note | null, start: Omit<NoteDraft, 'title'>) {
     }
   }, [api]);
 
-  /** Stores what is waiting. Resolves the log's id, or undefined when nothing was written. */
-  const flush = useCallback(async (): Promise<EntityId | undefined> => {
+  /** Stores the text as it is, without an open handwritten sheet. */
+  const save = useCallback(async (): Promise<EntityId | undefined> => {
     const n = now.current;
     clearTimeout(n.timer);
     n.saves = n.saves.then(() => (n.dirty ? write() : undefined));
@@ -92,15 +95,22 @@ export function useLog(note: Note | null, start: Omit<NoteDraft, 'title'>) {
     return n.id;
   }, [write]);
 
+  /** Stores what is waiting. Resolves the log's id, or undefined when nothing was written. */
+  const flush = useCallback(async (): Promise<EntityId | undefined> => {
+    await now.current.settle?.();
+    return save();
+  }, [save]);
+
   const touch = useCallback(
     (afterMs = SAVE_AFTER_MS) => {
       const n = now.current;
       n.dirty = true;
       setState({ kind: 'editing' });
       clearTimeout(n.timer);
-      n.timer = setTimeout(() => void flush(), afterMs);
+      // Not with the open sheet: each time that one is stored makes a new picture.
+      n.timer = setTimeout(() => void save(), afterMs);
     },
-    [flush],
+    [save],
   );
 
   useEffect(() => {
@@ -149,20 +159,30 @@ export function useLog(note: Note | null, start: Omit<NoteDraft, 'title'>) {
       [touch],
     ),
     /** True when nothing typed here would be lost by showing another version. */
-    isClean: useCallback(() => !now.current.dirty, []),
+    isClean: useCallback(() => !now.current.dirty && now.current.settle === null, []),
+    /** The editor holds an open handwritten sheet; null when all of it is stored. */
+    holdInk: useCallback((settle: (() => Promise<void>) | null) => {
+      now.current.settle = settle;
+      if (settle) setState({ kind: 'editing' });
+    }, []),
+    /** False when the open sheet could not be stored, so leaving now would lose it. */
+    settle: useCallback(async (): Promise<boolean> => {
+      await now.current.settle?.();
+      return now.current.settle === null;
+    }, []),
     storePicture: useCallback(
       async (file: PickedFile): Promise<{ readonly id: EntityId } | string> => {
         // A picture belongs to a stored log.
         if (now.current.id === undefined) {
           now.current.dirty = true;
-          await flush();
+          await save();
         }
         const { id } = now.current;
         if (id === undefined) return 'The picture could not be added. Try again.';
         const r = await api.addFile({ noteId: id, role: 'inline' }, file);
         return r.ok ? { id: r.value.id } : errorText(r.error);
       },
-      [api, flush],
+      [api, save],
     ),
   };
 }

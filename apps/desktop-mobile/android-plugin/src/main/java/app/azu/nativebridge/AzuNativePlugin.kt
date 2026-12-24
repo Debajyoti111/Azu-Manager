@@ -35,6 +35,7 @@ import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import java.io.FileNotFoundException
+import org.json.JSONArray
 
 private const val NOTIFICATIONS = "notifications"
 private const val CAMERA = "camera"
@@ -76,6 +77,15 @@ class OpenLinkArgs {
 @InvokeArg
 class ShareArgs {
   var text: String? = null
+}
+
+@InvokeArg
+class HandwritingArgs {
+  /** A BCP 47 tag, such as en-IN. */
+  var language: String? = null
+
+  /** Written lines, each its strokes, each x and y in turn. */
+  var lines: List<List<List<Float>>> = emptyList()
 }
 
 @InvokeArg
@@ -285,6 +295,28 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
     }
     activity.startActivity(Intent.createChooser(send, null))
     invoke.resolve()
+  }
+
+  /** Downloads what is needed to read a language by hand, unless it is there already. */
+  @Command
+  fun prepareHandwriting(invoke: Invoke) {
+    val language = invoke.parseArgs(HandwritingArgs::class.java).language ?: "en-US"
+    Handwriting.prepare(language)
+      .addOnSuccessListener { invoke.resolve() }
+      .addOnFailureListener { e -> invoke.reject("the handwriting model could not be downloaded", "download", e) }
+  }
+
+  /** What is written, as text. Runs on the device. */
+  @Command
+  fun readHandwriting(invoke: Invoke) {
+    val args = invoke.parseArgs(HandwritingArgs::class.java)
+    try {
+      Handwriting.read(args.lines, args.language ?: "en-US")
+        .addOnSuccessListener { lines -> invoke.resolve(JSObject().put("lines", JSONArray(lines))) }
+        .addOnFailureListener { e -> invoke.reject("the handwriting could not be read", "unreadable", e) }
+    } catch (e: IllegalArgumentException) {
+      invoke.reject(e.message, "invalid")
+    }
   }
 
   private fun packageUri(): Uri = Uri.parse("package:${ctx.packageName}")

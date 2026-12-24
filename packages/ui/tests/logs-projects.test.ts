@@ -2,14 +2,27 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseMarkdown, toMarkdown } from '@azu/core';
 import { roadShare } from '../src/projects/groups.js';
+import { Fragment, Slice } from 'prosemirror-model';
 import { EditorState } from 'prosemirror-state';
 import { toBlocks, toDoc } from '../src/logs/convert.js';
 import { makeRoom } from '../src/logs/room.js';
+import { schema } from '../src/logs/schema.js';
 
 /** What a note becomes when it is opened in the editor and saved without a change. */
 const reopened = (md: string) => toMarkdown(toBlocks(toDoc(parseMarkdown(md))));
 
 describe('the editor', () => {
+  it('leaves a handwritten sheet out of the text until it is stored', () => {
+    const doc = toDoc(parseMarkdown('Before'));
+    const { picture } = schema.nodes;
+    const withSheet = (attrs: Record<string, string>) =>
+      toMarkdown(
+        toBlocks(doc.replace(0, 0, new Slice(Fragment.from(picture.create(attrs)), 0, 0))),
+      );
+    expect(withSheet({ draft: 'one' })).toBe(toMarkdown(toBlocks(doc)));
+    expect(withSheet({ draft: 'one', attachmentId: 'abc' })).toContain('(azu:abc)');
+  });
+
   it('never lets in more than one log can store, and always lets text go', () => {
     fc.assert(
       fc.property(

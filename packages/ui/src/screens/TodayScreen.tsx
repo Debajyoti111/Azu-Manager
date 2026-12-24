@@ -98,7 +98,7 @@ export function TodayScreen() {
   }, [picked, realToday, mapOpen]);
   const backup = useData((a) => a.backups?.status() ?? Promise.resolve(null), 'backup-status');
   const ready = data.state === 'ready' ? data.data : null;
-  const wide = useWide();
+  const wide = useWide(960);
   const projects = useData((a) => a.projects(), 'projects');
   const projectNames = new Map(
     projects.state === 'ready' ? projects.data.map((p) => [p.project.id, p.project.title]) : [],

@@ -88,8 +88,13 @@ const listBlock = (n: Node): ListBlock => ({
   })),
 });
 
+/** A sheet with no picture yet has nothing to keep. */
+const isDraft = (n: Node) =>
+  n.type === nodes.picture && n.attrs['attachmentId'] === null && n.attrs['url'] === null;
+
 export function toBlocks(doc: Node): RichBlock[] {
-  return children(doc).map((n): RichBlock => {
+  const kept = children(doc).filter((n) => !isDraft(n));
+  return kept.map((n): RichBlock => {
     switch (n.type) {
       case nodes.heading:
         return { type: 'heading', level: n.attrs['level'] as 1 | 2 | 3, spans: spansOf(n) };

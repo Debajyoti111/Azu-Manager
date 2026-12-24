@@ -8,6 +8,7 @@ import { Loading } from '../components/Screen.js';
 import { Sheet } from '../components/Sheet.js';
 import { useToast } from '../components/UndoToast.js';
 import { RemindersSection } from './RemindersSection.js';
+import { NotesField } from '../ink/NotesField.js';
 import { ProjectFields, scheduleFrom, WhenFields, whenFrom, type WhenForm } from './task-form.js';
 
 interface Form {
@@ -152,17 +153,14 @@ function EditorForm({
 
       <ProjectFields projectId={form.projectId} milestoneId={form.milestoneId} onChange={set} />
 
-      <label className="azu-field">
-        <span>Notes</span>
-        <textarea
-          className="azu-input"
-          rows={3}
-          value={form.description}
-          onChange={(e) => {
-            set({ description: e.target.value });
-          }}
-        />
-      </label>
+      <NotesField
+        label="Notes"
+        rows={3}
+        value={form.description}
+        onChange={(description) => {
+          set({ description });
+        }}
+      />
 
       {!habit && (
         <fieldset className="azu-field">

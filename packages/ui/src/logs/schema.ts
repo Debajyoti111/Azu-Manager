@@ -46,12 +46,20 @@ export const schema = new Schema({
       toDOM: () => ['pre', ['code', 0]],
     },
     divider: { group: 'block', parseDOM: [{ tag: 'hr' }], toDOM: () => ['hr'] },
-    /** `attachmentId` or `url`, never both. Pictures inside a pasted page are left out. */
+    /**
+     * `attachmentId` or `url`, never both. With neither it is a handwritten sheet that is not
+     * stored yet; `draft` tells such sheets apart. Pictures inside a pasted page are left out.
+     */
     picture: {
       group: 'block',
       atom: true,
       draggable: false,
-      attrs: { attachmentId: { default: null }, url: { default: null }, caption: { default: '' } },
+      attrs: {
+        attachmentId: { default: null },
+        url: { default: null },
+        caption: { default: '' },
+        draft: { default: null },
+      },
       toDOM: (n) => ['figure', String(n.attrs['caption'])],
     },
     bullet: {

@@ -28,6 +28,8 @@ Each update is signed with the same key, so it installs over the old version and
 - Google Drive sync is not ready ("coming soon" in Settings). Use backups to move data.
 - Files in a project and pictures in logs: 10 MB each, 60 MB for one profile. Add a link for anything larger.
 - Beta 10 stores new kinds of data. Update all your devices: one on beta 9 stops downloading until it is updated, and cannot open a beta 10 backup. Nothing is lost while it waits.
+- Handwriting: turning it into text inside the app works on Android only and downloads about 20 MB the first time. Kept handwriting cannot be searched. Beta 10 shows it as a picture.
+- There is no iPad app yet.
 - No app lock yet.
 - Some phones (Xiaomi, Samsung and others) stop background apps. If reminders are late, allow Questline to run in the background in the phone's battery settings.
 - If you forget an account password, that account's data cannot be recovered. Make backups.
