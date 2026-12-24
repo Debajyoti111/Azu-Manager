@@ -1,20 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { type Ink, type InkStroke } from '@azu/core';
 import type { HandwritingApi } from '../api.js';
+import { PlusAsk } from '../plus/PlusAsk.js';
+import { useLimits } from '../plus/use-plus.js';
 import { InkSurface } from './InkSurface.js';
 import { NOT_READY, prepareReading, readInk } from './read.js';
 
 /** A pause this long means that the word or the line is finished. */
 const PAUSE_MS = 900;
 
-/** A strip to write on; what is written there becomes ordinary text and the strip clears. */
-export function PenToText({
-  handwriting,
-  onText,
-}: {
+interface Props {
   readonly handwriting: HandwritingApi;
   readonly onText: (text: string) => void;
-}) {
+}
+
+/** A strip to write on; what is written there becomes ordinary text and the strip clears. */
+export function PenToText(props: Props) {
+  return useLimits().handwritingToText ? <Strip {...props} /> : <PlusAsk what="handwriting" />;
+}
+
+function Strip({ handwriting, onText }: Props) {
   const [ready, setReady] = useState<'preparing' | 'ready' | 'failed'>('preparing');
   const [tries, setTries] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);

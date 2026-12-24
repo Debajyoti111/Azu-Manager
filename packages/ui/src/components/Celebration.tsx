@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icon.js';
 
-interface Reward {
-  readonly kind: 'level' | 'sweep';
+export interface Reward {
+  readonly kind: 'level' | 'sweep' | 'plus';
   readonly title: string;
   readonly text: string;
   readonly level: number;

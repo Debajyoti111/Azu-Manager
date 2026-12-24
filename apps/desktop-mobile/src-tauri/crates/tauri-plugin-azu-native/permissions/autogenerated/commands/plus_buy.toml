@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-plus-buy"
+description = "Enables the plus_buy command without any pre-configured scope."
+commands.allow = ["plus_buy"]
+
+[[permission]]
+identifier = "deny-plus-buy"
+description = "Denies the plus_buy command without any pre-configured scope."
+commands.deny = ["plus_buy"]

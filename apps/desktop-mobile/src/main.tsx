@@ -6,6 +6,7 @@ import '@azu/ui/azu.css';
 import './opening.css';
 import {
   createAzuApi,
+  createPlus,
   createReminderSync,
   cryptoIds,
   defaultDayStartsAt,
@@ -21,6 +22,7 @@ import {
   androidNotifications,
   native,
   nativeOutside,
+  playStore,
 } from './adapters/native.js';
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
@@ -114,6 +116,15 @@ async function boot(intro: boolean): Promise<void> {
   const sync = () => {
     void reminders.request();
   };
+  const plus = android
+    ? createPlus({
+        store: playStore,
+        selling: __SELLS_PLUS__,
+        prefs: webviewPrefs,
+        nowUtc: () => systemClock.nowUtcMs(),
+      })
+    : undefined;
+  void plus?.refresh();
   const api = createAzuApi({
     db,
     clock: systemClock,
@@ -129,6 +140,7 @@ async function boot(intro: boolean): Promise<void> {
     cloud: tauriCloud,
     notifications: android ? androidNotifications : windowsNotifications,
     ...(android ? { device: androidDevice, handwriting: androidHandwriting } : {}),
+    ...(plus ? { plus } : {}),
     ...(/Windows/.test(navigator.userAgent) ? { agents: tauriAgents } : {}),
   });
   autoBackupIfDue(Date.now()).catch((e: unknown) => {
@@ -141,6 +153,8 @@ async function boot(intro: boolean): Promise<void> {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     sync();
+    // A gift code or a cancelled plan is dealt with in Google Play, outside the app.
+    void plus?.refresh();
     // Coming back to the app counts as opening it: look for other devices' changes.
     void api.cloud?.check();
   });

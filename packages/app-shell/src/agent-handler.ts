@@ -59,6 +59,8 @@ function unwrap<T>(r: Result<T, DomainError>): T {
       throw new Refused('not_found', `There is no ${e.entity} with id ${e.id}.`);
     case 'range_conflict':
       throw invalid(e.conflicts.map((c) => c.reason).join('; '));
+    case 'plus_needed':
+      throw new Refused('plus_needed', `The free version holds ${String(e.limit)} ${e.what}.`);
     case 'open_subtasks':
       throw new Refused(
         'open_subtasks',

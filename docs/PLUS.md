@@ -1,0 +1,57 @@
+# Questline Plus
+
+One paid tier, sold through Google Play in the Android app. There is no Questline server: Google Play knows which Google account bought it, signs that answer, and the app checks the signature. Windows and the web have nothing to buy and no limits.
+
+## What is in it
+
+`packages/core/src/engines/plus-engine.ts` holds the whole table (`FREE_LIMITS`, `PLUS_LIMITS`). Change a limit there and the checks follow. The list on the Plus screen is in `packages/ui/src/plus/PlusScreen.tsx`.
+
+| | Free | Plus |
+| :--- | :--- | :--- |
+| Projects | 5 | No limit |
+| Diaries | 1 | No limit |
+| Online sync (Drive, Supabase, Firebase) | No | Yes |
+| Handwriting into text | No | Yes |
+| Tasks, habits, notes, reminders, Wi-Fi sync, backups, export | Yes | Yes |
+
+- **What is over a limit stays.** Someone with 8 projects and no Plus keeps and edits all 8, but cannot add a ninth. Restoring from Trash, a backup or a sync is never refused.
+- **When Plus ends** everything works for 7 more days, and each start uploads what is waiting. Then online sync pauses. Nothing is deleted, here or online, and it goes on where it stopped when Plus is back.
+- **Offline** the last answer from Google Play counts: always for lifetime, 30 days for a subscription.
+- **A free phone and a Windows PC** can still sync over Wi-Fi. The phone does not take part in online sync.
+
+A check inside an app can be removed by someone who rebuilds it. That is accepted: the alternative is a server.
+
+## Two kinds of Android build
+
+| | Beta (GitHub) | Google Play |
+| :--- | :--- | :--- |
+| Command | `npm run android:release:apk` | `npm run android:release:play` |
+| `AZU_PLAY_LICENSE_KEY` | Not set | Set |
+| Plus | Everything is free. Profile, **Try Questline Plus** shows the paid version with pretend payments | On sale |
+
+## Set up Google Play (once)
+
+1. In [Play Console](https://play.google.com/console), create the app with the package name `com.azulul.azu`, and set up a payments profile so that Google can pay you.
+2. Copy the licence key: **Monetize with Play**, **Monetization setup**, **Licensing**. It is public, not a secret. In GitHub add it as a repository *variable* named `PLAY_LICENSE_KEY` (Settings, Secrets and variables, Actions, Variables).
+3. Push a version tag. The release run then also makes `google-play-bundle`, an `.aab` file. Upload it to **Internal testing**.
+4. Create the products. The ids must match exactly, and Google never lets you reuse or rename one.
+   - **Subscription** `questline_plus`, with two auto-renewing base plans: `monthly` (1 month, $2.99) and `quarterly` (3 months, $5.99).
+   - **One-time product** `questline_plus_lifetime`, $19.99.
+   - Activate each of them.
+5. Google signs the Play version with its own key, so Google Drive sign-in needs one more Android OAuth client in Google Cloud: package `com.azulul.azu`, with the SHA-1 of the **app signing key** shown in Play Console.
+
+## Test without paying
+
+**Without Google Play:** in any beta, open Profile, turn on **Preview the paid version** and buy a plan. No money moves. The buttons there show the app on the free version, on the day a plan ends and a week later.
+
+**The real purchase, as yourself:** in Play Console open **Settings**, **License testing**, and add your own Gmail address. On a phone signed in with that address, Google's payment sheet offers a "Test card, always approves". Nothing is charged. A monthly plan then renews every 5 minutes and a 3-month plan every 10, six times at most, so you can watch one end. To buy lifetime again, refund and revoke the test order in Play Console first.
+
+**Beta testers:** give them lifetime for free with promo codes. In Play Console create a promotion for `questline_plus_lifetime`, up to 500 codes every quarter. They open the Plus screen, choose **Use a gift code** and enter it. The code gives them the real product, so it comes back on every device they sign in to.
+
+## Where the code is
+
+- `packages/core/src/engines/plus-engine.ts`: limits, the 7 days, offline rules.
+- `packages/app-shell/src/plus.ts`: keeps the last answer from the store; the pretend shop.
+- `packages/app-shell/src/create-api.ts`, `cloud-sync.ts`: where limits are enforced.
+- `packages/ui/src/plus/`: the Plus screen, the profile card and "this needs Plus".
+- `apps/desktop-mobile/android-plugin/.../Billing.kt`: Google Play Billing.

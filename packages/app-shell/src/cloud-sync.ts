@@ -239,6 +239,11 @@ export function createCloudSync(deps: {
   /** How other devices' notes name this one. */
   readonly deviceLabel: DeviceLabel;
   readonly timers?: Timers;
+  /**
+   * Whether this person may sync online (Questline Plus). `ending`: still yes, so what is
+   * waiting goes up at every start. `no` reads and sends nothing, and changes nothing either.
+   */
+  readonly access?: () => 'yes' | 'ending' | 'no';
 }): CloudSyncApi & {
   start(): Promise<void>;
   noteLocalChange(): void;
@@ -250,6 +255,12 @@ export function createCloudSync(deps: {
       clearTimeout(h as ReturnType<typeof setTimeout>);
     },
   };
+  const access = deps.access ?? (() => 'yes' as const);
+  /** Everything that moves data stops here; signing out and looking do not. */
+  const locked = (): Extract<AccountResult, { ok: false }> | null =>
+    access() === 'no'
+      ? { ok: false, code: 'plus_needed', message: 'Online sync is part of Questline Plus.' }
+      : null;
   const autoKey = `azu.cloud.auto.${deps.profileKey}`;
   const lastKey = `azu.cloud.last.${deps.profileKey}`;
   const movedKey = `azu.cloud.moving.${deps.profileKey}`;
@@ -473,6 +484,8 @@ export function createCloudSync(deps: {
     return exclusive(async (): Promise<AccountResult> => {
       if (current().state !== 'ready')
         return { ok: false, code: 'not_ready', message: 'Connect sync first.' };
+      const no = locked();
+      if (no) return no;
       patch({ syncing: true });
       try {
         if (withUpload) await upload();
@@ -526,6 +539,8 @@ export function createCloudSync(deps: {
     secret: string | null,
     password?: string,
   ): Promise<ValueResult<CloudUnlocked>> {
+    const no = locked();
+    if (no) return no;
     pulled = null;
     takingOver = false;
     try {
@@ -555,6 +570,8 @@ export function createCloudSync(deps: {
   }
 
   async function finish(choice: SyncChoice): Promise<AccountResult> {
+    const no = locked();
+    if (no) return no;
     const batches = pulled;
     if (!batches) return { ok: false, code: 'not_ready', message: 'Enter the code again.' };
     if (damaged && choice !== 'keep_this') return { ok: false, ...unreadable(where()) };
@@ -677,6 +694,8 @@ export function createCloudSync(deps: {
     step: () => Promise<ValueResult<CloudMoveStep>>,
   ): Promise<ValueResult<CloudMoveStep>> {
     return exclusive(async () => {
+      const no = locked();
+      if (no) return no;
       if (!movingTo) return { ok: false, code: 'not_ready', message: 'Sign in again first.' };
       try {
         return await step();
@@ -729,7 +748,7 @@ export function createCloudSync(deps: {
         show({ state: 'unavailable' });
         return;
       }
-      if (current().state === 'ready') await exchange(false);
+      if (current().state === 'ready') await exchange(access() === 'ending');
     },
     async check() {
       if (current().state === 'ready') await exchange(false);
@@ -757,6 +776,8 @@ export function createCloudSync(deps: {
       patch({ note: null });
     },
     async connect() {
+      const no = locked();
+      if (no) return no;
       try {
         connectingTo = 'drive';
         return await signedIn(await wire.connect());
@@ -765,6 +786,8 @@ export function createCloudSync(deps: {
       }
     },
     async connectProject(project, email, secret, create) {
+      const no = locked();
+      if (no) return no;
       try {
         connectingTo = project.provider;
         const connected = await wire.connectProject(project, email, secret, create);
@@ -840,6 +863,9 @@ export function createCloudSync(deps: {
         }
       }),
     async replaceExposedKey(anyway = false) {
+      // It empties the online copy before it uploads again.
+      const no = locked();
+      if (no) return no;
       try {
         const stopped = await exclusive(async (): Promise<AccountResult | null> => {
           // Replacing wipes the store: what only the other devices wrote comes here first.

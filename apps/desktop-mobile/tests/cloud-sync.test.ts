@@ -139,6 +139,7 @@ async function device(
   seed: number,
   label: 'phone' | 'PC' = 'PC',
   start: 'disconnected' | 'joined' = 'disconnected',
+  access?: () => 'yes' | 'ending' | 'no',
 ) {
   const env = await testApi(undefined, { seed });
   const t = manualTimers();
@@ -150,6 +151,7 @@ async function device(
     profileKey: 'p',
     deviceLabel: label,
     timers: t.timers,
+    ...(access ? { access } : {}),
   });
   await sync.start();
   const titles = () =>
@@ -184,6 +186,51 @@ async function device(
 }
 
 describe('cloud sync', () => {
+  it('pauses without Plus, touches nothing, and goes on where it stopped', async () => {
+    const cloud = fakeCloud();
+    let access: 'yes' | 'ending' | 'no' = 'yes';
+    const phone = await device(cloud, 1, 'phone', 'disconnected', () => access);
+    const pc = await device(cloud, 2);
+    await phone.join('merge');
+    await pc.join('merge');
+    access = 'no';
+    await phone.add('Written while paused');
+    await pc.add('From the PC');
+    await pc.sync.syncNow();
+    const before = { calls: cloud.calls.length, size: cloud.size() };
+    for (const refused of [
+      await phone.sync.syncNow(),
+      await phone.sync.connect(),
+      await phone.sync.finish('keep_this'),
+      // Would empty the online copy first.
+      await phone.sync.replaceExposedKey(true),
+    ])
+      expect(refused).toMatchObject({ ok: false, code: 'plus_needed' });
+    await phone.sync.check();
+    await phone.sync.start();
+    expect({ calls: cloud.calls.length, size: cloud.size() }).toEqual(before);
+    expect(phone.titles()).toEqual(['Written while paused']);
+
+    access = 'yes';
+    expect(await phone.sync.syncNow()).toEqual({ ok: true });
+    await pc.sync.check();
+    expect(phone.titles()).toEqual(['From the PC', 'Written while paused']);
+    expect(pc.titles()).toEqual(['From the PC', 'Written while paused']);
+  });
+
+  it('uploads what is waiting at a start while Plus is ending', async () => {
+    const cloud = fakeCloud();
+    let access: 'yes' | 'ending' = 'yes';
+    const phone = await device(cloud, 1, 'phone', 'disconnected', () => access);
+    await phone.join('merge');
+    await phone.add('Last words');
+    await phone.sync.start();
+    const before = cloud.size();
+    access = 'ending';
+    await phone.sync.start();
+    expect(cloud.size()).toBeGreaterThan(before);
+  });
+
   it('never takes an unlinked profile for a signed-in one', async () => {
     const env = await testApi();
     const wire = fakeCloud().wire('disconnected');

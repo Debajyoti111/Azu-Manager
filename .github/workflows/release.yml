@@ -121,6 +121,25 @@ jobs:
           name: release-android
           path: out/Questline.apk
           retention-days: 7
+      # The build that sells Questline Plus (docs/PLUS.md). Runs only once the repository variable
+      # with the app's public licence key exists. Kept as a workflow artifact for upload in Play
+      # Console, not published on the release.
+      - name: Google Play bundle
+        if: vars.PLAY_LICENSE_KEY != ''
+        run: npm run android:release:play
+        env:
+          AZU_PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
+          AZU_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AZU_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          AZU_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          AZU_GOOGLE_ANDROID_CLIENT_ID: 602712182425-61nmhe8th23sj7ttu8be50qdj0oto394.apps.googleusercontent.com
+      - uses: actions/upload-artifact@v4
+        if: vars.PLAY_LICENSE_KEY != ''
+        with:
+          name: google-play-bundle
+          path: apps/desktop-mobile/src-tauri/gen/android/app/build/outputs/bundle/**/*.aab
+          if-no-files-found: error
+          retention-days: 30
 
   publish:
     needs: [windows, android]

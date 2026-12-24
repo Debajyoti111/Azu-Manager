@@ -2,6 +2,7 @@ import { useEffect, useState, type SyntheticEvent } from 'react';
 import type { CloudProject, CloudSyncApi, CloudView } from '../api.js';
 import { useConfirm } from '../components/Confirm.js';
 import { useApp } from '../context.js';
+import { useLimits } from '../plus/use-plus.js';
 import { providerName, useCloudView } from './cloud-view.js';
 import { PasswordFirst } from './PasswordFirst.js';
 import {
@@ -21,6 +22,7 @@ export function DeveloperSection() {
 function DeveloperPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
   const { api } = useApp();
   const confirm = useConfirm();
+  const { cloudSync } = useLimits();
   const view = useCloudView(cloud);
   const [on, setOn] = useState(() => api.developerOptions());
   if (view.state === 'loading' || view.state === 'unavailable') return null;
@@ -60,7 +62,9 @@ function DeveloperPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
           }}
         />
       </label>
-      {on ? (
+      {on && !cloudSync ? (
+        <p className="azu-muted">Syncing with your own storage comes with Questline Plus.</p>
+      ) : on ? (
         <ProjectForm
           key={view.project ? JSON.stringify(view.project) : 'none'}
           cloud={cloud}
@@ -69,7 +73,8 @@ function DeveloperPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
       ) : (
         // The switch only hides the form: a storage in use keeps syncing.
         view.project &&
-        view.state === 'ready' && (
+        view.state === 'ready' &&
+        cloudSync && (
           <p className="azu-muted">
             Still syncing with {providerName(view.provider)}. To stop, use Disconnect in the sync
             section above.

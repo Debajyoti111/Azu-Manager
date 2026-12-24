@@ -1,7 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { FiringEvent } from '@azu/storage-sqlite';
-import type { DeviceApi, DeviceInfo, HandwritingApi, NotificationsApi } from '@azu/ui';
-import type { MirrorEntry, OutsidePort } from '@azu/app-shell';
+import type {
+  DeviceApi,
+  DeviceInfo,
+  HandwritingApi,
+  NotificationsApi,
+  PlusBought,
+  PlusOffer,
+} from '@azu/ui';
+import type { MirrorEntry, OutsidePort, PlusStore } from '@azu/app-shell';
 
 export type { MirrorEntry } from '@azu/app-shell';
 
@@ -92,6 +99,38 @@ export const androidHandwriting: HandwritingApi = {
         invoke<{ lines: string[] }>('plugin:azu-native|read_handwriting', { lines, language }),
       )
     ).lines,
+};
+
+const PLAY_MS = 20_000;
+
+/** Google Play's payments. `buy` waits for a person, so it has no time limit. */
+export const playStore: PlusStore = {
+  offers: async () =>
+    (await within(PLAY_MS, invoke<{ offers: PlusOffer[] }>('plugin:azu-native|plus_offers')))
+      .offers,
+  owned: async () => {
+    const o = await within(
+      PLAY_MS,
+      invoke<{ lifetime: boolean; subscribed: boolean; renews: boolean; pending: boolean }>(
+        'plugin:azu-native|plus_owned',
+      ),
+    );
+    return {
+      owned:
+        o.lifetime || o.subscribed
+          ? { lifetime: o.lifetime, subscription: o.subscribed ? { renews: o.renews } : null }
+          : null,
+      pending: o.pending,
+    };
+  },
+  buy: async (plan) =>
+    (await invoke<{ outcome: PlusBought }>('plugin:azu-native|plus_buy', { plan })).outcome,
+  manage: async () => {
+    await invoke('plugin:azu-native|plus_manage');
+  },
+  redeem: async (code) => {
+    await invoke('plugin:azu-native|plus_redeem', { code });
+  },
 };
 
 /** Links open in the system browser; Rust reads a stored file itself and shows the picker. */

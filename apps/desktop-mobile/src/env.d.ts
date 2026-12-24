@@ -7,3 +7,6 @@ interface ImportMetaEnv {
 
 /** package.json version, injected by vite.config.ts. */
 declare const __APP_VERSION__: string;
+
+/** True in the Google Play build, where Questline Plus is on sale. */
+declare const __SELLS_PLUS__: boolean;

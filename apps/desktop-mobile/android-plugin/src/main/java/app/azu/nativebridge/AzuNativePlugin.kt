@@ -89,6 +89,15 @@ class HandwritingArgs {
 }
 
 @InvokeArg
+class PlusArgs {
+  /** monthly, quarterly or lifetime. */
+  var plan: String? = null
+
+  /** A gift code to redeem. */
+  var code: String? = null
+}
+
+@InvokeArg
 class EntryArg {
   lateinit var firingKey: String
   var fireAtUtc: Long = 0
@@ -343,6 +352,81 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
       invoke.reject("no browser is installed", "unsupported")
     }
   }
+
+  // ---- Questline Plus (docs/PLUS.md) ----
+
+  private val billing by lazy { Billing(ctx) }
+
+  @Command
+  fun plusOffers(invoke: Invoke) = billing.offers { found ->
+    found.fold(
+      { offers ->
+        val list = offers.map { o ->
+          JSObject()
+            .put("plan", o.plan)
+            .put("price", o.price)
+            .put("micros", o.micros)
+            .put("currency", o.currency)
+            .put("renews", o.renews)
+        }
+        invoke.resolve(JSObject().put("offers", JSONArray(list)))
+      },
+      { e -> rejectBilling(invoke, e) },
+    )
+  }
+
+  @Command
+  fun plusOwned(invoke: Invoke) = billing.owned { answer ->
+    answer.fold(
+      { o ->
+        invoke.resolve(
+          JSObject()
+            .put("lifetime", o.lifetime)
+            .put("subscribed", o.subscribed)
+            .put("renews", o.renews)
+            .put("pending", o.pending),
+        )
+      },
+      { e -> rejectBilling(invoke, e) },
+    )
+  }
+
+  @Command
+  fun plusBuy(invoke: Invoke) {
+    val plan = invoke.parseArgs(PlusArgs::class.java).plan ?: return invoke.reject("missing plan", "invalid")
+    billing.buy(activity, plan) { r ->
+      r.fold({ outcome -> invoke.resolve(JSObject().put("outcome", outcome)) }, { e -> rejectBilling(invoke, e) })
+    }
+  }
+
+  /** Google Play's page for changing or cancelling the subscription. */
+  @Command
+  fun plusManage(invoke: Invoke) = openPlay(
+    invoke,
+    Uri.parse("https://play.google.com/store/account/subscriptions").buildUpon()
+      .appendQueryParameter("sku", Billing.SUBSCRIPTION)
+      .appendQueryParameter("package", ctx.packageName)
+      .build(),
+  )
+
+  @Command
+  fun plusRedeem(invoke: Invoke) {
+    val code = invoke.parseArgs(PlusArgs::class.java).code.orEmpty()
+    if (code.length !in 1..64) return invoke.reject("not a code", "invalid")
+    openPlay(invoke, Uri.parse("https://play.google.com/redeem").buildUpon().appendQueryParameter("code", code).build())
+  }
+
+  private fun openPlay(invoke: Invoke, page: Uri) {
+    try {
+      activity.startActivity(Intent(Intent.ACTION_VIEW, page))
+      invoke.resolve()
+    } catch (e: android.content.ActivityNotFoundException) {
+      invoke.reject("Google Play is not on this device", "unavailable")
+    }
+  }
+
+  private fun rejectBilling(invoke: Invoke, e: Throwable) =
+    invoke.reject(e.message, (e as? Billing.Failure)?.code ?: "store")
 
   // ---- Documents and the backup folder (called from Rust only) ----
 
