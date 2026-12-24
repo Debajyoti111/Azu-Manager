@@ -12,3 +12,5 @@ opencode.jsonc
 apps/desktop-mobile/src-tauri
 dist-types
 android-plugin
+# Google checks this file byte for byte.
+site/googlef26f49e6af69b4f3.html
