@@ -2,200 +2,494 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Questline · Closed beta</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src https://api.github.com; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Questline: level up your day</title>
     <meta
       name="description"
-      content="Download the Questline closed beta for Windows and Android. Tasks, habits, projects and notes with XP and streaks."
+      content="Tasks, habits, projects and diaries on one line that lights up as you go. Download the free Questline beta for Windows and Android."
     />
+    <meta property="og:title" content="Questline: level up your day" />
+    <meta
+      property="og:description"
+      content="Tasks, habits, projects and diaries on one line that lights up as you go. Free beta for Windows and Android."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://debajyoti111.github.io/Azu-Manager/" />
+    <meta
+      property="og:image"
+      content="https://debajyoti111.github.io/Azu-Manager/shots/share.jpg"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#07060f" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Oxanium:wght@400;500;600&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="fonts/orbitron-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
     <link rel="stylesheet" href="style.css" />
+    <script type="module" src="js/main.js"></script>
   </head>
   <body>
     <a class="skip" href="#download">Skip to download</a>
-    <div class="wrap">
-      <header class="top">
-        <a class="brand" href="#" aria-label="Questline home">
-          <img src="icon.svg" width="40" height="40" alt="" />
-          <span>QUESTLINE</span>
-        </a>
-        <nav aria-label="Page">
-          <a href="#download">Download</a>
-          <a href="#install">How to install</a>
-          <a href="#faq">FAQ</a>
-          <a href="https://github.com/Debajyoti111/Azu-Manager">GitHub</a>
-        </nav>
-      </header>
+    <canvas id="world" aria-hidden="true"></canvas>
+    <canvas id="fx" aria-hidden="true"></canvas>
 
-      <main>
-        <section class="hero">
-          <div class="hero-text">
-            <span class="badge">Closed beta</span>
-            <h1>Level up your day.</h1>
-            <p class="lead">
-              Tasks, habits, projects and notes in one app that rewards you with XP and streaks.
-              Your data stays on your device.
-            </p>
-            <div class="actions">
-              <a class="btn btn-cyan" href="#download">Get the beta</a>
-              <a class="btn btn-ghost" href="#install">How to install</a>
-            </div>
-          </div>
-          <div class="hero-art" aria-hidden="true">
-            <div class="phone">
-              <div class="phone-head">
-                <span class="phone-title">Today</span><span class="lv">Lv 7</span>
-              </div>
-              <div class="xp">
-                <span class="muted">Daily progress</span>
-                <div class="bar"><div class="fill"></div></div>
-                <span>340 / 500 XP</span>
-              </div>
-              <ul class="tasks">
-                <li><i class="c"></i>Morning run<small>7:00</small></li>
-                <li><i class="m"></i>Read 20 pages<small>9:30</small></li>
-                <li><i class="c"></i>Ship landing page<small>14:00</small></li>
-                <li><i class="v"></i>Journal<small>22:00</small></li>
-              </ul>
-              <div class="fab">
-                <svg width="22" height="22" viewBox="0 0 22 22">
-                  <path
-                    d="M11 3v16M3 11h16"
-                    stroke="#1a0616"
-                    stroke-width="2.6"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </div>
-            </div>
-          </div>
-        </section>
+    <header class="top">
+      <a class="brand" href="#top" aria-label="Questline, back to the top">
+        <img src="icon.svg" width="40" height="40" alt="" />
+        <span>Questline</span>
+      </a>
+      <button class="chip" id="motion" type="button" aria-pressed="true" hidden>
+        <span class="chip-dot"></span><span class="chip-text">Animations on</span>
+      </button>
+      <div class="hud" id="hud" hidden>
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <circle class="hud-track" cx="24" cy="24" r="20" pathLength="1" />
+          <circle class="hud-fill" cx="24" cy="24" r="20" pathLength="1" />
+        </svg>
+        <span class="hud-level" id="level">1</span>
+        <span class="hud-xp"><b id="xp">0</b> XP</span>
+      </div>
+      <a class="btn small" href="#download">Download</a>
+    </header>
 
-        <section id="download" class="block">
-          <h2>Download</h2>
-          <div class="grid">
-            <article class="card card-cyan">
-              <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
-                <path
-                  d="M5 9l12-2v12H5zM19 6.7L35 4v15H19zM5 21h12v12L5 31zM19 21h16v15l-16-2.7z"
-                  fill="none"
-                  stroke="#22e6ff"
-                  stroke-width="2"
-                  stroke-linejoin="round"
-                />
-              </svg>
-              <h3>Windows</h3>
-              <p>Windows 10 or 11, 64-bit. Installs for your user only, no admin rights needed.</p>
-              <span class="muted small">Questline-Setup.exe</span>
-              <a
-                class="btn btn-cyan"
-                href="https://github.com/Debajyoti111/Azu-Manager/releases/latest/download/Questline-Setup.exe"
-                >Download for Windows</a
-              >
-            </article>
-            <article class="card card-pink">
-              <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
-                <rect
-                  x="10"
-                  y="4"
-                  width="20"
-                  height="32"
-                  rx="4"
-                  fill="none"
-                  stroke="#ff4fd8"
-                  stroke-width="2"
-                />
-                <path d="M17 31h6" stroke="#ff4fd8" stroke-width="2" stroke-linecap="round" />
-              </svg>
-              <h3>Android</h3>
-              <p>
-                Android 10 or newer. Install the APK directly; no Play Store needed for the beta.
-              </p>
-              <span class="muted small">Questline.apk</span>
-              <a
-                class="btn btn-pink"
-                href="https://github.com/Debajyoti111/Azu-Manager/releases/latest/download/Questline.apk"
-                >Download APK</a
-              >
-            </article>
-          </div>
-          <p class="muted small">
-            All versions and release notes are on
-            <a href="https://github.com/Debajyoti111/Azu-Manager/releases">GitHub Releases</a>.
+    <main id="top">
+      <section class="hero" data-stop data-dim="1" data-sun="0.42">
+        <div class="hero-text">
+          <h1 data-letters>Level up your day</h1>
+          <p class="lead">
+            Tasks, habits, projects and diaries sit on one line. Finish something and the line
+            lights up, you earn XP, and tomorrow is easier to start.
           </p>
-        </section>
+          <div class="actions" id="hero-actions">
+            <a
+              class="btn cyan"
+              data-os="windows"
+              href="https://github.com/Debajyoti111/Azu-Manager/releases/latest/download/Questline-Setup.exe"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 5.5l7-1V11H3zM12 4.2L21 3v8h-9zM3 13h7v6.5l-7-1zM12 13h9v8l-9-1.2z" />
+              </svg>
+              Get it for Windows</a
+            >
+            <a
+              class="btn pink"
+              data-os="android"
+              href="https://github.com/Debajyoti111/Azu-Manager/releases/latest/download/Questline.apk"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 2h10v20H7zM9 5h6v12H9zM11 18.5h2v1.5h-2z" fill-rule="evenodd" />
+              </svg>
+              Get it for Android</a
+            >
+          </div>
+          <p class="fine">Free while in beta. No sign-up.</p>
+        </div>
 
-        <section id="install" class="block">
-          <h2>How to install</h2>
-          <div class="grid">
-            <div class="steps">
-              <h3 class="cyan">Windows</h3>
-              <ol>
-                <li>Download Questline-Setup.exe and open it.</li>
+        <div class="hero-phone">
+          <div class="phone" id="phone">
+            <div class="phone-in">
+              <div class="p-head">
+                <strong>Today</strong>
+                <span class="p-dial" id="dial"><b id="dial-n">0/4</b></span>
+              </div>
+              <p class="p-goal" id="goal">4 to go for a <em>daily sweep</em></p>
+              <ul class="line" id="quests">
                 <li>
-                  If Windows says “Windows protected your PC”, choose <b>More info</b>, then
+                  <button type="button" aria-pressed="false">
+                    Morning run<small>07:00</small>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" aria-pressed="false">
+                    Reply to Jonas<small>09:30</small>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" aria-pressed="false">
+                    Read 20 pages<small>Habit</small>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" aria-pressed="false">
+                    Find an app that sticks<small>Today</small>
+                  </button>
+                </li>
+              </ul>
+              <p class="p-hint" id="hint">Go on, tick one</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="day" id="day" data-stop data-dim="0.95" data-sun="0">
+        <div class="day-stage">
+          <div class="day-copy">
+            <h2 data-letters>Your day is one line</h2>
+            <p>
+              Tasks and habits sit on it in order. Finish one and the light runs on to the next.
+            </p>
+          </div>
+          <div class="clock" id="clock" aria-hidden="true">07:00</div>
+          <ol class="flight" id="flight">
+            <li><b>Morning run</b><span>Habit</span><time>07:00</time></li>
+            <li><b>Reply to Jonas</b><span>Inbox</span><time>09:30</time></li>
+            <li><b>Design the hero</b><span>Launch the portfolio</span><time>11:00</time></li>
+            <li>
+              <b>Build the project grid</b><span>Launch the portfolio</span><time>14:00</time>
+            </li>
+            <li><b>Practice guitar</b><span>Habit</span><time>18:30</time></li>
+            <li><b>Book the race</b><span>Half marathon</span><time>20:00</time></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="habits" id="habits" data-stop data-dim="0.55" data-sun="-0.3">
+        <div class="wrap">
+          <div class="split">
+            <h2 data-letters>Charge the week</h2>
+            <p>
+              Drag across the days. Every habit in the app has a line like this one, and a day off
+              never breaks it.
+            </p>
+          </div>
+          <div class="week" id="week" role="group" aria-label="A week of a habit">
+            <button type="button" aria-pressed="false"><span>Mon</span></button>
+            <button type="button" aria-pressed="false"><span>Tue</span></button>
+            <button type="button" aria-pressed="false"><span>Wed</span></button>
+            <i class="rest"><span>Off</span></i>
+            <button type="button" aria-pressed="false"><span>Fri</span></button>
+            <button type="button" aria-pressed="false"><span>Sat</span></button>
+            <button type="button" aria-pressed="false"><span>Sun</span></button>
+          </div>
+          <canvas
+            class="heat"
+            id="heat"
+            role="img"
+            aria-label="Half a year of habits drawn as blocks, taller on fuller days"
+          ></canvas>
+          <p class="heat-note" id="heat-note">Half a year, one block for each day you showed up.</p>
+        </div>
+      </section>
+
+      <section class="projects" id="projects" data-stop data-dim="0.6" data-sun="0.3">
+        <div class="wrap">
+          <div class="split">
+            <h2 data-letters>Throw it in Done</h2>
+            <p>
+              A project keeps its board, milestones, files, links and logs in one place. Grab a card
+              and fling it.
+            </p>
+          </div>
+          <div class="road" aria-hidden="true">
+            <svg viewBox="0 0 1200 120" preserveAspectRatio="none">
+              <path d="M0 60C120 60 130 92 240 92S420 28 540 28 720 92 840 92 1000 40 1200 40" />
+              <path
+                id="road-lit"
+                pathLength="1"
+                d="M0 60C120 60 130 92 240 92S420 28 540 28 720 92 840 92 1000 40 1200 40"
+              />
+            </svg>
+          </div>
+          <div class="board" id="board">
+            <div class="col">
+              <h3>To do</h3>
+              <button type="button" class="card">Buy the domain<small>Tue 29 Dec</small></button>
+              <button type="button" class="card">
+                Ask Mira for feedback<small>Sun 27 Dec</small>
+              </button>
+            </div>
+            <div class="col">
+              <h3>Doing</h3>
+              <button type="button" class="card">
+                Build the project grid<small>2 of 3 steps</small>
+              </button>
+              <button type="button" class="card">
+                Record a walkthrough<small>Sat 26 Dec</small>
+              </button>
+            </div>
+            <div class="col done">
+              <h3>Done</h3>
+            </div>
+          </div>
+          <p class="sr" role="status" id="board-say"></p>
+        </div>
+      </section>
+
+      <section class="logs" id="logs" data-stop data-dim="0.5" data-sun="-0.4">
+        <div class="wrap logs-grid">
+          <div class="logs-copy">
+            <h2 data-letters>Write it down</h2>
+            <p>
+              Notes and diaries live next to your tasks. Type, or take a pen and keep your own
+              handwriting.
+            </p>
+          </div>
+          <div class="book-side">
+            <div class="book" id="book" aria-label="A diary with four pages" role="group">
+              <div class="leaf">
+                <div class="page front cover"><strong>Everyday</strong><span>4 pages</span></div>
+                <div class="page back">
+                  <h3><b>21</b> Monday</h3>
+                  <p>Rest day. Soup, a film, early night.</p>
+                </div>
+              </div>
+              <div class="leaf">
+                <div class="page front">
+                  <h3><b>22</b> Tuesday</h3>
+                  <p>Guitar: the bridge is clean at 90 bpm. Try 100 tomorrow.</p>
+                </div>
+                <div class="page back">
+                  <h3><b>23</b> Wednesday</h3>
+                  <p>Finished the hero and it finally moves the way I pictured it.</p>
+                </div>
+              </div>
+              <div class="leaf">
+                <div class="page front">
+                  <h3><b>24</b> Thursday</h3>
+                  <p>Ran before sunrise. Cold hands, clear head. The river path was empty.</p>
+                </div>
+                <div class="page back cover"></div>
+              </div>
+            </div>
+            <div class="book-nav">
+              <button type="button" class="chip" id="page-back">Page back</button>
+              <button type="button" class="chip" id="page-next">Turn the page</button>
+            </div>
+          </div>
+          <div class="ink-side">
+            <div class="ink">
+              <canvas id="ink" role="img" aria-label="A sheet you can draw on"></canvas>
+              <span class="ink-hint" id="ink-hint">Draw here</span>
+            </div>
+            <div class="ink-tools">
+              <button
+                type="button"
+                class="pen c1"
+                aria-pressed="true"
+                aria-label="Cyan ink"
+              ></button>
+              <button
+                type="button"
+                class="pen c2"
+                aria-pressed="false"
+                aria-label="Pink ink"
+              ></button>
+              <button
+                type="button"
+                class="pen c3"
+                aria-pressed="false"
+                aria-label="Gold ink"
+              ></button>
+              <button type="button" class="chip" id="ink-clear">Blow it away</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="devices" id="devices" data-stop data-dim="0.6" data-sun="0">
+        <div class="dev-scroll">
+          <div class="dev-stage">
+            <h2 data-letters>One quest, every screen</h2>
+            <div class="rig" id="rig">
+              <figure class="dev pc">
+                <div class="screen" id="wipe">
+                  <img
+                    src="shots/pc-dark.webp"
+                    width="1440"
+                    height="900"
+                    loading="lazy"
+                    alt="Questline on a PC: today's tasks on a line, with progress and activity beside it"
+                  />
+                  <img
+                    class="over"
+                    src="shots/pc-light.webp"
+                    width="1440"
+                    height="900"
+                    loading="lazy"
+                    alt=""
+                  />
+                  <i class="wipe-bar"></i>
+                </div>
+              </figure>
+              <figure class="dev tablet">
+                <div class="screen">
+                  <img
+                    src="shots/tablet.webp"
+                    width="900"
+                    height="1295"
+                    loading="lazy"
+                    alt="A project on a tablet, with its milestones drawn as a road"
+                  />
+                </div>
+              </figure>
+              <figure class="dev mobile">
+                <div class="screen">
+                  <img
+                    src="shots/phone.webp"
+                    width="600"
+                    height="1298"
+                    loading="lazy"
+                    alt="Habits on a phone, each with its week"
+                  />
+                </div>
+              </figure>
+            </div>
+            <label class="wipe-ctl"
+              ><span>Dark</span
+              ><input
+                type="range"
+                id="wipe-in"
+                min="0"
+                max="100"
+                value="38"
+                aria-label="Show the light theme"
+              /><span>Light</span></label
+            >
+          </div>
+          <div class="dev-run"></div>
+        </div>
+        <ul class="facts wrap">
+          <li>
+            <h3>Works offline</h3>
+            <p>Everything is stored on your device, so it opens at once, on a plane too.</p>
+          </li>
+          <li>
+            <h3>No account online</h3>
+            <p>Pick a name and start. We never ask for an email address.</p>
+          </li>
+          <li>
+            <h3>Sync if you want it</h3>
+            <p>
+              Move data between devices over Wi-Fi, or keep an encrypted copy in your own Google
+              Drive.
+            </p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="download" id="download" data-stop data-dim="0.9" data-sun="0">
+        <div class="wrap">
+          <h2 data-letters>Start your line</h2>
+          <p class="run" id="run">Pick your device. The download starts right away.</p>
+          <div class="gates" id="gates">
+            <a
+              class="gate cyan"
+              data-os="windows"
+              href="https://github.com/Debajyoti111/Azu-Manager/releases/latest/download/Questline-Setup.exe"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 5.5l7-1V11H3zM12 4.2L21 3v8h-9zM3 13h7v6.5l-7-1zM12 13h9v8l-9-1.2z" />
+              </svg>
+              <span class="gate-name">Windows</span>
+              <span class="gate-need">Windows 10 or 11, 64-bit</span>
+              <span class="gate-go">Download for Windows</span>
+              <span class="gate-size" data-size="Questline-Setup.exe"></span>
+            </a>
+            <a
+              class="gate pink"
+              data-os="android"
+              href="https://github.com/Debajyoti111/Azu-Manager/releases/latest/download/Questline.apk"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 2h10v20H7zM9 5h6v12H9zM11 18.5h2v1.5h-2z" fill-rule="evenodd" />
+              </svg>
+              <span class="gate-name">Android</span>
+              <span class="gate-need">Phones and tablets, Android 10 or newer</span>
+              <span class="gate-go">Download for Android</span>
+              <span class="gate-size" data-size="Questline.apk"></span>
+            </a>
+          </div>
+          <p class="fine">
+            There is no iPhone, iPad or Mac version yet.
+            <a href="https://github.com/Debajyoti111/Azu-Manager/releases"
+              >All versions and release notes</a
+            >
+          </p>
+        </div>
+      </section>
+
+      <div class="ground">
+        <section class="wrap" id="install">
+          <h2>After the download</h2>
+          <div class="steps">
+            <div data-steps="windows">
+              <h3>On Windows</h3>
+              <ol class="line plain">
+                <li>Open Questline-Setup.exe.</li>
+                <li>
+                  If Windows says it protected your PC, choose <b>More info</b>, then
                   <b>Run anyway</b>. The beta is not code-signed yet.
                 </li>
-                <li>Follow the installer. It takes a few seconds.</li>
-                <li>Open Questline from the Start menu and create your profile.</li>
+                <li>Follow the installer. It needs no admin rights.</li>
+                <li>Open Questline from the Start menu.</li>
               </ol>
             </div>
-            <div class="steps steps-pink">
-              <h3 class="pink">Android</h3>
-              <ol>
-                <li>Download Questline.apk on your phone.</li>
-                <li>Open it. If asked, allow your browser or Files app to install unknown apps.</li>
+            <div data-steps="android">
+              <h3>On Android</h3>
+              <ol class="line plain pink">
+                <li>Open Questline.apk on your phone or tablet.</li>
+                <li>If asked, allow your browser or Files app to install unknown apps.</li>
                 <li>
-                  Tap <b>Install</b>. If Play Protect warns you, choose <b>Install anyway</b>.
+                  Tap <b>Install</b>. If Play Protect warns you, open <b>More details</b> and choose
+                  <b>Install anyway</b>.
                 </li>
-                <li>Open Questline and create your profile.</li>
+                <li>Allow notifications, so reminders can ring.</li>
               </ol>
             </div>
           </div>
         </section>
 
-        <section id="faq" class="block">
-          <h2>FAQ</h2>
-          <div class="grid faq">
-            <div>
-              <h3>Is it free?</h3>
-              <p>Yes. The beta is free for invited testers.</p>
-            </div>
-            <div>
-              <h3>Where is my data stored?</h3>
+        <section class="wrap faq" id="faq">
+          <h2>Questions</h2>
+          <div>
+            <details>
+              <summary>Is it free?</summary>
+              <p>Yes, the beta is free.</p>
+            </details>
+            <details>
+              <summary>Where is my data?</summary>
               <p>
-                On your device only. Nothing is sent to a server. Each profile has its own database.
+                On your device. If you turn on sync, an encrypted copy goes to your own Google
+                Drive.
               </p>
-            </div>
-            <div>
-              <h3>Why the security warning?</h3>
+            </details>
+            <details>
+              <summary>Why does my device warn me?</summary>
               <p>
-                Beta builds are not signed with a paid certificate yet. The source is open on
-                GitHub.
+                The beta comes straight from GitHub, not from a store, and the Windows installer has
+                no paid certificate yet. The source code is public, so anyone can check it.
               </p>
-            </div>
-            <div>
-              <h3>How do I update?</h3>
+            </details>
+            <details>
+              <summary>How do I update?</summary>
               <p>
-                Download the newest version from this page and install it over the old one. Your
-                data stays.
+                Download the newest version here and install it over the old one. Your data stays.
+                Make a backup first, as you should with any beta.
               </p>
-            </div>
+            </details>
+            <details>
+              <summary>Do I lose XP when I miss a day?</summary>
+              <p>Never. You only earn it.</p>
+            </details>
           </div>
         </section>
-      </main>
 
-      <footer class="foot">
-        <span>Questline · closed beta</span>
-        <a href="https://github.com/Debajyoti111/Azu-Manager/issues">Report a bug</a>
-      </footer>
-    </div>
+        <footer class="wrap foot">
+          <p class="wordmark" data-letters>QUESTLINE</p>
+          <p>
+            <a href="https://github.com/Debajyoti111/Azu-Manager">Source code</a>
+            <a href="https://github.com/Debajyoti111/Azu-Manager/issues">Report a bug</a>
+          </p>
+        </footer>
+      </div>
+    </main>
+
+    <div class="reward" id="reward" role="status" aria-live="polite"></div>
   </body>
 </html>
