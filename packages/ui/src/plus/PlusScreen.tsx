@@ -1,16 +1,16 @@
 import { useEffect, useState, type SyntheticEvent } from 'react';
 import { FREE_LIMITS, PLUS_LIMITS, type PlusState } from '@azu/core';
-import type { AccountResult, PlusApi, PlusOffer, PlusPlan, PlusView } from '../api.js';
+import type { AccountResult, PlusApi, PlusView } from '../api.js';
 import { Celebration, type Reward } from '../components/Celebration.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { Loading, Screen } from '../components/Screen.js';
 import { useApp } from '../context.js';
 import { fileSize } from '../dates.js';
 import { useNav } from '../navigation.js';
+import { SITE } from '../site.js';
 import { PlusRoad } from './PlusRoad.js';
 import { usePlus } from './use-plus.js';
 
-const SITE = 'https://debajyoti111.github.io/Questline';
 const REWARD_MS = 2600;
 
 /** What Plus adds in the app that sells it. AI assistants are left out: they need Windows. */
@@ -52,44 +52,10 @@ const PERKS: readonly { icon: IconName; title: string; text: string }[] = [
   },
 ];
 
-const PLAN_NAMES: Record<PlusPlan, string> = {
-  quarterly: '3 months',
-  lifetime: 'Lifetime',
-  monthly: 'Monthly',
-};
-const ORDER: readonly PlusPlan[] = ['quarterly', 'lifetime', 'monthly'];
-
-const money = (micros: number, currency: string): string =>
-  new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(micros / 1_000_000);
-
 export const dayText = (utc: number): string =>
   new Date(utc).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 
-function planText(o: PlusOffer): string {
-  if (o.plan === 'lifetime') return 'Pay once, yours for good';
-  if (o.plan === 'monthly') return o.renews ? 'Renews every month' : 'One month, paid once';
-  return `${money(o.micros / 3, o.currency)} a month`;
-}
-
-/** What 3 months save against paying monthly, in whole percent; null when they save nothing. */
-export function saving(offers: readonly PlusOffer[]): number | null {
-  const month = offers.find((o) => o.plan === 'monthly');
-  const quarter = offers.find((o) => o.plan === 'quarterly');
-  if (!month || quarter?.currency !== month.currency) return null;
-  const share = Math.floor((1 - quarter.micros / (3 * month.micros)) * 100);
-  return share > 0 ? share : null;
-}
-
-/** Said beside the button, before anyone pays. */
-function terms(o: PlusOffer): string {
-  if (o.plan === 'lifetime') return 'One payment. No subscription.';
-  const every = o.plan === 'monthly' ? 'month' : '3 months';
-  return o.renews
-    ? `${o.price} every ${every} until you cancel. Cancel any time in Google Play.`
-    : `One payment for ${o.plan === 'monthly' ? 'one month' : every}. It does not renew.`;
-}
-
-/** Questline Plus: what it adds and the plans, or, for someone who has it, their plan. */
+/** Questline Plus: what it adds and what it costs, or thanks for someone who has it. */
 export function PlusScreen() {
   const nav = useNav();
   const { plus } = useApp().api;
@@ -129,7 +95,7 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
       </div>
       {view.pretend && (
         <p className="azu-callout" role="note">
-          Trying it out. These are example prices, and nothing is charged.
+          Trying it out. This is an example price, and nothing is charged.
         </p>
       )}
       {view.pending && (
@@ -150,10 +116,7 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
           </li>
         ))}
       </ul>
-      {member && <Mine plus={plus} state={state} />}
-      {!(member && state.lifetime) && (
-        <Plans plus={plus} member={member} onMessage={setMessage} onBought={thank} />
-      )}
+      {!member && <Buy plus={plus} onMessage={setMessage} onBought={thank} />}
       {message && (
         <p className="azu-plus-message" role="status">
           {message}
@@ -168,87 +131,35 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
 function lead(state: PlusState): string {
   switch (state.kind) {
     case 'plus':
-      return state.lifetime
-        ? 'You have Plus for life. Thank you for backing Questline.'
-        : 'You have Plus. Thank you for backing Questline.';
+      return 'You have Plus for life. Thank you for backing Questline.';
     case 'grace':
-      return `Your plan has ended. Everything keeps working until ${dayText(state.untilUtc)}. After that online sync pauses, and nothing is deleted.`;
+      return `Google Play no longer shows your purchase, for example after a refund. Everything keeps working until ${dayText(state.untilUtc)}. After that online sync pauses, and nothing is deleted.`;
     case 'free':
       return state.lapsed
-        ? 'Your plan has ended. All your projects and notes are still here, and you can go on editing them.'
+        ? 'Google Play no longer shows your purchase. All your projects and notes are still here, and you can go on editing them.'
         : 'Questline stays free for everyday use. Plus is for bigger plans and more devices.';
   }
 }
 
-function Mine({
+function Buy({
   plus,
-  state,
-}: {
-  readonly plus: PlusApi;
-  readonly state: Extract<PlusState, { kind: 'plus' }>;
-}) {
-  const [error, setError] = useState<string | null>(null);
-  const { lifetime, subscription } = state;
-  if (!subscription) return null;
-  const twice = lifetime && subscription.renews;
-  return (
-    <div className={twice ? 'azu-callout' : 'azu-plus-mine'} role={twice ? 'note' : undefined}>
-      <p>
-        {twice
-          ? 'Your earlier plan still renews. You no longer need it, so cancel it in Google Play.'
-          : subscription.renews
-            ? 'Your plan renews by itself.'
-            : 'Your plan is cancelled. Plus stays on until the time you paid for runs out.'}
-      </p>
-      <button
-        type="button"
-        className="azu-outline-button"
-        onClick={() => {
-          void plus.manage().then((r) => {
-            setError(r.ok ? null : r.message);
-          });
-        }}
-      >
-        Manage in Google Play
-      </button>
-      {error && (
-        <p className="azu-error" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function Plans({
-  plus,
-  member,
   onMessage,
   onBought,
 }: {
   readonly plus: PlusApi;
-  /** Has a subscription: only lifetime is still of use. */
-  readonly member: boolean;
   readonly onMessage: (text: string | null) => void;
   readonly onBought: (text: string) => void;
 }) {
-  const [offers, setOffers] = useState<readonly PlusOffer[] | null>(null);
+  const [price, setPrice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
-  const [picked, setPicked] = useState<PlusPlan>('quarterly');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    void plus.offers().then((r) => {
+    void plus.price().then((r) => {
       if (!live) return;
-      setOffers(r.ok ? r.value : null);
-      setError(
-        r.ok && r.value.length > 0
-          ? null
-          : r.ok
-            ? 'Google Play is not showing any plans right now. Try again later.'
-            : r.message,
-      );
+      setPrice(r.ok ? r.value : null);
+      setError(r.ok ? null : r.message);
     });
     return () => {
       live = false;
@@ -273,73 +184,33 @@ function Plans({
         </button>
       </div>
     );
-  if (!offers) return <Loading />;
-  const shown = ORDER.flatMap((plan) => offers.filter((o) => o.plan === plan)).filter(
-    (o) => !member || o.plan === 'lifetime',
-  );
-  const chosen = shown.find((o) => o.plan === picked) ?? shown[0];
-  if (!chosen) return null;
-  const save = saving(offers);
+  if (price === null) return <Loading />;
   const buy = async () => {
     setBusy(true);
     onMessage(null);
-    const r = await plus.buy(chosen.plan);
+    const r = await plus.buy();
     setBusy(false);
     if (!r.ok) onMessage(r.message);
     else if (r.value === 'cancelled') onMessage(null);
-    else if (plus.view().state.kind === 'plus')
-      onBought(
-        chosen.plan === 'lifetime' ? 'Yours for good. Go far.' : 'The road is open. Go far.',
-      );
+    else if (plus.view().state.kind === 'plus') onBought('Yours for good. Go far.');
     else if (!plus.view().pending)
       onMessage('Google Play has your order. Plus turns on as soon as it is confirmed.');
   };
   return (
     <div className="azu-plus-buy">
-      <div className="azu-plus-plans" role="radiogroup" aria-label="Plan">
-        {shown.map((o) => (
-          <label
-            key={o.plan}
-            className={`azu-plus-plan${o === chosen ? ' is-picked' : ''}`}
-            data-plan={o.plan}
-          >
-            <input
-              type="radio"
-              className="azu-sr"
-              name="azu-plus-plan"
-              checked={o === chosen}
-              disabled={busy}
-              onChange={() => {
-                setPicked(o.plan);
-              }}
-            />
-            <span className="azu-plus-pick" aria-hidden="true" />
-            <span className="azu-plus-plan-name">
-              <strong>
-                {PLAN_NAMES[o.plan]}
-                {o.plan === 'quarterly' && save !== null && (
-                  <span className="azu-plus-save">Save {save}%</span>
-                )}
-              </strong>
-              <span className="azu-muted">{planText(o)}</span>
-            </span>
-            <span className="azu-plus-price">{o.price}</span>
-          </label>
-        ))}
-      </div>
+      <p className="azu-plus-offer">
+        <span className="azu-plus-price">{price}</span>
+        <span>Pay once, yours for life</span>
+      </p>
       <button
         type="button"
         className="azu-button azu-plus-go"
         disabled={busy}
         onClick={() => void buy()}
       >
-        {busy
-          ? 'Waiting for Google Play…'
-          : member
-            ? `Switch to lifetime for ${chosen.price}`
-            : `Get Plus for ${chosen.price}`}
+        {busy ? 'Waiting for Google Play…' : `Get Plus for ${price}`}
       </button>
-      <p className="azu-plus-terms">{terms(chosen)}</p>
+      <p className="azu-plus-terms">One payment. No subscription.</p>
     </div>
   );
 }

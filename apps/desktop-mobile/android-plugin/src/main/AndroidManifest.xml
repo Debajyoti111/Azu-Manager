@@ -10,6 +10,8 @@
     <!-- Wi-Fi sync: QR scan only; the app works without a camera. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- The scanner is upright only, which would otherwise hide the app from landscape-only devices. -->
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
 
     <application>
         <receiver android:name="app.azu.nativebridge.FireReceiver" android:exported="false" />

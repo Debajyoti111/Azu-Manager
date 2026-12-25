@@ -14,9 +14,8 @@ permissions = [
   "allow-scan-qr",
   "allow-prepare-handwriting",
   "allow-read-handwriting",
-  "allow-plus-offers",
+  "allow-plus-price",
   "allow-plus-owned",
   "allow-plus-buy",
-  "allow-plus-manage",
   "allow-plus-redeem",
 ]

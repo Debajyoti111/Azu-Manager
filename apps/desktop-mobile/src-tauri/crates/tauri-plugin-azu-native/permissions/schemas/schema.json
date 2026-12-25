@@ -379,30 +379,6 @@
           "markdownDescription": "Denies the plus_buy command without any pre-configured scope."
         },
         {
-          "description": "Enables the plus_manage command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-plus-manage",
-          "markdownDescription": "Enables the plus_manage command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the plus_manage command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-plus-manage",
-          "markdownDescription": "Denies the plus_manage command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the plus_offers command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-plus-offers",
-          "markdownDescription": "Enables the plus_offers command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the plus_offers command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-plus-offers",
-          "markdownDescription": "Denies the plus_offers command without any pre-configured scope."
-        },
-        {
           "description": "Enables the plus_owned command without any pre-configured scope.",
           "type": "string",
           "const": "allow-plus-owned",
@@ -413,6 +389,18 @@
           "type": "string",
           "const": "deny-plus-owned",
           "markdownDescription": "Denies the plus_owned command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the plus_price command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-plus-price",
+          "markdownDescription": "Enables the plus_price command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the plus_price command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-plus-price",
+          "markdownDescription": "Denies the plus_price command without any pre-configured scope."
         },
         {
           "description": "Enables the plus_redeem command without any pre-configured scope.",
@@ -511,10 +499,10 @@
           "markdownDescription": "Denies the take_pending_events command without any pre-configured scope."
         },
         {
-          "description": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting and Questline Plus.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-plus-offers`\n- `allow-plus-owned`\n- `allow-plus-buy`\n- `allow-plus-manage`\n- `allow-plus-redeem`",
+          "description": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting and Questline Plus.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-plus-price`\n- `allow-plus-owned`\n- `allow-plus-buy`\n- `allow-plus-redeem`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting and Questline Plus.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-plus-offers`\n- `allow-plus-owned`\n- `allow-plus-buy`\n- `allow-plus-manage`\n- `allow-plus-redeem`"
+          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting and Questline Plus.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-plus-price`\n- `allow-plus-owned`\n- `allow-plus-buy`\n- `allow-plus-redeem`"
         }
       ]
     }

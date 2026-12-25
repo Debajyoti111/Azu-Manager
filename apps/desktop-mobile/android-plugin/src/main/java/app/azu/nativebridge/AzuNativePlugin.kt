@@ -90,9 +90,6 @@ class HandwritingArgs {
 
 @InvokeArg
 class PlusArgs {
-  /** monthly, quarterly or lifetime. */
-  var plan: String? = null
-
   /** A gift code to redeem. */
   var code: String? = null
 }
@@ -358,56 +355,22 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
   private val billing by lazy { Billing(ctx) }
 
   @Command
-  fun plusOffers(invoke: Invoke) = billing.offers { found ->
-    found.fold(
-      { offers ->
-        val list = offers.map { o ->
-          JSObject()
-            .put("plan", o.plan)
-            .put("price", o.price)
-            .put("micros", o.micros)
-            .put("currency", o.currency)
-            .put("renews", o.renews)
-        }
-        invoke.resolve(JSObject().put("offers", JSONArray(list)))
-      },
-      { e -> rejectBilling(invoke, e) },
-    )
+  fun plusPrice(invoke: Invoke) = billing.price { found ->
+    found.fold({ price -> invoke.resolve(JSObject().put("price", price)) }, { e -> rejectBilling(invoke, e) })
   }
 
   @Command
   fun plusOwned(invoke: Invoke) = billing.owned { answer ->
     answer.fold(
-      { o ->
-        invoke.resolve(
-          JSObject()
-            .put("lifetime", o.lifetime)
-            .put("subscribed", o.subscribed)
-            .put("renews", o.renews)
-            .put("pending", o.pending),
-        )
-      },
+      { o -> invoke.resolve(JSObject().put("owned", o.owned).put("pending", o.pending)) },
       { e -> rejectBilling(invoke, e) },
     )
   }
 
   @Command
-  fun plusBuy(invoke: Invoke) {
-    val plan = invoke.parseArgs(PlusArgs::class.java).plan ?: return invoke.reject("missing plan", "invalid")
-    billing.buy(activity, plan) { r ->
-      r.fold({ outcome -> invoke.resolve(JSObject().put("outcome", outcome)) }, { e -> rejectBilling(invoke, e) })
-    }
+  fun plusBuy(invoke: Invoke) = billing.buy(activity) { r ->
+    r.fold({ outcome -> invoke.resolve(JSObject().put("outcome", outcome)) }, { e -> rejectBilling(invoke, e) })
   }
-
-  /** Google Play's page for changing or cancelling the subscription. */
-  @Command
-  fun plusManage(invoke: Invoke) = openPlay(
-    invoke,
-    Uri.parse("https://play.google.com/store/account/subscriptions").buildUpon()
-      .appendQueryParameter("sku", Billing.SUBSCRIPTION)
-      .appendQueryParameter("package", ctx.packageName)
-      .build(),
-  )
 
   @Command
   fun plusRedeem(invoke: Invoke) {

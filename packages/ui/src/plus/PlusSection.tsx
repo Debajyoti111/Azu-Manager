@@ -10,9 +10,9 @@ import { usePlus } from './use-plus.js';
 function line(state: PlusState): string {
   switch (state.kind) {
     case 'plus':
-      return state.lifetime ? 'Yours for life' : 'You have Plus';
+      return 'Yours for life';
     case 'grace':
-      return `Your plan has ended. Plus stays on until ${dayText(state.untilUtc)}.`;
+      return `Your purchase is gone from Google Play. Plus stays on until ${dayText(state.untilUtc)}.`;
     case 'free':
       return 'More projects, online sync and more';
   }
@@ -97,10 +97,10 @@ function TryOut({ plus }: { readonly plus: PlusApi }) {
               On the free version
             </button>
             <button type="button" className="azu-chip" onClick={become('ended')}>
-              Whose plan ended today
+              Refunded today
             </button>
             <button type="button" className="azu-chip" onClick={become('lapsed')}>
-              Whose plan ended last week
+              Refunded last week
             </button>
           </div>
         </div>

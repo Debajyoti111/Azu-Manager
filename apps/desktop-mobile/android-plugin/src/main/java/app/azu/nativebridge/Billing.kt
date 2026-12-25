@@ -25,20 +25,9 @@ import java.security.spec.X509EncodedKeySpec
  * account owns, and signs it with the app's licence key, which is checked here.
  */
 class Billing(private val ctx: Context) {
-  /** A plan as Play sells it here. `token` picks it again when buying. */
-  class Offer(
-    val plan: String,
-    val price: String,
-    val micros: Long,
-    val currency: String,
-    val renews: Boolean,
-    val details: ProductDetails,
-    val token: String?,
-  )
+  class Owned(val owned: Boolean, val pending: Boolean)
 
-  class Owned(val lifetime: Boolean, val subscribed: Boolean, val renews: Boolean, val pending: Boolean)
-
-  /** `code` is stable: offline, unavailable, cancelled or store. */
+  /** `code` is stable: offline, unavailable, not_on_sale or store. */
   class Failure(val code: String, message: String) : Exception(message)
 
   private val lock = Any()
@@ -53,42 +42,40 @@ class Billing(private val ctx: Context) {
     .enableAutoServiceReconnection()
     .build()
 
-  fun offers(done: (Result<List<Offer>>) -> Unit) = connected(done) {
-    details(ProductType.SUBS, SUBSCRIPTION, done) { sub ->
-      details(ProductType.INAPP, LIFETIME, done) { once ->
-        done(Result.success(plans(sub) + listOfNotNull(once?.let(::lifetime))))
-      }
-    }
+  /** What Plus costs, as Play shows it to this person. */
+  fun price(done: (Result<String>) -> Unit) = connected(done) {
+    onSale(done) { _, offer -> done(Result.success(offer.formattedPrice)) }
   }
 
   fun owned(done: (Result<Owned>) -> Unit) = connected(done) {
-    purchases(ProductType.SUBS, done) { subs ->
-      purchases(ProductType.INAPP, done) { once ->
-        val all = subs + once
-        val paid = all.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED && isGenuine(it) }
-        paid.forEach(::acknowledge)
-        val sub = paid.firstOrNull { SUBSCRIPTION in it.products }
-        done(
-          Result.success(
-            Owned(
-              lifetime = paid.any { LIFETIME in it.products },
-              subscribed = sub != null,
-              renews = sub?.isAutoRenewing == true,
-              pending = all.any { it.purchaseState == Purchase.PurchaseState.PENDING },
-            ),
+    val params = QueryPurchasesParams.newBuilder().setProductType(ProductType.INAPP).build()
+    client.queryPurchasesAsync(params) { r, all ->
+      if (r.responseCode != BillingResponseCode.OK) return@queryPurchasesAsync done(Result.failure(failure(r)))
+      // A refunded purchase is no longer in this list.
+      val paid = all.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED && isGenuine(it) }
+      paid.forEach(::acknowledge)
+      done(
+        Result.success(
+          Owned(
+            owned = paid.any { PRODUCT in it.products },
+            pending = all.any { it.purchaseState == Purchase.PurchaseState.PENDING },
           ),
-        )
-      }
+        ),
+      )
     }
   }
 
   /** Resolves "bought", "pending" or "cancelled" when the person is done with the sheet. */
-  fun buy(activity: Activity, plan: String, done: (Result<String>) -> Unit) = offers { found ->
-    val offer = found.getOrElse { return@offers done(Result.failure(it)) }.firstOrNull { it.plan == plan }
-      ?: return@offers done(Result.failure(Failure("store", "this plan is not on sale")))
-    val product = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(offer.details)
-    offer.token?.let(product::setOfferToken)
-    val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(product.build())).build()
+  fun buy(activity: Activity, done: (Result<String>) -> Unit) = connected(done) {
+    onSale(done) { details, offer ->
+      val product = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details)
+      offer.offerToken?.let(product::setOfferToken)
+      val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(product.build())).build()
+      show(activity, params, done)
+    }
+  }
+
+  private fun show(activity: Activity, params: BillingFlowParams, done: (Result<String>) -> Unit) {
     activity.runOnUiThread {
       // A sheet whose answer never came must not block the next one.
       finish(Result.success("cancelled"))
@@ -121,27 +108,6 @@ class Billing(private val ctx: Context) {
     done?.invoke(outcome)
   }
 
-  private fun plans(sub: ProductDetails?): List<Offer> =
-    sub?.subscriptionOfferDetails.orEmpty().mapNotNull { o ->
-      // Without an offer id it is the plan itself, not a discount on it.
-      if (o.offerId != null || o.basePlanId !in PLANS) return@mapNotNull null
-      val phase = o.pricingPhases.pricingPhaseList.lastOrNull() ?: return@mapNotNull null
-      Offer(
-        plan = o.basePlanId,
-        price = phase.formattedPrice,
-        micros = phase.priceAmountMicros,
-        currency = phase.priceCurrencyCode,
-        renews = phase.recurrenceMode == ProductDetails.RecurrenceMode.INFINITE_RECURRING,
-        details = sub!!,
-        token = o.offerToken,
-      )
-    }
-
-  private fun lifetime(once: ProductDetails): Offer? =
-    once.oneTimePurchaseOfferDetails?.let { o ->
-      Offer("lifetime", o.formattedPrice, o.priceAmountMicros, o.priceCurrencyCode, false, once, o.offerToken)
-    }
-
   /** Google refunds a purchase that is not acknowledged in three days. Tried again at each start. */
   private fun acknowledge(p: Purchase) {
     if (p.isAcknowledged) return
@@ -169,24 +135,23 @@ class Billing(private val ctx: Context) {
     false
   }
 
-  private fun <T> details(
-    type: String,
-    id: String,
+  private fun <T> onSale(
     done: (Result<T>) -> Unit,
-    then: (ProductDetails?) -> Unit,
+    then: (ProductDetails, ProductDetails.OneTimePurchaseOfferDetails) -> Unit,
   ) {
-    val product = QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType(type).build()
+    val product = QueryProductDetailsParams.Product.newBuilder()
+      .setProductId(PRODUCT).setProductType(ProductType.INAPP).build()
     val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(product)).build()
     client.queryProductDetailsAsync(params) { r, found ->
-      if (r.responseCode == BillingResponseCode.OK) then(found.productDetailsList.firstOrNull())
-      else done(Result.failure(failure(r)))
+      val details = found.productDetailsList.firstOrNull()
+      val offer = details?.oneTimePurchaseOfferDetails
+      when {
+        r.responseCode != BillingResponseCode.OK -> done(Result.failure(failure(r)))
+        details == null || offer == null -> done(Result.failure(Failure("not_on_sale", "Plus is not on sale")))
+        else -> then(details, offer)
+      }
     }
   }
-
-  private fun <T> purchases(type: String, done: (Result<T>) -> Unit, then: (List<Purchase>) -> Unit) =
-    client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(type).build()) { r, list ->
-      if (r.responseCode == BillingResponseCode.OK) then(list) else done(Result.failure(failure(r)))
-    }
 
   /** Runs `work` once Play answers. Calls made while it connects share one connection. */
   private fun <T> connected(done: (Result<T>) -> Unit, work: () -> Unit) {
@@ -225,9 +190,7 @@ class Billing(private val ctx: Context) {
   companion object {
     private const val TAG = "QuestlineBilling"
 
-    // These names are set in Play Console and can never change there (docs/PLUS.md).
-    const val SUBSCRIPTION = "questline_plus"
-    const val LIFETIME = "questline_plus_lifetime"
-    private val PLANS = setOf("monthly", "quarterly")
+    // Set in Play Console, where it can never change (docs/PLUS.md).
+    private const val PRODUCT = "questline_plus_lifetime"
   }
 }

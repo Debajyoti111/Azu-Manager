@@ -1,43 +1,29 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { FREE_LIMITS, parseCivilDate, unwrap, type PlusOwned } from '@azu/core';
+import { FREE_LIMITS, parseCivilDate, unwrap } from '@azu/core';
 import { browserAccounts, createPlus, memoryPrefs, type PlusStore } from '@azu/app-shell';
-import { AccountGate, AzuApp, type PlusBought, type PlusOffer } from '@azu/ui';
+import { AccountGate, AzuApp, type PlusBought } from '@azu/ui';
 import { testApi } from './support.js';
 
 afterEach(cleanup);
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-12-09T09:00:00Z');
-const euros: PlusOffer[] = [
-  { plan: 'monthly', price: '3,49 €', micros: 3_490_000, currency: 'EUR', renews: true },
-  { plan: 'quarterly', price: '6,99 €', micros: 6_990_000, currency: 'EUR', renews: true },
-  { plan: 'lifetime', price: '22,99 €', micros: 22_990_000, currency: 'EUR', renews: false },
-];
-
 function shop(over: Partial<PlusStore> = {}) {
-  const has: { owned: PlusOwned | null; pending: boolean; down: boolean } = {
-    owned: null,
-    pending: false,
-    down: false,
-  };
+  const has = { owned: false, pending: false, down: false };
   const calls: string[] = [];
   const store: PlusStore = {
-    offers: () => Promise.resolve(euros),
+    price: () => Promise.resolve('10,99 €'),
     owned: () =>
       has.down
         ? Promise.reject(Object.assign(new Error('x'), { code: 'offline' }))
         : Promise.resolve({ owned: has.owned, pending: has.pending }),
-    buy: (plan) => {
-      calls.push(plan);
-      has.owned = {
-        lifetime: plan === 'lifetime',
-        subscription: plan === 'lifetime' ? null : { renews: true },
-      };
+    buy: () => {
+      calls.push('buy');
+      has.owned = true;
       return Promise.resolve<PlusBought>('bought');
     },
-    manage: () => Promise.resolve(void calls.push('manage')),
     redeem: (code) => Promise.resolve(void calls.push(`code:${code}`)),
     ...over,
   };
@@ -88,7 +74,7 @@ describe('Questline Plus', () => {
     expect((await api.restore({ type: 'project', id: first.id })).ok).toBe(true);
     expect(await api.projects()).toHaveLength(6);
 
-    expect(await plus.buy('monthly')).toEqual({ ok: true, value: 'bought' });
+    expect(await plus.buy()).toEqual({ ok: true, value: 'bought' });
     expect((await api.createProject(project('P7'))).ok).toBe(true);
     expect((await api.saveNote({ title: 'Dreams', kind: 'diary' })).ok).toBe(true);
   });
@@ -115,7 +101,7 @@ describe('Questline Plus', () => {
     expect(await api.updateProfile({ style: 'minimal' })).toMatchObject({ code: 'plus_needed' });
     expect(api.profile().style).toBe('neon');
 
-    await plus.buy('monthly');
+    await plus.buy();
     expect((await add(1)).ok).toBe(true);
     expect(await api.xpHistory()).toHaveLength(371);
     expect((await api.updateProfile({ style: 'minimal' })).ok).toBe(true);
@@ -125,10 +111,10 @@ describe('Questline Plus', () => {
     const { store, has } = shop();
     let now = NOW;
     const plus = createPlus({ store, selling: true, prefs: memoryPrefs(), nowUtc: () => now });
-    await plus.buy('monthly');
+    await plus.buy();
     const { api } = await testApi(NOW, { plus });
     await api.updateProfile({ style: 'minimal' });
-    has.owned = null;
+    has.owned = false;
     await plus.refresh();
     now += 8 * DAY;
     expect(plus.view().state.kind).toBe('free');
@@ -151,12 +137,12 @@ describe('Questline Plus', () => {
     expect(screen.queryByText('Pick a style')).toBeNull();
   });
 
-  it('remembers Plus while Google Play is out of reach, and ends it after 7 days', async () => {
+  it('remembers Plus while Google Play is out of reach, and ends it 7 days after a refund', async () => {
     const { store, has } = shop();
     const prefs = memoryPrefs();
     let now = NOW;
     const make = () => createPlus({ store, selling: true, prefs, nowUtc: () => now });
-    await make().buy('monthly');
+    await make().buy();
     has.down = true;
     now += 5 * DAY;
     const later = make();
@@ -165,7 +151,7 @@ describe('Questline Plus', () => {
     expect(await later.restore()).toMatchObject({ ok: false, code: 'offline' });
 
     has.down = false;
-    has.owned = null;
+    has.owned = false;
     await later.refresh();
     expect(later.view()).toMatchObject({ state: { kind: 'grace' }, limits: { cloudSync: true } });
     now += 7 * DAY;
@@ -178,11 +164,11 @@ describe('Questline Plus', () => {
     const plus = createPlus({
       store,
       selling: true,
-      prefs: memoryPrefs({ 'azu.plus': '{"owned":{"lifetime":true},"confirmedUtc":"soon"}' }),
+      prefs: memoryPrefs({ 'azu.plus': '{"owned":{"lifetime":true},"endedUtc":"soon"}' }),
       nowUtc: () => NOW,
     });
     expect(plus.view().state.kind).toBe('free');
-    await plus.buy('lifetime');
+    await plus.buy();
     expect(plus.view()).toMatchObject({ state: { kind: 'free' }, pending: true });
   });
 
@@ -192,7 +178,7 @@ describe('Questline Plus', () => {
     const beta = createPlus({ store, selling: false, prefs, nowUtc: () => NOW });
     beta.tryOut?.set(true);
     expect(beta.view().limits.projects).toBe(5);
-    await beta.buy('lifetime');
+    await beta.buy();
     expect(beta.view()).toMatchObject({ state: { kind: 'plus' }, pretend: true });
     const real = createPlus({ store, selling: true, prefs, nowUtc: () => NOW });
     expect(real.view().state.kind).toBe('free');
@@ -209,39 +195,35 @@ describe('Questline Plus', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add project' }));
     expect(await screen.findByText('All 5 free projects are in use')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'See Questline Plus' }));
-    // The store's own prices, and what is paid when, before the button is pressed.
-    expect(await screen.findByRole('button', { name: 'Get Plus for 6,99 €' })).toBeTruthy();
-    expect(screen.getByText('Save 33%')).toBeTruthy();
-    expect(screen.getByText(/6,99 € every 3 months until you cancel/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: /Lifetime/ }));
+    // The store's own price, and that it is paid once, before the button is pressed.
+    const buy = await screen.findByRole('button', { name: 'Get Plus for 10,99 €' });
     expect(screen.getByText('One payment. No subscription.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Get Plus for 22,99 €' }));
+    fireEvent.click(buy);
     expect(await screen.findByText('Welcome to Plus')).toBeTruthy();
-    expect(calls).toEqual(['lifetime']);
+    expect(calls).toEqual(['buy']);
     // Nothing left to sell, and the sheet below now makes a project.
     await waitFor(() => {
-      expect(screen.queryByRole('radio')).toBeNull();
+      expect(screen.queryByRole('button', { name: /Get Plus/ })).toBeNull();
     });
     expect(screen.getByText('Create project')).toBeTruthy();
   });
 
-  it('tells a lifetime owner about a plan that still renews', async () => {
-    const { store, has, calls } = shop();
-    has.owned = { lifetime: true, subscription: { renews: true } };
-    const plus = createPlus({ store, selling: true, prefs: memoryPrefs(), nowUtc: () => NOW });
+  it.each([
+    ['a running plan', { renews: true }, null, 'plus'],
+    ['a plan that ended long ago', { renews: false }, NOW - 8 * DAY, 'free'],
+  ])('reads what beta 14 stored for %s', async (_, subscription, endedUtc, kind) => {
+    const record = JSON.stringify({
+      owned: { lifetime: false, subscription },
+      confirmedUtc: NOW - 60 * DAY,
+      endedUtc,
+    });
+    const prefs = memoryPrefs({ 'azu.plus.try': '1', 'azu.plus.try.record': record });
+    const { store } = shop();
+    const plus = createPlus({ store, selling: false, prefs, nowUtc: () => NOW });
     await plus.refresh();
-    const { api } = await testApi(NOW, { plus });
-    render(<AzuApp api={api} appVersion="test" />);
-    fireEvent.click(
-      await screen
-        .findByRole('button', { name: /Profile: / })
-        .catch(() => screen.getByRole('button', { name: /profiles and settings/ })),
-    );
-    const settings = screen.queryAllByRole('menuitem', { name: /setting/i })[0];
-    if (settings) fireEvent.click(settings);
-    fireEvent.click(await screen.findByRole('button', { name: /Questline Plus/ }));
-    expect(await screen.findByText(/Your earlier plan still renews/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Manage in Google Play' }));
-    expect(calls).toEqual(['manage']);
+    expect(plus.view().state.kind).toBe(kind);
+    expect(await plus.price()).toEqual({ ok: true, value: '$9.99' });
+    expect(await plus.buy()).toEqual({ ok: true, value: 'bought' });
+    expect(plus.view().state).toEqual({ kind: 'plus' });
   });
 });

@@ -17,10 +17,9 @@ Reminder window, pending events, the permission/settings screens, device info, t
 - `allow-scan-qr`
 - `allow-prepare-handwriting`
 - `allow-read-handwriting`
-- `allow-plus-offers`
+- `allow-plus-price`
 - `allow-plus-owned`
 - `allow-plus-buy`
-- `allow-plus-manage`
 - `allow-plus-redeem`
 
 ## Permission Table
@@ -217,58 +216,6 @@ Denies the plus_buy command without any pre-configured scope.
 <tr>
 <td>
 
-`azu-native:allow-plus-manage`
-
-</td>
-<td>
-
-Enables the plus_manage command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`azu-native:deny-plus-manage`
-
-</td>
-<td>
-
-Denies the plus_manage command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`azu-native:allow-plus-offers`
-
-</td>
-<td>
-
-Enables the plus_offers command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`azu-native:deny-plus-offers`
-
-</td>
-<td>
-
-Denies the plus_offers command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
 `azu-native:allow-plus-owned`
 
 </td>
@@ -288,6 +235,32 @@ Enables the plus_owned command without any pre-configured scope.
 <td>
 
 Denies the plus_owned command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-plus-price`
+
+</td>
+<td>
+
+Enables the plus_price command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-plus-price`
+
+</td>
+<td>
+
+Denies the plus_price command without any pre-configured scope.
 
 </td>
 </tr>

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-plus-price"
+description = "Enables the plus_price command without any pre-configured scope."
+commands.allow = ["plus_price"]
+
+[[permission]]
+identifier = "deny-plus-price"
+description = "Denies the plus_price command without any pre-configured scope."
+commands.deny = ["plus_price"]
