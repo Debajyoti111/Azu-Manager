@@ -1,13 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { FiringEvent } from '@azu/storage-sqlite';
-import type {
-  DeviceApi,
-  DeviceInfo,
-  HandwritingApi,
-  NotificationsApi,
-  PlusBought,
-  PlusOffer,
-} from '@azu/ui';
+import type { DeviceApi, DeviceInfo, HandwritingApi, NotificationsApi, PlusBought } from '@azu/ui';
 import type { MirrorEntry, OutsidePort, PlusStore } from '@azu/app-shell';
 
 export type { MirrorEntry } from '@azu/app-shell';
@@ -105,29 +98,11 @@ const PLAY_MS = 20_000;
 
 /** Google Play's payments. `buy` waits for a person, so it has no time limit. */
 export const playStore: PlusStore = {
-  offers: async () =>
-    (await within(PLAY_MS, invoke<{ offers: PlusOffer[] }>('plugin:azu-native|plus_offers')))
-      .offers,
-  owned: async () => {
-    const o = await within(
-      PLAY_MS,
-      invoke<{ lifetime: boolean; subscribed: boolean; renews: boolean; pending: boolean }>(
-        'plugin:azu-native|plus_owned',
-      ),
-    );
-    return {
-      owned:
-        o.lifetime || o.subscribed
-          ? { lifetime: o.lifetime, subscription: o.subscribed ? { renews: o.renews } : null }
-          : null,
-      pending: o.pending,
-    };
-  },
-  buy: async (plan) =>
-    (await invoke<{ outcome: PlusBought }>('plugin:azu-native|plus_buy', { plan })).outcome,
-  manage: async () => {
-    await invoke('plugin:azu-native|plus_manage');
-  },
+  price: async () =>
+    (await within(PLAY_MS, invoke<{ price: string }>('plugin:azu-native|plus_price'))).price,
+  owned: () =>
+    within(PLAY_MS, invoke<{ owned: boolean; pending: boolean }>('plugin:azu-native|plus_owned')),
+  buy: async () => (await invoke<{ outcome: PlusBought }>('plugin:azu-native|plus_buy')).outcome,
   redeem: async (code) => {
     await invoke('plugin:azu-native|plus_redeem', { code });
   },

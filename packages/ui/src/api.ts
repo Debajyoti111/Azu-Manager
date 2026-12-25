@@ -529,20 +529,6 @@ export interface HandwritingApi {
   ): Promise<readonly string[]>;
 }
 
-export type PlusPlan = 'monthly' | 'quarterly' | 'lifetime';
-
-/** A plan as the store sells it to this person; prices are never written in the app. */
-export interface PlusOffer {
-  readonly plan: PlusPlan;
-  /** Ready to show, in the person's currency. */
-  readonly price: string;
-  /** For comparing plans: millionths of `currency`. */
-  readonly micros: number;
-  readonly currency: string;
-  /** False for lifetime, and for a plan that is paid once for its period. */
-  readonly renews: boolean;
-}
-
 export interface PlusView {
   /** False until Plus is on sale in this app: then nothing is limited or advertised. */
   readonly selling: boolean;
@@ -560,13 +546,12 @@ export type PlusBought = 'bought' | 'pending' | 'cancelled';
 export interface PlusApi {
   view(): PlusView;
   subscribe(listener: () => void): () => void;
-  offers(): Promise<ValueResult<readonly PlusOffer[]>>;
-  /** Opens the store's payment sheet. */
-  buy(plan: PlusPlan): Promise<ValueResult<PlusBought>>;
+  /** What Plus costs, as the store shows it to this person; never written in the app. */
+  price(): Promise<ValueResult<string>>;
+  /** Opens the store's payment sheet. Plus is paid once and kept for life. */
+  buy(): Promise<ValueResult<PlusBought>>;
   /** Asks the store again what this person has. True when that is Plus. */
   restore(): Promise<ValueResult<boolean>>;
-  /** The store's page for changing or cancelling a subscription. */
-  manage(): Promise<AccountResult>;
   /** Opens the store with a gift code filled in. */
   redeem(code: string): Promise<AccountResult>;
   /** Trying Plus out before it is on sale; absent in an app that sells it. */
@@ -576,7 +561,7 @@ export interface PlusApi {
 export interface PlusTryOut {
   readonly on: boolean;
   set(on: boolean): void;
-  /** Pretends to be someone: new and free, whose plan just ended, or long after it ended. */
+  /** Pretends to be someone: new and free, just refunded, or refunded a while ago. */
   become(who: 'free' | 'ended' | 'lapsed'): void;
 }
 

@@ -31,7 +31,10 @@ android {
     namespace = "com.azulul.azu"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.azulul.azu"
+        // The Google Play build has its own name. The GitHub betas keep the first one, or they
+        // could not update. Neither can ever change. See docs/PLUS.md.
+        val forPlay = !System.getenv("AZU_PLAY_LICENSE_KEY").isNullOrEmpty()
+        applicationId = if (forPlay) "com.azublaze.questline" else "com.azulul.azu"
         minSdk = 29
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

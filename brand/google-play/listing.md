@@ -52,7 +52,7 @@ The free version has tasks, habits, notes, reminders, Wi-Fi sync, backups, up to
 - A full year of activity history
 - More space for files and pictures
 
-Choose a monthly plan, a 3-month plan, or a single lifetime purchase. Plans renew until you cancel in Google Play. If a plan ends, nothing you made is deleted.
+Pay once and keep it for life. There is no subscription.
 ```
 
 ## Pictures
@@ -73,7 +73,7 @@ The screenshots show sample data. Upload them in the order of their numbers.
 | :--- | :--- |
 | Privacy policy | The address above |
 | Ads | No, the app has no ads |
-| App access | All functions are available without special access. Note for the reviewer: "Type any username to create a local profile. No account is needed. Questline Plus is an optional purchase." |
+| App access | All functions are available without special access. Note for the reviewer: "Type any username to create a local profile. No account is needed. Questline Plus is an optional one-time purchase." |
 | Content rating | Category: utility, productivity or other. Violence, sex, language, drugs, gambling: No. People cannot talk to each other or share content in the app: No. Digital purchases: Yes |
 | Target audience | 13 to 15, 16 to 17, 18 and over. Do not pick a group under 13: the privacy policy says the app is not for them |
 | Advertising ID | No |

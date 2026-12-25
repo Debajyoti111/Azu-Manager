@@ -1,28 +1,13 @@
-import {
-  limitsOf,
-  PLUS_LIMITS,
-  plusState,
-  recordPlus,
-  type PlusOwned,
-  type PlusRecord,
-} from '@azu/core';
-import type {
-  AccountResult,
-  PlusApi,
-  PlusBought,
-  PlusOffer,
-  PlusPlan,
-  PlusView,
-  ValueResult,
-} from '@azu/ui';
+import { limitsOf, PLUS_LIMITS, plusState, recordPlus, type PlusRecord } from '@azu/core';
+import type { AccountResult, PlusApi, PlusBought, PlusView, ValueResult } from '@azu/ui';
 
 /** The store on the device (Google Play). Every call rejects with `{ code, message }`. */
 export interface PlusStore {
-  offers(): Promise<readonly PlusOffer[]>;
-  /** What this person has now; `owned` is null for nothing. Rejects when the store can't say. */
-  owned(): Promise<{ readonly owned: PlusOwned | null; readonly pending: boolean }>;
-  buy(plan: PlusPlan): Promise<PlusBought>;
-  manage(): Promise<void>;
+  /** The price, ready to show in the person's currency. Rejects when Plus is not on sale. */
+  price(): Promise<string>;
+  /** Whether this person has Plus now. Rejects when the store can't say. */
+  owned(): Promise<{ readonly owned: boolean; readonly pending: boolean }>;
+  buy(): Promise<PlusBought>;
   redeem(code: string): Promise<void>;
 }
 
@@ -41,25 +26,15 @@ const TRYING = 'azu.plus.try';
 const TRY_RECORD = 'azu.plus.try.record';
 const DAY_MS = 86_400_000;
 
-/** Stored text is untrusted: anything unexpected counts as nothing. */
+/**
+ * Stored text is untrusted: anything unexpected counts as nothing. Up to beta 14 the record also
+ * said which plan was bought; that is ignored, so a plan bought then counts as Plus for life.
+ */
 function parseRecord(raw: string | null): PlusRecord | null {
   try {
-    const v = JSON.parse(raw ?? 'null') as {
-      owned?: { lifetime?: unknown; subscription?: { renews?: unknown } | null };
-      confirmedUtc?: unknown;
-      endedUtc?: unknown;
-    } | null;
-    if (!v?.owned || !Number.isSafeInteger(v.confirmedUtc)) return null;
-    if (v.endedUtc !== null && !Number.isSafeInteger(v.endedUtc)) return null;
-    const { lifetime, subscription } = v.owned;
-    return {
-      owned: {
-        lifetime: lifetime === true,
-        subscription: subscription ? { renews: subscription.renews === true } : null,
-      },
-      confirmedUtc: v.confirmedUtc as number,
-      endedUtc: v.endedUtc as number | null,
-    };
+    const v = JSON.parse(raw ?? 'null') as { endedUtc?: unknown } | null;
+    if (!v || (v.endedUtc !== null && !Number.isSafeInteger(v.endedUtc))) return null;
+    return { endedUtc: v.endedUtc as number | null };
   } catch {
     return null;
   }
@@ -73,16 +48,14 @@ function failure(e: unknown): Extract<AccountResult, { ok: false }> {
       ? 'Google Play could not be reached. Check your connection and try again.'
       : code === 'unavailable'
         ? 'Google Play cannot take payments on this device. Check that you are signed in to the Play Store.'
-        : 'Google Play could not do that. Try again in a moment.';
+        : code === 'not_on_sale'
+          ? 'Google Play is not selling Plus right now. Try again later.'
+          : 'Google Play could not do that. Try again in a moment.';
   return { ok: false, code, message };
 }
 
-/** Example prices for trying Plus out; a real sale shows the store's own. */
-const EXAMPLE_OFFERS: readonly PlusOffer[] = [
-  { plan: 'monthly', price: '$2.99', micros: 2_990_000, currency: 'USD', renews: true },
-  { plan: 'quarterly', price: '$5.99', micros: 5_990_000, currency: 'USD', renews: true },
-  { plan: 'lifetime', price: '$9.99', micros: 9_990_000, currency: 'USD', renews: false },
-];
+/** Shown when trying Plus out; a real sale shows the store's own price. */
+const EXAMPLE_PRICE = '$9.99';
 
 /**
  * Questline Plus. With `selling` it follows the store. Without, everything is open and people
@@ -120,7 +93,7 @@ export function createPlus(deps: {
     prefs.set(key, JSON.stringify(record));
     changed();
   };
-  const hold = (owned: PlusOwned | null) => {
+  const hold = (owned: boolean) => {
     keep(recordPlus(parseRecord(prefs.get(key)), owned, nowUtc()));
   };
 
@@ -132,17 +105,12 @@ export function createPlus(deps: {
     const answer = await store.owned();
     pending = answer.pending;
     hold(answer.owned);
-    return answer.owned !== null;
+    return answer.owned;
   }
 
-  async function pretendToBuy(plan: PlusPlan): Promise<PlusBought> {
+  async function pretendToBuy(): Promise<PlusBought> {
     await new Promise((done) => setTimeout(done, 900));
-    const { state } = view();
-    const had = state.kind === 'plus' ? state : null;
-    hold({
-      lifetime: plan === 'lifetime' || had?.lifetime === true,
-      subscription: plan === 'lifetime' ? (had?.subscription ?? null) : { renews: true },
-    });
+    hold(true);
     return 'bought';
   }
 
@@ -164,24 +132,20 @@ export function createPlus(deps: {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    offers: () => attempt(() => (pretend ? Promise.resolve(EXAMPLE_OFFERS) : store.offers())),
-    buy: (plan) =>
+    price: () => attempt(() => (pretend ? Promise.resolve(EXAMPLE_PRICE) : store.price())),
+    buy: () =>
       attempt(async () => {
-        if (pretend) return pretendToBuy(plan);
-        const outcome = await store.buy(plan);
+        if (pretend) return pretendToBuy();
+        const outcome = await store.buy();
         // Only the store's own list of purchases turns Plus on.
         // Paid is paid: a failed look here is made up for by the next refresh.
         if (outcome !== 'cancelled') await ask().catch(() => false);
         return outcome;
       }),
     restore: () => attempt(ask),
-    manage: () =>
-      act(async () => {
-        if (!pretend) await store.manage();
-      }),
     redeem: (code) =>
       act(async () => {
-        if (pretend) await pretendToBuy('lifetime');
+        if (pretend) await pretendToBuy();
         else await store.redeem(code);
       }),
     async refresh() {
@@ -202,15 +166,7 @@ export function createPlus(deps: {
             },
             become(who: 'free' | 'ended' | 'lapsed') {
               const now = nowUtc();
-              keep(
-                who === 'free'
-                  ? null
-                  : {
-                      owned: { lifetime: false, subscription: { renews: false } },
-                      confirmedUtc: now,
-                      endedUtc: who === 'ended' ? now : now - 8 * DAY_MS,
-                    },
-              );
+              keep(who === 'free' ? null : { endedUtc: who === 'ended' ? now : now - 8 * DAY_MS });
             },
           },
         }

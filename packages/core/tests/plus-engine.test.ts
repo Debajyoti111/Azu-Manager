@@ -6,39 +6,33 @@ import {
   PLUS_LIMITS,
   plusState,
   recordPlus,
-  type PlusOwned,
 } from '../src/index.js';
 
 const DAY = 86_400_000;
 const T = Date.parse('2026-12-25T00:00:00Z');
-const monthly: PlusOwned = { lifetime: false, subscription: { renews: true } };
-const lifetime: PlusOwned = { lifetime: true, subscription: null };
 
 describe('Questline Plus', () => {
   it('is free until something is bought', () => {
-    const r = recordPlus(null, null, T);
+    const r = recordPlus(null, false, T);
     expect(r).toBeNull();
     expect(plusState(r, T)).toEqual({ kind: 'free', lapsed: false });
     expect(limitsOf(plusState(r, T))).toBe(FREE_LIMITS);
   });
 
-  it('keeps working for 7 days after it ends, counted from the first "gone"', () => {
-    let r = recordPlus(null, monthly, T);
+  it('keeps working for 7 days after a refund, counted from the first "gone"', () => {
+    let r = recordPlus(null, true, T);
     expect(plusState(r, T).kind).toBe('plus');
-    r = recordPlus(r, null, T + DAY);
-    r = recordPlus(r, null, T + 5 * DAY);
+    r = recordPlus(r, false, T + DAY);
+    r = recordPlus(r, false, T + 5 * DAY);
     expect(plusState(r, T + 8 * DAY - 1)).toEqual({ kind: 'grace', untilUtc: T + 8 * DAY });
     expect(limitsOf(plusState(r, T + 8 * DAY - 1))).toBe(PLUS_LIMITS);
     expect(plusState(r, T + 8 * DAY)).toEqual({ kind: 'free', lapsed: true });
     // Bought again.
-    expect(plusState(recordPlus(r, monthly, T + 9 * DAY), T + 9 * DAY).kind).toBe('plus');
+    expect(plusState(recordPlus(r, true, T + 9 * DAY), T + 9 * DAY).kind).toBe('plus');
   });
 
-  it('trusts lifetime offline for good and a subscription for 30 days', () => {
-    expect(plusState(recordPlus(null, lifetime, T), T + 900 * DAY).kind).toBe('plus');
-    const sub = recordPlus(null, monthly, T);
-    expect(plusState(sub, T + 30 * DAY).kind).toBe('plus');
-    expect(plusState(sub, T + 31 * DAY).kind).toBe('free');
+  it('lasts for good without asking the store again', () => {
+    expect(plusState(recordPlus(null, true, T), T + 900 * DAY)).toEqual({ kind: 'plus' });
   });
 
   it('refuses the sixth project, and the next one of someone already over', () => {
