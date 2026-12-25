@@ -10,8 +10,8 @@ Text and pictures for the store page, and suggested answers for the forms in Pla
 | Short description (80 at most) | Plan tasks, habits, projects and notes. Earn XP as you get things done. |
 | App or game | App |
 | Category | Productivity |
-| Website | https://debajyoti111.github.io/Questline/ |
-| Privacy policy | https://debajyoti111.github.io/Questline/privacy.html |
+| Website | https://questline.azublazestudios.com/ |
+| Privacy policy | https://questline.azublazestudios.com/privacy.html |
 | Contact email | The public address shown on the privacy policy |
 
 ### Full description (4,000 at most)
