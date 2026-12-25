@@ -81,7 +81,7 @@ function failure(e: unknown): Extract<AccountResult, { ok: false }> {
 const EXAMPLE_OFFERS: readonly PlusOffer[] = [
   { plan: 'monthly', price: '$2.99', micros: 2_990_000, currency: 'USD', renews: true },
   { plan: 'quarterly', price: '$5.99', micros: 5_990_000, currency: 'USD', renews: true },
-  { plan: 'lifetime', price: '$19.99', micros: 19_990_000, currency: 'USD', renews: false },
+  { plan: 'lifetime', price: '$9.99', micros: 9_990_000, currency: 'USD', renews: false },
 ];
 
 /**

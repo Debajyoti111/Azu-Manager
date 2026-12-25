@@ -4369,7 +4369,7 @@ body {
     display: flex;
     width: 15rem;
     align-items: stretch;
-    padding: 1.25rem 0.75rem;
+    padding: calc(1.25rem + var(--azu-top)) 0.75rem calc(1.25rem + var(--azu-bottom));
     border-right: 0;
   }
   .azu-tab,

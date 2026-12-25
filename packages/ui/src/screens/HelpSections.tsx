@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DeviceInfo, ReminderAccess } from '../api.js';
 import { useApp } from '../context.js';
 import { batteryTipFor, testerReportText } from '../onboarding.js';
+import { SITE } from '../site.js';
 
 /** "Reminders not arriving?" (§8.1.1 item 6): what the phone allows, and where to fix it. */
 export function RemindersHelp() {
@@ -69,6 +70,40 @@ export function RemindersHelp() {
         >
           Open Questline&apos;s system settings
         </button>
+      )}
+    </section>
+  );
+}
+
+/** Version and the legal pages. Google Play wants the privacy policy reachable inside the app. */
+export function About({ version }: { readonly version: string }) {
+  const { api } = useApp();
+  const [error, setError] = useState<string | null>(null);
+  const page = (name: 'privacy' | 'terms') => () => {
+    void api.openLink(`${SITE}/${name}.html`).then((r) => {
+      setError(r.ok ? null : r.message);
+    });
+  };
+  return (
+    <section className="azu-group" aria-labelledby="azu-about">
+      <h2 id="azu-about" className="azu-group-title">
+        About
+      </h2>
+      <p className="azu-muted">
+        Questline {version}. What you write stays on this device unless you turn on sync.
+      </p>
+      <div className="azu-plus-links">
+        <button type="button" className="azu-text-button" onClick={page('privacy')}>
+          Privacy policy
+        </button>
+        <button type="button" className="azu-text-button" onClick={page('terms')}>
+          Terms
+        </button>
+      </div>
+      {error && (
+        <p className="azu-error" role="alert">
+          {error}
+        </p>
       )}
     </section>
   );

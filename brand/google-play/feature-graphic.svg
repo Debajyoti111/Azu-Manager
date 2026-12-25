@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090616"/><stop offset="0.6" stop-color="#1d1350"/><stop offset="1" stop-color="#4a1a6b"/></linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc46b"/><stop offset="0.55" stop-color="#ff62b8"/><stop offset="1" stop-color="#ff3fc8"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#ff4fd8" stop-opacity="0.5"/><stop offset="1" stop-color="#ff4fd8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3af2ff"/><stop offset="0.5" stop-color="#8f63ff"/><stop offset="1" stop-color="#ff62b8"/></linearGradient>
+    <linearGradient id="ring" gradientUnits="userSpaceOnUse" x1="108" y1="108" x2="312" y2="312"><stop offset="0" stop-color="#3af2ff"/><stop offset="0.42" stop-color="#4c9dff"/><stop offset="0.74" stop-color="#8f63ff"/><stop offset="1" stop-color="#e04df0"/></linearGradient>
+    <linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="244" y1="244" x2="380" y2="380"><stop offset="0" stop-color="#ff3fc8"/><stop offset="0.5" stop-color="#ff62b8"/><stop offset="1" stop-color="#ffc46b"/></linearGradient>
+    <linearGradient id="star" gradientUnits="userSpaceOnUse" x1="294" y1="294" x2="466" y2="466"><stop offset="0" stop-color="#fffdf0"/><stop offset="1" stop-color="#ffd467"/></linearGradient>
+  </defs>
+  <rect width="1024" height="500" fill="url(#sky)"/>
+  <g fill="#fff"><circle cx="70" cy="60" r="1.4" opacity=".7"/><circle cx="180" cy="120" r="1" opacity=".5"/><circle cx="260" cy="40" r="1.6" opacity=".8"/><circle cx="390" cy="52" r="1" opacity=".5"/><circle cx="520" cy="28" r="1.4" opacity=".7"/><circle cx="610" cy="78" r="1" opacity=".5"/><circle cx="700" cy="36" r="1.4" opacity=".6"/><circle cx="930" cy="60" r="1.6" opacity=".8"/><circle cx="985" cy="140" r="1" opacity=".6"/><circle cx="40" cy="190" r="1" opacity=".5"/><circle cx="880" cy="24" r="1" opacity=".5"/></g>
+  <circle cx="800" cy="250" r="260" fill="url(#glow)"/>
+  <circle cx="800" cy="232" r="118" fill="url(#sun)"/>
+  <path d="M0 372L110 290L190 344L300 312L420 352L540 300L650 360L748 268L842 340L930 250L1024 322V500H0Z" fill="#5b2f9e"/>
+  <path d="M0 420L140 344L262 402L380 338L520 410L640 356L770 418L890 340L1024 404V500H0Z" fill="#2b1a66"/>
+  <path d="M0 500V452Q250 420 512 446T1024 436V500Z" fill="#120c33"/>
+  <g fill="none" stroke-linecap="round"><path d="M-20 462C150 470 210 408 360 416S560 470 690 440S850 372 952 330" stroke="#5ef2ff" stroke-opacity=".22" stroke-width="20"/><path d="M-20 462C150 470 210 408 360 416S560 470 690 440S850 372 952 330" stroke="url(#road)" stroke-width="7"/></g>
+  <g stroke="#5ef2ff" stroke-width="4" fill="#0d0920"><path d="M136 432l22 22l-22 22l-22-22Z" transform="translate(0 -4)"/><path d="M360 394l22 22l-22 22l-22-22Z"/><path d="M600 433l22 22l-22 22l-22-22Z" stroke="#c77bff"/></g>
+  <g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M127 450l7 7l12-13"/><path d="M351 416l7 7l12-13"/></g>
+  <path d="M0-46Q10-10 46 0Q10 10 0 46Q-10 10-46 0Q-10-10 0-46Z" transform="translate(952 330)" fill="#ffe08a"/>
+  <g transform="translate(66 128) scale(.31)"><path d="M278.78 331.1A142 142 0 1 1 331.1 278.78L285.91 233.58A82 82 0 1 0 233.58 285.91Z" fill="url(#ring)"/><path d="M234.87 249.01L350.13 388.31L388.31 350.13L249.01 234.87A10 10 0 0 0 234.87 249.01Z" fill="url(#trail)"/><path d="M380 294Q399.78 360.22 466 380Q399.78 399.78 380 466Q360.22 399.78 294 380Q360.22 360.22 380 294Z" fill="url(#star)"/></g>
+  <text x="222" y="222" font-family="Orbitron" font-weight="800" font-size="68" fill="#eef2ff">Questline</text>
+  <text x="226" y="268" font-family="Oxanium" font-weight="500" font-size="29" fill="#d9d6ff">Level up your day</text>
+</svg>

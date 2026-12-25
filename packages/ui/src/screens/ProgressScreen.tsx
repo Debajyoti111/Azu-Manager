@@ -19,7 +19,7 @@ import { PlusCard, PlusTryOutSection } from '../plus/PlusSection.js';
 import { SyncSection } from '../sync/SyncSection.js';
 import { RecoveryKeySetup } from '../sync/parts.js';
 import { DeleteProfile } from '../components/DeleteProfile.js';
-import { RemindersHelp, TesterReport } from './HelpSections.js';
+import { About, RemindersHelp, TesterReport } from './HelpSections.js';
 
 /**
  * Profile (§11.2): picture, level, backups, reminders help, tester report, about. A tab in the
@@ -98,10 +98,7 @@ export function ProgressScreen({
         <AgentSection />
         <RemindersHelp />
         <TesterReport version={version} />
-        <section className="azu-group">
-          <h2 className="azu-group-title">About</h2>
-          <p className="azu-muted">Questline {version}. Your data stays on this device.</p>
-        </section>
+        <About version={version} />
         <PlusTryOutSection />
         <DeveloperSection />
       </div>

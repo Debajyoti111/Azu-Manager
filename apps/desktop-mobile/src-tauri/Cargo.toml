@@ -4,7 +4,7 @@ resolver = "3"
 
 [package]
 name = "azu-manager"
-version = "0.1.0-beta.14"
+version = "0.1.0-beta.15"
 edition = "2024"
 description = "Questline"
 publish = false

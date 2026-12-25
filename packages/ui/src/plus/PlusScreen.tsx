@@ -7,10 +7,10 @@ import { Loading, Screen } from '../components/Screen.js';
 import { useApp } from '../context.js';
 import { fileSize } from '../dates.js';
 import { useNav } from '../navigation.js';
+import { SITE } from '../site.js';
 import { PlusRoad } from './PlusRoad.js';
 import { usePlus } from './use-plus.js';
 
-const SITE = 'https://debajyoti111.github.io/Questline';
 const REWARD_MS = 2600;
 
 /** What Plus adds in the app that sells it. AI assistants are left out: they need Windows. */
