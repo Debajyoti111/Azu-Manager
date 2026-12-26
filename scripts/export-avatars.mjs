@@ -43,9 +43,12 @@ try {
     const svg = renderToStaticMarkup(createElement(CharacterPortrait, { id: a.id }));
     save('avatar', a, file(a, svg.replace(/^<svg[^>]*>|<\/svg>$/g, ''), '0 0 100 100'));
   }
-  // The picture inside a frame is a circle of radius 46 around 60,60. Some art reaches past 120.
-  for (const f of FRAMES)
-    save('frame', f, file(f, renderToStaticMarkup(art[f.id]), '-8 -8 136 136'));
+  // The picture inside a frame is a circle of radius 46 around 60,60. Some art reaches past 120,
+  // so the file is larger, with the app's own box inside: what turns, turns around its centre.
+  for (const f of FRAMES) {
+    const inner = `<svg width="120" height="120" viewBox="0 0 120 120" overflow="visible">${renderToStaticMarkup(art[f.id])}</svg>`;
+    save('frame', f, file(f, inner, '-8 -8 136 136'));
+  }
   writeFileSync(at(`${OUT}/index.json`), `${JSON.stringify(index, null, 2)}\n`);
 } finally {
   await server.close();
