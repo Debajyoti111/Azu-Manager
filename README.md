@@ -106,4 +106,21 @@ There are two Android package names. The GitHub betas are `com.azulul.azu`, and 
 - [docs/PLUS.md](docs/PLUS.md): Questline Plus and Google Play
 - [docs/BETA.md](docs/BETA.md): installing, signing and releasing
 
-This repository has no open-source licence.
+## Licence
+
+Copyright (C) 2026 AzuBlazeStudios
+
+Questline is free software. You can use, change and share it under the GNU General Public License, version 3 only (`GPL-3.0-only`). If you distribute the app or a changed version, you must pass on the source code under the same licence. It comes with no warranty. The full text is in [LICENSE](LICENSE).
+
+These files come from other projects and keep their own licences:
+
+| Files | Licence |
+| :--- | :--- |
+| Orbitron and Oxanium fonts, in `packages/ui/src/fonts` | SIL Open Font License 1.1, with the texts beside them |
+| Gradle wrapper, in `apps/desktop-mobile/src-tauri/gen/android` | Apache-2.0 |
+| Other generated Android project files in that folder, from the Tauri template | Apache-2.0 or MIT |
+| `frontend-design`, in `.agents/skills` | Apache-2.0, text in its folder |
+| `animate`, `animation-performance`, `find-animation-opportunities`, `gestures`, `mobile-native` and `review-animations`, in `.agents/skills` | MIT, texts in their folders |
+| `vercel-react-best-practices`, `vercel-react-view-transitions` and `web-design-guidelines`, in `.agents/skills` | MIT, by Vercel |
+
+The npm, Rust and Android libraries that the build downloads also keep their own licences. On Android, some of them are not open source: Google Play Billing, Google Play services and ML Kit.

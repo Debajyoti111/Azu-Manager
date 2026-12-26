@@ -12,7 +12,7 @@ targets = [
 ignore = []
 
 [licenses]
-# Permissive licenses only; the app ships as a closed binary on Play.
+# Permissive or MPL-2.0 only. All of these can be combined with our GPL-3.0-only code.
 allow = [
   "MIT",
   "Apache-2.0",

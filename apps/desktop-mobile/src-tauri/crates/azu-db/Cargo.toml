@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Hardened SQLite for Azu Manager: start-up migrations, IPC authorizer, transaction handles."
 publish = false
+license = "GPL-3.0-only"
 
 [dependencies]
 hex = "0.4.3"

@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Azu Manager's Android side: reminder channels, AlarmManager, receivers, the JSON mirror and file pickers."
 publish = false
+license = "GPL-3.0-only"
 links = "tauri-plugin-azu-native"
 
 [dependencies]
