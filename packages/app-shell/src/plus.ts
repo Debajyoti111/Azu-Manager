@@ -76,8 +76,9 @@ function failure(e: unknown): Extract<AccountResult, { ok: false }> {
 const EXAMPLE_PRICE: PlusPrice = { full: '$9.99', levelReward: '$6.99' };
 
 /**
- * Questline Plus. With `selling` it follows the store. Without, everything is open and people
- * can try the paid version out: purchases are then pretended and kept apart from real ones.
+ * Questline Plus. With `selling` it follows the store. Without (the Experimental build), everything
+ * is open and people can try the paid version out: purchases are then pretended and kept apart
+ * from real ones.
  */
 export function createPlus(deps: {
   readonly store: PlusStore;

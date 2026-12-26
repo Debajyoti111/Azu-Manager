@@ -42,7 +42,7 @@ export function PlusCard() {
   );
 }
 
-/** Beta builds only: use the app as if Plus were on sale, without paying. */
+/** The Experimental build only: use the app as if Plus were on sale, without paying. */
 export function PlusTryOutSection() {
   const { plus } = useApp().api;
   // Draws again when a pretended purchase changes something.
@@ -68,7 +68,7 @@ function TryOut({ plus }: { readonly plus: PlusApi }) {
         <span>
           Preview the paid version
           <small className="azu-muted">
-            Everything is free in this version. This shows how the paid one works, with pretend
+            Everything is open in this build. This shows how the paid one works, with pretend
             payments.
           </small>
         </span>

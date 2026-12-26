@@ -13,3 +13,6 @@ declare const __APP_VERSION__: string;
  * hold, and on Windows it checks the receipt from the phone.
  */
 declare const __PLAY_LICENSE_KEY__: string;
+
+/** The Experimental build: the only one where people can try Plus out with pretend purchases. */
+declare const __EXPERIMENTAL__: boolean;

@@ -366,7 +366,7 @@ describe('A pretend purchase', () => {
     return { ...w, plus };
   }
 
-  it('takes Plus to the free Windows app while it previews the paid version', async () => {
+  it('takes Plus to the Experimental build for Windows while it previews the paid version', async () => {
     const { clock, g, pc, plus } = await pretend(true);
     pc.tryOut?.set(true);
     expect(pc.view()).toMatchObject({ state: { kind: 'free' }, limits: { agentAccess: false } });
@@ -392,7 +392,7 @@ describe('A pretend purchase', () => {
     expect(kind(pc)).toBe('grace');
   });
 
-  it('is worth nothing in a store version, also after the free app was used', async () => {
+  it('is worth nothing in a store version, also after the Experimental build was used', async () => {
     const { pc, pcDevice, g } = await pretend(false);
     expect(await linkOf(pc).connect()).toEqual({ ok: true, value: false });
     expect(kind(pc)).toBe('free');
@@ -453,7 +453,9 @@ describe('A pretend purchase', () => {
     expect(screen.queryByRole('region', { name: 'Use Plus on Windows' })).toBeNull();
     await plus.buy(false);
     const send = within(await screen.findByRole('region', { name: 'Use Plus on Windows' }));
-    expect(send.getByText(/^Test only: on Windows, turn on/)).toBeTruthy();
+    expect(
+      send.getByText(/^Test only: this pretend purchase works in the Experimental build/),
+    ).toBeTruthy();
     fireEvent.click(send.getByRole('button', { name: 'Choose Google account' }));
     expect(await send.findByText(/sign in with me@example.com/)).toBeTruthy();
     expect(g.box('me@example.com').test).not.toBeNull();

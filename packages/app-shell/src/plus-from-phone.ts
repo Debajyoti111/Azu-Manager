@@ -15,12 +15,13 @@ const LOOK_EVERY_MS = 6 * 3_600_000;
  * Questline Plus on Windows. Nothing is sold here: Plus is on when the Google account that the
  * person signs in with holds the receipt their phone left there. The last answer counts offline.
  *
- * That is for a build with the licence key (a store version). The free app from the website has no
- * key and no limits; people can try the paid version out there, with a pretend purchase.
+ * That is for a build with the licence key (a store version). Without one it is the
+ * Experimental build: everything is open, and people can try the paid version out there with a
+ * pretend purchase.
  */
 export function createPlusFromPhone(deps: {
   readonly account: PlusAccount;
-  /** The app's public licence key from Play Console, or '' in the free app. */
+  /** The app's public licence key from Play Console, or '' in the Experimental build. */
   readonly licenseKey: string;
   readonly prefs: { get(key: string): string | null; set(key: string, value: string): void };
   readonly nowUtc: () => number;

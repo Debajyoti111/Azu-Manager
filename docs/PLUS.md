@@ -44,7 +44,7 @@ One purchase on Android covers any number of the buyer's PCs, without a server.
 - The licence key is the switch, as on Android. Built with `AZU_PLAY_LICENSE_KEY`, the Windows app has the free limits and accepts real receipts. Without it, everything is open. The release run builds the website's installer without the key, and builds the program again with the key for the Store package, once the Partner Center variables exist.
 - The sign-in is sealed by Windows (DPAPI) or the Android Keystore, once for the device, not for each profile.
 
-**A pretend purchase** takes the same way under its own label (`test`), so that people can try all of it. It counts only in the free Windows app, while **Preview the paid version** is on there. That app has everything anyway, so there is nothing to protect. A build with the licence key never accepts one, and the Google Play build never reads any receipt.
+**A pretend purchase** takes the same way under its own label (`test`), so that people can try all of it. It counts only in the [Experimental build](#three-kinds-of-build), while **Preview the paid version** is on there. That build has everything anyway, so there is nothing to protect. The apps from the website contain no Plus screens and read no receipt. A build with the licence key never accepts a pretend one, and the Google Play build never reads any receipt.
 
 ## Levels and rewards
 
@@ -63,14 +63,19 @@ The same art as separate files is in `brand/avatars/`. After changing a drawing,
 
 A check inside an app can be removed by someone who rebuilds it. That is accepted: the alternative is a server.
 
-## Two kinds of Android build
+## Three kinds of build
 
-| | Website (GitHub) | Google Play |
-| :--- | :--- | :--- |
-| Command | `npm run android:release:apk` | `npm run android:release:play` |
-| `AZU_PLAY_LICENSE_KEY` | Not set | Set |
-| Package name | `com.azulul.azu` | `com.azublaze.questline` |
-| Plus | Everything is free. Profile, **Try Questline Plus** shows the paid version with pretend payments | On sale |
+| | Website (GitHub, Questline) | Store | Experimental (GitHub, Azu-Manager) |
+| :--- | :--- | :--- | :--- |
+| Android command | `npm run android:release:apk` | `npm run android:release:play` | `npm run android:release:apk` |
+| `AZU_PLAY_LICENSE_KEY` | Not set | Set | Not set |
+| `AZU_EXPERIMENTAL` | Not set | Not set | `1` |
+| Android package name | `com.azulul.azu` | `com.azublaze.questline` | `com.azulul.azu` |
+| Plus | Everything is free, and Plus is not mentioned | On sale on Android; Windows takes it from the phone | Everything is free. **Preview the paid version** shows the paid one with pretend payments |
+
+The build stops if both variables are set, so an app that sells Plus can never accept a pretend purchase.
+
+**The Experimental build** is for testing, on Android and Windows. Push a tag such as `experimental-v0.1.0-beta.18` on the same commit as the normal release. The release run then makes a pre-release in this repository. The website reads only the latest release of the Questline repository, so it never offers this one. The build has the same package name and signing key as the normal app, so Google sign-in works without more setup. It therefore replaces the normal app and uses its data. To go back, install the normal app over it.
 
 ## Set up Google Play (once)
 
@@ -92,7 +97,7 @@ The limits are on in this build, so they are on for the closed test too. Give te
 
 ## Test without paying
 
-**Without Google Play:** in the Android app from the website, open Profile, turn on **Preview the paid version** and buy Plus. No money moves. The buttons there show the app on the free version, on the day of a refund and a week later. To try Plus on Windows too, tap **Use Plus on Windows** on the phone after the pretend purchase. In the Windows app, turn on **Preview the paid version** in Settings, then sign in with the same Google account under **Already have Plus?**.
+**Without Google Play:** install the [Experimental build](#three-kinds-of-build) on the phone, open Profile, turn on **Preview the paid version** and buy Plus. No money moves. The buttons there show the app on the free version, on the day of a refund and a week later. To try Plus on Windows too, tap **Use Plus on Windows** on the phone after the pretend purchase. In the Experimental build for Windows, turn on **Preview the paid version** in Settings, then sign in with the same Google account under **Already have Plus?**.
 
 **The real purchase, as yourself:** in Play Console open **Settings**, **License testing**, and add your own Gmail address. On a phone signed in with that address, Google's payment sheet offers a "Test card, always approves". Nothing is charged. To buy it again, refund and revoke the test order in Play Console first.
 
@@ -103,7 +108,7 @@ The limits are on in this build, so they are on for the closed test too. Give te
 - `packages/core/src/engines/plus-engine.ts`: limits, what levels add, and the 7 days after a refund.
 - `packages/core/src/engines/looks-engine.ts`: avatars and frames, and what unlocks each.
 - `packages/core/src/engines/gamification-engine.ts`: the daily XP cap and the level curve.
-- `packages/app-shell/src/plus.ts`: keeps the last answer from the store; the pretend shop.
+- `packages/app-shell/src/plus.ts`: keeps the last answer from the store; the pretend shop of the Experimental build.
 - `packages/app-shell/src/create-api.ts`, `cloud-sync.ts`: where limits are enforced.
 - `packages/app-shell/src/plus-from-phone.ts`: Plus on Windows. `plus-receipt.ts` checks what the phone left.
 - `apps/desktop-mobile/src-tauri/src/cloud/plus.rs`: the Google sign-in that carries the receipt.

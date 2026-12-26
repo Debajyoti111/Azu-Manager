@@ -80,7 +80,7 @@ function Link({
         <p className="azu-callout" role="note">
           {pc
             ? 'Test only: this is a pretend purchase from your phone.'
-            : 'Test only: on Windows, turn on “Preview the paid version” in Settings first. Then a pretend purchase works there too.'}
+            : 'Test only: this pretend purchase works in the Experimental build for Windows. Turn on “Preview the paid version” in Settings there first.'}
         </p>
       )}
       {busy === 'connect' ? (

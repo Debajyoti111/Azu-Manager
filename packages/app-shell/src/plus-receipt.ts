@@ -1,6 +1,7 @@
 /**
  * What the phone leaves for the Windows app in the person's Google account (docs/PLUS.md):
- * Google Play's signed receipt, or a pretend one from the free app. Both arrive as untrusted text.
+ * Google Play's signed receipt, or a pretend one from the Experimental build. Both arrive as
+ * untrusted text.
  */
 
 const PACKAGE = 'com.azublaze.questline';
