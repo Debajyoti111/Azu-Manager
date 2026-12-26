@@ -52,9 +52,6 @@ export const PLUS_LIMITS: PlanLimits = {
   agentAccess: true,
 };
 
-/** The free version on Windows, which keeps the online sync it always had. */
-export const FREE_WINDOWS_LIMITS: PlanLimits = { ...FREE_LIMITS, cloudSync: true };
-
 /** Each of these levels adds one project and one diary to the free version. */
 export const REWARD_LEVELS = [10, 20, 30] as const;
 

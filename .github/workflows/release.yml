@@ -3,9 +3,14 @@ name: Release
 # Runs on a version tag (v0.1.0-beta.1, ...). Builds the Windows installer and the signed
 # Android APK, then attaches both to a GitHub Release in the public Questline repository, under
 # stable names that the install site links to. Every release is marked latest, beta tags included.
+#
+# A tag that starts with experimental- (experimental-v0.1.0-beta.1, ...) makes the Experimental
+# build instead: the same app plus "Preview the paid version", for testing Questline Plus without
+# paying (docs/PLUS.md). It becomes a pre-release in this repository, never in the public one, so
+# the website cannot offer it.
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'experimental-v*']
   # By hand: only makes the Google Play bundle, for when the licence key came after the tag.
   workflow_dispatch:
 
@@ -14,6 +19,7 @@ permissions:
 
 env:
   PUBLIC_REPO: Debajyoti111/Questline
+  AZU_EXPERIMENTAL: ${{ startsWith(github.ref, 'refs/tags/experimental-') && '1' || '' }}
 
 concurrency:
   group: release-${{ github.ref }}
@@ -55,8 +61,6 @@ jobs:
         env:
           AZU_GOOGLE_DESKTOP_CLIENT_ID: 602712182425-b579l4kgjbesnv04f3c4apgr2msd57ls.apps.googleusercontent.com
           AZU_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
-          # Public. Checks the Google Play receipt that a phone leaves for Windows (docs/PLUS.md).
-          AZU_PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
       - name: Stable asset name
         shell: bash
         run: |
@@ -71,8 +75,20 @@ jobs:
       # Store package. Runs only after the three repository variables from Partner Center exist
       # (Settings > Secrets and variables > Actions > Variables). The Store signs it, so it is
       # kept as a workflow artifact for upload in Partner Center, not published on the release.
+      # The licence key turns the free limits on and checks Plus from the phone (docs/PLUS.md). The
+      # program above has no key and no limits, so it must never go into the Store package.
+      - name: Microsoft Store program
+        if: env.AZU_EXPERIMENTAL == '' && vars.MSIX_IDENTITY_NAME != '' && vars.MSIX_PUBLISHER != '' && vars.MSIX_PUBLISHER_DISPLAY_NAME != ''
+        shell: bash
+        run: |
+          test -n "$AZU_PLAY_LICENSE_KEY" || { echo "::error::Add the repository variable PLAY_LICENSE_KEY first (docs/PLUS.md)"; exit 1; }
+          cd apps/desktop-mobile && npx tauri build --no-bundle
+        env:
+          AZU_GOOGLE_DESKTOP_CLIENT_ID: 602712182425-b579l4kgjbesnv04f3c4apgr2msd57ls.apps.googleusercontent.com
+          AZU_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+          AZU_PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
       - name: Microsoft Store package
-        if: vars.MSIX_IDENTITY_NAME != '' && vars.MSIX_PUBLISHER != '' && vars.MSIX_PUBLISHER_DISPLAY_NAME != ''
+        if: env.AZU_EXPERIMENTAL == '' && vars.MSIX_IDENTITY_NAME != '' && vars.MSIX_PUBLISHER != '' && vars.MSIX_PUBLISHER_DISPLAY_NAME != ''
         shell: pwsh
         env:
           MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
@@ -85,7 +101,7 @@ jobs:
           -Version ($env:TAG -replace '^v', '')
           -OutFile out/Questline.msix
       - uses: actions/upload-artifact@v4
-        if: vars.MSIX_IDENTITY_NAME != '' && vars.MSIX_PUBLISHER != '' && vars.MSIX_PUBLISHER_DISPLAY_NAME != ''
+        if: env.AZU_EXPERIMENTAL == '' && vars.MSIX_IDENTITY_NAME != '' && vars.MSIX_PUBLISHER != '' && vars.MSIX_PUBLISHER_DISPLAY_NAME != ''
         with:
           name: store-msix
           path: out/Questline.msix
@@ -154,7 +170,7 @@ jobs:
       # with the app's public licence key exists. Kept as a workflow artifact for upload in Play
       # Console, not published on the release.
       - name: Google Play bundle
-        if: vars.PLAY_LICENSE_KEY != ''
+        if: env.AZU_EXPERIMENTAL == '' && vars.PLAY_LICENSE_KEY != ''
         run: npm run android:release:play
         env:
           AZU_PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
@@ -163,7 +179,7 @@ jobs:
           AZU_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           AZU_GOOGLE_ANDROID_CLIENT_ID: 602712182425-61nmhe8th23sj7ttu8be50qdj0oto394.apps.googleusercontent.com
       - uses: actions/upload-artifact@v4
-        if: vars.PLAY_LICENSE_KEY != ''
+        if: env.AZU_EXPERIMENTAL == '' && vars.PLAY_LICENSE_KEY != ''
         with:
           name: google-play-bundle
           path: apps/desktop-mobile/src-tauri/gen/android/app/build/outputs/bundle/**/*.aab
@@ -171,7 +187,7 @@ jobs:
           retention-days: 30
 
   publish:
-    if: github.ref_type == 'tag'
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, android]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -189,5 +205,29 @@ jobs:
           # use releases/latest, which skips pre-releases. Fixed notes: generated ones would list
           # the website's commits, not the app's changes. Edit them on GitHub after publishing.
           gh release create "$TAG" --repo "$PUBLIC_REPO" --target main --title "Questline $TAG" \
-            --notes "New: Questline Plus works on Windows too. Plus is not on sale yet, so this beta lets you try it with a pretend purchase. On Android, open Settings, turn on Preview the paid version, get Plus on the Plus screen (nothing is charged), then tap Use Plus on Windows and choose a Google account. On Windows, open Settings, Already have Plus?, and sign in with the same Google account. A pretend purchase works on Windows for 24 hours. AI assistants work on Windows again while Plus is on. This sign-in is separate from sync. To update, install this over your current version. Your data stays. Make a backup first." \
+            --notes "New: Questline for Windows from this page is completely free, with everything in Questline Plus and no limits: as many projects, diaries and profiles as you like, every avatar and frame, and AI assistants. The Android app from this page stays free with everything too. To update, install this over your current version. Your data stays. Make a backup first." \
             --latest out/Questline-Setup.exe out/Questline.apk
+
+  publish-experimental:
+    if: startsWith(github.ref, 'refs/tags/experimental-')
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Create pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mv out/Questline-Setup.exe out/Questline-Experimental-Setup.exe
+          mv out/Questline.apk out/Questline-Experimental.apk
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Experimental build ${TAG#experimental-}" \
+            --notes "For testing only. This is Questline with one addition: turn on Preview the paid version in Settings to see how Questline Plus works, with pretend purchases. Nothing is charged. It installs over the normal app and uses the same data, so make a backup first. To go back, install the normal app of the same or a newer version over it. For everyday use, get Questline from https://questline.azublazestudios.com/" \
+            --prerelease --latest=false out/Questline-Experimental-Setup.exe out/Questline-Experimental.apk

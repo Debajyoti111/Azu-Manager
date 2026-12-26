@@ -2,10 +2,12 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { parseCivilDate, PLUS_LIMITS, unwrap } from '@azu/core';
 import {
   createPlus,
   createPlusFromPhone,
   memoryPrefs,
+  type CloudWire,
   type Plus,
   type PlusAccount,
   type PlusStore,
@@ -84,15 +86,15 @@ function google() {
   return { box, net, device };
 }
 
-function world({ tests = false, picks = 'me@example.com' } = {}) {
+/** `website`: the free Windows app, which has no licence key. */
+function world({ website = false, picks = 'me@example.com' } = {}) {
   const clock = { now: START };
   const g = google();
   const nowUtc = () => clock.now;
   const pcDevice = g.device(picks);
   const pc = createPlusFromPhone({
     account: pcDevice.account,
-    licenseKey,
-    tests,
+    licenseKey: website ? '' : licenseKey,
     prefs: memoryPrefs(),
     nowUtc,
   });
@@ -145,7 +147,6 @@ describe('Plus from the phone to Windows', () => {
       state: { kind: 'plus' },
       limits: { agentAccess: true },
       link: { account: 'me@example.com' },
-      testUntilUtc: null,
     });
 
     g.net.down = true;
@@ -167,7 +168,7 @@ describe('Plus from the phone to Windows', () => {
   });
 
   it('takes only what Google signed for Questline Plus', async () => {
-    const { g, pc } = world({ tests: true });
+    const { g, pc } = world();
     const stranger = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
     const good = JSON.parse(receipt()) as { data: string; signature: string };
     const bad = [
@@ -177,7 +178,7 @@ describe('Plus from the phone to Windows', () => {
       receipt({ purchaseState: 4 }),
       JSON.stringify({ ...good, data: good.data.replace('token', 'other') }),
       JSON.stringify({ data: good.data }),
-      JSON.stringify({ test: true, madeUtc: START }),
+      JSON.stringify({ test: true }),
       '{"data":1,"signature":"%%"}',
       'null',
       'nonsense',
@@ -261,9 +262,100 @@ describe('Plus from the phone to Windows', () => {
   });
 });
 
+describe('Windows from the website', () => {
+  it('has everything, asks for nothing and never signs in by itself', async () => {
+    const { pc, pcDevice } = world({ website: true });
+    pcDevice.state.signedIn = 'me@example.com';
+    await pc.refresh();
+    expect(pcDevice.state.reads).toBe(0);
+    expect(pc.view()).toMatchObject({ selling: false, limits: PLUS_LIMITS });
+    const { api } = await testApi(START, { plus: pc });
+    for (let i = 0; i < 7; i++) {
+      const dates = { start: unwrap(parseCivilDate('2026-12-09')), end: null };
+      expect((await api.createProject({ title: `P${String(i)}`, dates })).ok).toBe(true);
+    }
+  });
+});
+
+describe('Online sync without Plus', () => {
+  /** Only looks and signing out are allowed; every other call is written down. */
+  function storage(state: 'disconnected' | 'ready') {
+    const calls: string[] = [];
+    const wire = new Proxy({} as CloudWire, {
+      get: (_, name: string) => () => {
+        if (name === 'status')
+          return Promise.resolve({ state, account: 'me@example.com', deviceId: 'd1' });
+        calls.push(name);
+        return Promise.reject(new Error(name));
+      },
+    });
+    return { wire, calls };
+  }
+  const supabase = { provider: 'supabase', url: 'https://x.supabase.co', key: 'k' } as never;
+  const settings = async (api: Awaited<ReturnType<typeof testApi>>['api']) => {
+    render(<AzuApp api={api} appVersion="test" />);
+    const [menu] = await screen.findAllByRole('button', { name: /profiles and settings/i });
+    if (!menu) throw new Error('no menu');
+    fireEvent.click(menu);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+  };
+
+  it.each(['Windows', 'Android', 'Windows preview', 'Android preview'])(
+    'cannot be connected on %s, and Plus needs no sync',
+    async (where) => {
+      const { pc, phone, pcDevice } = world({ website: where === 'Windows preview' });
+      const plus = where.startsWith('Windows') ? pc : phone(where === 'Android').plus;
+      plus.tryOut?.set(true);
+      await plus.refresh();
+      const { wire, calls } = storage('disconnected');
+      const { api } = await testApi(START, { plus, cloud: wire });
+      const cloud = api.cloud;
+      if (!cloud) throw new Error('no cloud');
+      api.setDeveloperOptions(true);
+      for (const refused of [
+        await cloud.connect(),
+        await cloud.connectProject(supabase, 'me@example.com', 'x', false),
+        await cloud.sendCode(supabase, 'me@example.com'),
+        await cloud.finish('merge'),
+        await cloud.unlock('code'),
+      ])
+        expect(refused).toMatchObject({ ok: false, code: 'plus_needed' });
+      expect((await cloud.syncNow()).ok).toBe(false);
+      await settings(api);
+      expect(await screen.findByText('Online sync comes with Plus')).toBeTruthy();
+      expect(
+        screen.getByText('Syncing with your own storage comes with Questline Plus.'),
+      ).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Connect|Supabase|Firebase/ })).toBeNull();
+      if (where.startsWith('Windows')) {
+        await linkOf(pc).connect();
+        expect(pcDevice.state.signedIn).toBe('me@example.com');
+      }
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it('pauses on Windows for someone already connected, and can be disconnected', async () => {
+    const { pc } = world();
+    const { wire, calls } = storage('ready');
+    const { api } = await testApi(START, { plus: pc, cloud: wire });
+    await settings(api);
+    expect(await screen.findByText('Online sync is paused')).toBeTruthy();
+    await api.cloud?.check();
+    expect(calls).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }),
+    );
+    await waitFor(() => {
+      expect(calls).toEqual(['disconnect']);
+    });
+  });
+});
+
 describe('A pretend purchase', () => {
-  async function pretend(tests: boolean) {
-    const w = world({ tests });
+  async function pretend(website: boolean) {
+    const w = world({ website });
     const { plus } = w.phone(false);
     plus.tryOut?.set(true);
     await plus.refresh();
@@ -274,26 +366,56 @@ describe('A pretend purchase', () => {
     return { ...w, plus };
   }
 
-  it('opens a beta for one day, and again when it is sent again', async () => {
-    const { clock, pc, plus } = await pretend(true);
+  it('takes Plus to the Experimental build for Windows while it previews the paid version', async () => {
+    const { clock, g, pc, plus } = await pretend(true);
+    pc.tryOut?.set(true);
+    expect(pc.view()).toMatchObject({ state: { kind: 'free' }, limits: { agentAccess: false } });
     expect(await linkOf(pc).connect()).toEqual({ ok: true, value: true });
     expect(pc.view()).toMatchObject({
       state: { kind: 'plus' },
       pretend: true,
-      testUntilUtc: START + DAY,
+      limits: { agentAccess: true },
     });
-    clock.now += DAY;
-    // Without a connection and without a check: the end is in the record.
-    expect(pc.view()).toMatchObject({ state: { kind: 'free' }, testUntilUtc: null });
-    expect(await linkOf(pc).again()).toEqual({ ok: true, value: false });
-    await linkOf(plus).again();
-    expect(await linkOf(pc).again()).toEqual({ ok: true, value: true });
+    pc.tryOut?.become('ended');
+    await pc.refresh();
+    expect(kind(pc)).toBe('grace');
+
+    // Refunded on the phone, so gone from the account.
+    await linkOf(pc).again();
+    expect(kind(pc)).toBe('plus');
+    plus.tryOut?.become('ended');
+    await waitFor(() => {
+      expect(g.box('me@example.com').test).toBeNull();
+    });
+    clock.now += 6 * HOUR;
+    await pc.refresh();
+    expect(kind(pc)).toBe('grace');
   });
 
-  it('is worth nothing in a finished version', async () => {
-    const { pc } = await pretend(false);
+  it('is worth nothing in a store version, also after the Experimental build was used', async () => {
+    const { pc, pcDevice, g } = await pretend(false);
     expect(await linkOf(pc).connect()).toEqual({ ok: true, value: false });
     expect(kind(pc)).toBe('free');
+    expect(pc.tryOut).toBeUndefined();
+
+    const prefs = memoryPrefs();
+    const windows = (key: string) =>
+      createPlusFromPhone({
+        account: pcDevice.account,
+        licenseKey: key,
+        prefs,
+        nowUtc: () => START,
+      });
+    const free = windows('');
+    free.tryOut?.set(true);
+    await linkOf(free).connect();
+    expect(kind(free)).toBe('plus');
+    // What beta 17 kept after a pretend purchase.
+    prefs.set('azu.plus.pc', JSON.stringify({ endedUtc: null, testUntilUtc: START + DAY }));
+    g.net.down = true;
+    const store = windows(licenseKey);
+    await store.refresh();
+    expect(store.view()).toMatchObject({ selling: true, state: { kind: 'free' } });
   });
 
   it('never turns Plus on in the app that sells it', async () => {
@@ -313,14 +435,8 @@ describe('A pretend purchase', () => {
     });
   });
 
-  it('is refused with a date far ahead', async () => {
-    const { g, pc } = world({ tests: true });
-    g.box('me@example.com').test = JSON.stringify({ test: true, madeUtc: START + 400 * DAY });
-    expect(await linkOf(pc).connect()).toEqual({ ok: true, value: false });
-  });
-
   it('goes from the phone screen to the Windows screen', async () => {
-    const { g, pc, phone } = world({ tests: true });
+    const { g, pc, phone } = world({ website: true });
     const { plus } = phone(false);
     plus.tryOut?.set(true);
     await plus.refresh();
@@ -337,7 +453,9 @@ describe('A pretend purchase', () => {
     expect(screen.queryByRole('region', { name: 'Use Plus on Windows' })).toBeNull();
     await plus.buy(false);
     const send = within(await screen.findByRole('region', { name: 'Use Plus on Windows' }));
-    expect(send.getByText(/for 24 hours/)).toBeTruthy();
+    expect(
+      send.getByText(/^Test only: this pretend purchase works in the Experimental build/),
+    ).toBeTruthy();
     fireEvent.click(send.getByRole('button', { name: 'Choose Google account' }));
     expect(await send.findByText(/sign in with me@example.com/)).toBeTruthy();
     expect(g.box('me@example.com').test).not.toBeNull();
@@ -345,6 +463,8 @@ describe('A pretend purchase', () => {
 
     await pc.refresh();
     await show(pc);
+    expect(screen.queryByRole('region', { name: 'Already have Plus?' })).toBeNull();
+    fireEvent.click(await screen.findByRole('switch', { name: /Preview the paid version/ }));
     const ask = within(await screen.findByRole('region', { name: 'Already have Plus?' }));
     fireEvent.click(ask.getByRole('button', { name: 'Sign in with Google' }));
     expect(await ask.findByText(/^Test only: this is a pretend purchase/)).toBeTruthy();

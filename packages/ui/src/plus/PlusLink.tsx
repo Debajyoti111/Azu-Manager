@@ -5,9 +5,6 @@ import { usePlus } from './use-plus.js';
 
 type Busy = 'connect' | 'again' | 'disconnect';
 
-const whenText = (utc: number): string =>
-  new Date(utc).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' });
-
 /** In Settings: the same as on the Plus screen, where people look for a sign-in. */
 export function PlusLinkSection() {
   const { plus } = useApp().api;
@@ -78,17 +75,12 @@ function Link({
 
   return (
     <div className="azu-form">
-      <p className="azu-muted">{explain(pc, member, account)}</p>
-      {view.testUntilUtc !== null && (
+      <p className="azu-muted">{explain(view, member, account)}</p>
+      {view.pretend && (pc ? member : true) && (
         <p className="azu-callout" role="note">
-          Test only: this is a pretend purchase from the Android beta. It stops{' '}
-          {whenText(view.testUntilUtc)}.
-        </p>
-      )}
-      {!pc && view.pretend && (
-        <p className="azu-callout" role="note">
-          Test only: a pretend purchase turns Plus on in the Windows beta for 24 hours. Send it
-          again for another 24.
+          {pc
+            ? 'Test only: this is a pretend purchase from your phone.'
+            : 'Test only: this pretend purchase works in the Experimental build for Windows. Turn on “Preview the paid version” in Settings there first.'}
         </p>
       )}
       {busy === 'connect' ? (
@@ -119,7 +111,7 @@ function Link({
             </button>
           ) : (
             <>
-              {(!pc || !member || view.testUntilUtc !== null) && (
+              {(!pc || !member || view.pretend) && (
                 <button
                   type="button"
                   className="azu-outline-button"
@@ -158,8 +150,12 @@ function Link({
   );
 }
 
-function explain(pc: boolean, member: boolean, account: string | null): string {
-  if (!pc)
+function explain(view: PlusView, member: boolean, account: string | null): string {
+  if (!view.fromPhone && !view.pretend)
+    return account === null
+      ? 'For Questline from the Microsoft Store: choose the Google account you bought Plus with, then sign in to the same account there. The Windows app from our website has everything already. This is separate from online sync.'
+      : `Plus is ready for Questline from the Microsoft Store. Sign in there with ${account}.`;
+  if (!view.fromPhone)
     return account === null
       ? 'Choose the Google account you bought Plus with. Then sign in to the same account in Questline for Windows. This is separate from online sync.'
       : `Plus is ready for Windows. In Questline for Windows, sign in with ${account}.`;

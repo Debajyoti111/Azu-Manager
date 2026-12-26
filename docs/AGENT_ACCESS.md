@@ -4,9 +4,9 @@ On Windows, an assistant such as Claude can read and change your Questline data 
 is open: "add a task to buy milk", "create a project for the garden", "what is due today?".
 It is off until you turn it on, separately for each profile.
 
-**Part of Questline Plus.** Without Plus the app refuses every request and adds no new
-connections. Connections made earlier are kept. [PLUS.md](PLUS.md#plus-on-windows) says how Plus
-gets from the phone to Windows.
+**Free in the app from the website.** In a Microsoft Store version it is part of Questline Plus:
+without Plus the app refuses every request and adds no new connections, and connections made
+earlier are kept ([PLUS.md](PLUS.md#plus-on-windows)).
 
 ## How it works
 

@@ -30,11 +30,11 @@ The current version is in [package.json](package.json).
 - **Phones, tablets and PCs:** the layout adapts to the screen.
 - **Wi-Fi sync:** scan a QR code to sync two devices directly, with no server.
 - **Online sync:** end-to-end encrypted, through the user's own Google Drive, Supabase or Firebase ([setup](docs/BYO_STORAGE.md)).
-- **AI assistants, Windows only, part of Plus:** a local MCP server that is off until the user turns it on ([details](docs/AGENT_ACCESS.md)).
+- **AI assistants, Windows only:** a local MCP server that is off until the user turns it on ([details](docs/AGENT_ACCESS.md)).
 
 Data is stored on the device in SQLite. There is no Questline server.
 
-**Questline Plus** will be a single $9.99 purchase for life, with no subscription. It is not on sale yet, and everything is free in the beta. The limits are in [plus-engine.ts](packages/core/src/engines/plus-engine.ts) and the setup is in [docs/PLUS.md](docs/PLUS.md).
+**Questline Plus** will be a single $9.99 purchase for life, with no subscription. It is not on sale yet. The apps from the website have everything for free and stay that way; Plus is for the store versions. The limits are in [plus-engine.ts](packages/core/src/engines/plus-engine.ts) and the setup is in [docs/PLUS.md](docs/PLUS.md).
 
 ## How the code is laid out
 
@@ -93,7 +93,7 @@ Google Drive sync stays hidden in local builds until you add OAuth client ids. S
 
 Work on a branch and open a pull request. CI runs the checks and builds the Windows and Android apps.
 
-Pushing a version tag such as `v0.1.0-beta.17` builds both installers and publishes them on the Questline releases page. [docs/BETA.md](docs/BETA.md) has the steps and the signing setup.
+Pushing a version tag such as `v0.1.0-beta.18` builds both installers and publishes them on the Questline releases page. [docs/BETA.md](docs/BETA.md) has the steps and the signing setup.
 
 There are two Android package names. The GitHub betas are `com.azulul.azu`, and the Google Play version will be `com.azublaze.questline`. A phone treats them as two separate apps.
 

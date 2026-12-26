@@ -15,6 +15,7 @@ import {
   localeDateOrder,
   savedTheme,
   systemClock,
+  type Plus,
   type PrefsPort,
 } from '@azu/app-shell';
 import { tauriExecutor } from './adapters/tauri-executor.js';
@@ -78,8 +79,8 @@ async function start(): Promise<void> {
             initialAvatar={earlierAvatar()}
             {...(target ? { startWith: target.id } : {})}
             intro={!pick}
-            allStyles={plus.view().limits.allStyles}
-            allLooks={plus.view().limits.allLooks}
+            allStyles={plus?.view().limits.allStyles ?? true}
+            allLooks={plus?.view().limits.allLooks ?? true}
             onOpen={() => {
               boot(false).catch(failed);
             }}
@@ -95,26 +96,27 @@ async function start(): Promise<void> {
 const android = /Android/i.test(navigator.userAgent);
 /**
  * One for the whole app: Plus belongs to the person's Google account, not to a profile. It is
- * bought on the phone; Windows finds it in the Google account the person signs in with.
+ * bought on the phone; Windows finds it in the Google account the person signs in with. The
+ * downloads from the website have no Plus at all: everything is open there.
  */
-const plus = android
-  ? createPlus({
-      store: playStore,
-      selling: __PLAY_LICENSE_KEY__ !== '',
-      account: tauriPlusAccount,
-      prefs: webviewPrefs,
-      nowUtc: () => systemClock.nowUtcMs(),
-    })
-  : createPlusFromPhone({
-      account: tauriPlusAccount,
-      licenseKey: __PLAY_LICENSE_KEY__,
-      // Betas only: a finished version must not open for a pretend purchase.
-      tests: __APP_VERSION__.includes('-'),
-      prefs: webviewPrefs,
-      nowUtc: () => systemClock.nowUtcMs(),
-    });
+const plus: Plus | undefined = !(__PLAY_LICENSE_KEY__ || __EXPERIMENTAL__)
+  ? undefined
+  : android
+    ? createPlus({
+        store: playStore,
+        selling: __PLAY_LICENSE_KEY__ !== '',
+        account: tauriPlusAccount,
+        prefs: webviewPrefs,
+        nowUtc: () => systemClock.nowUtcMs(),
+      })
+    : createPlusFromPhone({
+        account: tauriPlusAccount,
+        licenseKey: __PLAY_LICENSE_KEY__,
+        prefs: webviewPrefs,
+        nowUtc: () => systemClock.nowUtcMs(),
+      });
 
-const accounts = limitProfiles(tauriAccounts, plus);
+const accounts = plus ? limitProfiles(tauriAccounts, plus) : tauriAccounts;
 
 /** The picture from before accounts existed (kept in local storage then). */
 function earlierAvatar(): AvatarPref {
@@ -144,7 +146,9 @@ async function boot(intro: boolean): Promise<void> {
   const sync = () => {
     void reminders.request();
   };
-  void plus.refresh();
+  if (plus) void plus.refresh();
+  // Betas 17 and older could sign in to try Plus out. Nothing here could sign out again.
+  else void tauriPlusAccount.forget().catch(() => undefined);
   const api = createAzuApi({
     db,
     clock: systemClock,
@@ -160,7 +164,7 @@ async function boot(intro: boolean): Promise<void> {
     cloud: tauriCloud,
     notifications: android ? androidNotifications : windowsNotifications,
     ...(android ? { device: androidDevice, handwriting: androidHandwriting } : {}),
-    plus,
+    ...(plus ? { plus } : {}),
     ...(/Windows/.test(navigator.userAgent) ? { agents: tauriAgents } : {}),
   });
   autoBackupIfDue(Date.now()).catch((e: unknown) => {
@@ -174,14 +178,18 @@ async function boot(intro: boolean): Promise<void> {
     if (document.visibilityState !== 'visible') return;
     sync();
     // A gift code or a cancelled plan is dealt with in Google Play, outside the app.
-    void plus.refresh();
+    void plus?.refresh();
     // Coming back to the app counts as opening it: look for other devices' changes.
     void api.cloud?.check();
   });
   setInterval(sync, 60 * 60 * 1000);
   root.render(
     <StrictMode>
-      <AzuApp api={api} appVersion={__APP_VERSION__} intro={intro} />
+      <AzuApp
+        api={api}
+        appVersion={__EXPERIMENTAL__ ? `${__APP_VERSION__} (Experimental build)` : __APP_VERSION__}
+        intro={intro}
+      />
     </StrictMode>,
   );
 }

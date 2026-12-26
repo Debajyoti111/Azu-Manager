@@ -1,6 +1,6 @@
 # Questline Plus
 
-One paid tier, bought once for life ($9.99, no subscription), sold through Google Play in the Android app. There is no Questline server: Google Play knows which Google account bought it, signs that answer, and the app checks the signature. The Windows app sells nothing: it has the free version's limits until the phone brings Plus over (see [Plus on Windows](#plus-on-windows)). The web and the GitHub betas for Android have no limits.
+One paid tier, bought once for life ($9.99, no subscription), sold through Google Play in the Android app. There is no Questline server: Google Play knows which Google account bought it, signs that answer, and the app checks the signature. The free limits hold only in store versions: Google Play now, the Microsoft Store later. The apps from the website (GitHub releases) and the web app have everything and no limits, for good. Paying is a way to support Questline. A store version for Windows sells nothing itself; the phone brings Plus over (see [Plus on Windows](#plus-on-windows)).
 
 ## What is in it
 
@@ -14,7 +14,7 @@ One paid tier, bought once for life ($9.99, no subscription), sold through Googl
 | Avatars | 3, and 12 more by level 50 | All 22 at once, 7 of them only in Plus |
 | Picture frames | 9 by level 50 | All 14 at once, 5 of them only in Plus |
 | Your own profile picture | No | Yes |
-| Online sync (Drive, Supabase, Firebase) | No on Android, yes on Windows | Yes |
+| Online sync (Drive, Supabase, Firebase) | No | Yes |
 | Handwriting into text | No | Yes |
 | Styles | Neon, light and dark | Neon and Minimal, light and dark |
 | Activity history | 14 weeks | A year, longest run, best day |
@@ -24,12 +24,14 @@ One paid tier, bought once for life ($9.99, no subscription), sold through Googl
 
 - **What is over a limit stays.** Someone with 8 projects and no Plus keeps and edits all 8, but cannot add a ninth. Extra profiles stay open, and a picture, avatar or frame someone already wears stays until they change it. Restoring from Trash, a backup or a sync is never refused. The same goes for files over 20 MB, and a profile that has the Minimal style keeps it until its owner switches away.
 - **When Plus goes away**, by a refund or because the phone uses another Google account, everything works for 7 more days, and each start uploads what is waiting. Then online sync pauses. Nothing is deleted, here or online, and it goes on where it stopped when Plus is back.
-- **On Windows** the free version keeps online sync on. `FREE_WINDOWS_LIMITS` in the same file holds what it allows. Projects and diaries that arrive by sync or from a backup stay and can be edited; only adding more is refused.
-- **AI assistants** connect only to the Windows app, so they work there only with Plus. Without it every request is refused. The connections people made are kept, and they can still remove them or turn access off. The Plus screen on Android does not mention assistants.
+- **Every version with limits has the same ones**, on Android and on Windows. Projects and diaries that arrive by sync or from a backup stay and can be edited; only adding more is refused.
+- **AI assistants** connect only to the Windows app, so a store version for Windows needs Plus for them. Without it every request is refused. The connections people made are kept, and they can still remove them or turn access off. The Plus screen on Android does not mention assistants.
 - **Offline** the last answer from Google Play counts, for as long as the phone is offline.
 - **A free phone and a Windows PC** can still sync over Wi-Fi. The phone does not take part in online sync.
 
 ## Plus on Windows
+
+This is for a Microsoft Store version, which does not exist yet. The Windows app from the website is free, has no limits and asks for no sign-in.
 
 One purchase on Android covers any number of the buyer's PCs, without a server.
 
@@ -37,12 +39,12 @@ One purchase on Android covers any number of the buyer's PCs, without a server.
 2. **On Windows**, they open **Already have Plus?** in the same places and sign in with that account. The app finds the receipt, checks Google's signature with the public licence key, and turns Plus on. The answer is kept, so Plus also works offline.
 3. **After a refund** the phone removes the receipt the next time it is opened. The PC looks again when it is started or returned to, at most every 6 hours, and Plus ends 7 days after it finds the receipt gone. Signing out on the PC ends Plus there at once.
 
-- This sign-in is optional and has nothing to do with online sync. People can sync with any other account or service.
+- This sign-in is optional and has nothing to do with online sync. People can sync with any other account or service. The sign-in works without Plus and never turns sync on.
 - Google Play never tells an app which address bought something, so the app cannot refuse a wrong choice on the phone. What counts is that the phone and the PC use the same account.
-- The Windows release needs the same `PLAY_LICENSE_KEY` variable as the Google Play build. Without it no real receipt is accepted.
+- The licence key is the switch, as on Android. Built with `AZU_PLAY_LICENSE_KEY`, the Windows app has the free limits and accepts real receipts. Without it, everything is open. The release run builds the website's installer without the key, and builds the program again with the key for the Store package, once the Partner Center variables exist.
 - The sign-in is sealed by Windows (DPAPI) or the Android Keystore, once for the device, not for each profile.
 
-**A pretend purchase** from a beta takes the same way, under its own label (`test`), so that people can try all of it before Plus is on sale. The Google Play build never reads any receipt, so a pretend one cannot turn Plus on there. The Windows app accepts it only while its own version is a beta (`0.1.0-beta.17`), only for 24 hours after the phone sent it, and says that it is a test. Anyone with both betas can do this again each day. That is accepted for a beta; a version without `-beta` stops accepting it by itself.
+**A pretend purchase** takes the same way under its own label (`test`), so that people can try all of it. It counts only in the [Experimental build](#three-kinds-of-build), while **Preview the paid version** is on there. That build has everything anyway, so there is nothing to protect. The apps from the website contain no Plus screens and read no receipt. A build with the licence key never accepts a pretend one, and the Google Play build never reads any receipt.
 
 ## Levels and rewards
 
@@ -61,14 +63,19 @@ The same art as separate files is in `brand/avatars/`. After changing a drawing,
 
 A check inside an app can be removed by someone who rebuilds it. That is accepted: the alternative is a server.
 
-## Two kinds of Android build
+## Three kinds of build
 
-| | Beta (GitHub) | Google Play |
-| :--- | :--- | :--- |
-| Command | `npm run android:release:apk` | `npm run android:release:play` |
-| `AZU_PLAY_LICENSE_KEY` | Not set | Set |
-| Package name | `com.azulul.azu` | `com.azublaze.questline` |
-| Plus | Everything is free. Profile, **Try Questline Plus** shows the paid version with pretend payments | On sale |
+| | Website (GitHub, Questline) | Store | Experimental (GitHub, Azu-Manager) |
+| :--- | :--- | :--- | :--- |
+| Android command | `npm run android:release:apk` | `npm run android:release:play` | `npm run android:release:apk` |
+| `AZU_PLAY_LICENSE_KEY` | Not set | Set | Not set |
+| `AZU_EXPERIMENTAL` | Not set | Not set | `1` |
+| Android package name | `com.azulul.azu` | `com.azublaze.questline` | `com.azulul.azu` |
+| Plus | Everything is free, and Plus is not mentioned | On sale on Android; Windows takes it from the phone | Everything is free. **Preview the paid version** shows the paid one with pretend payments |
+
+The build stops if both variables are set, so an app that sells Plus can never accept a pretend purchase.
+
+**The Experimental build** is for testing, on Android and Windows. Push a tag such as `experimental-v0.1.0-beta.18` on the same commit as the normal release. The release run then makes a pre-release in this repository. The website reads only the latest release of the Questline repository, so it never offers this one. The build has the same package name and signing key as the normal app, so Google sign-in works without more setup. It therefore replaces the normal app and uses its data. To go back, install the normal app over it.
 
 ## Set up Google Play (once)
 
@@ -90,7 +97,7 @@ The limits are on in this build, so they are on for the closed test too. Give te
 
 ## Test without paying
 
-**Without Google Play:** in any beta, open Profile, turn on **Preview the paid version** and buy Plus. No money moves. The buttons there show the app on the free version, on the day of a refund and a week later. To try Plus on Windows too, tap **Use Plus on Windows** on the phone after the pretend purchase, then sign in with the same Google account under **Already have Plus?** in the Windows beta.
+**Without Google Play:** install the [Experimental build](#three-kinds-of-build) on the phone, open Profile, turn on **Preview the paid version** and buy Plus. No money moves. The buttons there show the app on the free version, on the day of a refund and a week later. To try Plus on Windows too, tap **Use Plus on Windows** on the phone after the pretend purchase. In the Experimental build for Windows, turn on **Preview the paid version** in Settings, then sign in with the same Google account under **Already have Plus?**.
 
 **The real purchase, as yourself:** in Play Console open **Settings**, **License testing**, and add your own Gmail address. On a phone signed in with that address, Google's payment sheet offers a "Test card, always approves". Nothing is charged. To buy it again, refund and revoke the test order in Play Console first.
 
@@ -101,7 +108,7 @@ The limits are on in this build, so they are on for the closed test too. Give te
 - `packages/core/src/engines/plus-engine.ts`: limits, what levels add, and the 7 days after a refund.
 - `packages/core/src/engines/looks-engine.ts`: avatars and frames, and what unlocks each.
 - `packages/core/src/engines/gamification-engine.ts`: the daily XP cap and the level curve.
-- `packages/app-shell/src/plus.ts`: keeps the last answer from the store; the pretend shop.
+- `packages/app-shell/src/plus.ts`: keeps the last answer from the store; the pretend shop of the Experimental build.
 - `packages/app-shell/src/create-api.ts`, `cloud-sync.ts`: where limits are enforced.
 - `packages/app-shell/src/plus-from-phone.ts`: Plus on Windows. `plus-receipt.ts` checks what the phone left.
 - `apps/desktop-mobile/src-tauri/src/cloud/plus.rs`: the Google sign-in that carries the receipt.

@@ -551,8 +551,6 @@ export interface PlusView {
    * it is unknown, and in builds without Google sign-in.
    */
   readonly link: { readonly account: string | null } | null;
-  /** On Windows: when a pretend purchase stops working. */
-  readonly testUntilUtc: number | null;
 }
 
 /** What Plus costs, as the store shows it to this person; never written in the app. */
@@ -580,7 +578,7 @@ export interface PlusApi {
   redeem(code: string): Promise<AccountResult>;
   /** Taking Plus from the phone to Windows. Separate from online sync. */
   readonly link?: PlusLinkApi | undefined;
-  /** Trying Plus out before it is on sale; absent in an app that sells it. */
+  /** Trying Plus out with pretend purchases; only in the Experimental build. */
   readonly tryOut?: PlusTryOut | undefined;
 }
 

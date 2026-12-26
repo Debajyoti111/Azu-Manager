@@ -33,8 +33,6 @@ const PERKS: readonly {
   title: string;
   text: string;
   free?: string;
-  /** Left out where it is free. */
-  limit?: 'cloudSync';
   /** Left out on the phone, where it does not work. */
   windows?: boolean;
 }[] = [
@@ -70,7 +68,6 @@ const PERKS: readonly {
     icon: 'repeat',
     title: 'Online sync',
     text: 'Encrypted, through your own Google Drive, Supabase or Firebase.',
-    limit: 'cloudSync',
   },
   {
     icon: 'link',
@@ -112,7 +109,7 @@ export function PlusScreen() {
   const view = usePlus();
   return (
     <Screen title="Questline Plus" onBack={nav.close}>
-      {plus && view ? <Plus plus={plus} view={view} /> : <p>Everything is free for now.</p>}
+      {plus && view ? <Plus plus={plus} view={view} /> : <p>Everything is free in this version.</p>}
     </Screen>
   );
 }
@@ -144,9 +141,11 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
         <h2>{member ? 'The road is open' : 'Go as far as you like'}</h2>
         <p className="azu-muted">{lead(view)}</p>
       </div>
-      {view.pretend && !view.fromPhone && (
+      {view.pretend && (
         <p className="azu-callout" role="note">
-          Trying it out. This is an example price, and nothing is charged.
+          {view.fromPhone
+            ? 'Trying it out. Without the preview, everything in this app is free.'
+            : 'Trying it out. This is an example price, and nothing is charged.'}
         </p>
       )}
       {view.pending && (
@@ -184,9 +183,7 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
         )}
       </section>
       <ul className={`azu-plus-perks${member ? ' is-mine' : ''}`}>
-        {PERKS.filter(
-          (p) => (!p.windows || view.fromPhone) && (member || !p.limit || !view.limits[p.limit]),
-        ).map((p) => (
+        {PERKS.filter((p) => !p.windows || view.fromPhone).map((p) => (
           <li key={p.title}>
             <span className="azu-plus-perk-icon">
               <Icon name={p.icon} />
@@ -213,18 +210,19 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
   );
 }
 
-function lead({ state, fromPhone, testUntilUtc }: PlusView): string {
-  if (testUntilUtc !== null) return 'Plus is on for a test. Nothing was bought.';
+function lead({ state, fromPhone, pretend }: PlusView): string {
+  if (fromPhone && pretend && state.kind === 'plus')
+    return 'Plus is on for a test. Nothing was bought.';
   switch (state.kind) {
     case 'plus':
       return 'You have Plus for life. Thank you for backing Questline.';
     case 'grace':
       return fromPhone
-        ? `Plus is no longer in your Google account, for example after a refund. Everything keeps working until ${dayText(state.untilUtc)}. Nothing is deleted after that.`
+        ? `Plus is no longer in your Google account, for example after a refund. Everything keeps working until ${dayText(state.untilUtc)}. After that online sync pauses, and nothing is deleted.`
         : `Google Play no longer shows your purchase, for example after a refund. Everything keeps working until ${dayText(state.untilUtc)}. After that online sync pauses, and nothing is deleted.`;
     case 'free':
       if (fromPhone)
-        return 'Plus is sold only in the Android app. Get Questline on your phone to buy it once, and it works here too.';
+        return 'Plus is sold only in the Android app from Google Play. Buy it once there, and it works here too.';
       return state.lapsed
         ? 'Google Play no longer shows your purchase. All your projects and notes are still here, and you can go on editing them.'
         : 'Questline stays free for everyday use. Plus is for bigger plans and more devices.';

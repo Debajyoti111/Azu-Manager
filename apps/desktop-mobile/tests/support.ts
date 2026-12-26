@@ -19,6 +19,7 @@ import {
   createPlusFromPhone,
   memoryPrefs,
   type AgentNative,
+  type CloudWire,
   type Plus,
 } from '@azu/app-shell';
 
@@ -33,7 +34,7 @@ const MIGRATIONS = join(
   'migrations',
 );
 
-/** Windows for someone who has not brought Plus from a phone. */
+/** A store version for Windows, for someone who has not brought Plus from a phone. */
 export function freeWindows(): Plus {
   const none = () => Promise.resolve({ play: null, test: null });
   const nothing = () => Promise.resolve();
@@ -46,8 +47,7 @@ export function freeWindows(): Plus {
       forget: nothing,
       cancel: nothing,
     },
-    licenseKey: '',
-    tests: false,
+    licenseKey: 'a key',
     prefs: memoryPrefs(),
     nowUtc: () => Date.parse('2026-12-09T09:00:00Z'),
   });
@@ -70,7 +70,14 @@ export async function testApi(
     seed = 7,
     plus,
     agents,
-  }: { onboarded?: boolean; seed?: number; plus?: Plus; agents?: AgentNative } = {},
+    cloud,
+  }: {
+    onboarded?: boolean;
+    seed?: number;
+    plus?: Plus;
+    agents?: AgentNative;
+    cloud?: CloudWire;
+  } = {},
 ) {
   const raw = new DatabaseSync(':memory:');
   raw.exec('PRAGMA foreign_keys = ON;');
@@ -132,6 +139,7 @@ export async function testApi(
     prefs: memoryPrefs(onboarded ? { 'azu.onboarded': '1' } : {}),
     ...(plus ? { plus } : {}),
     ...(agents ? { agents } : {}),
+    ...(cloud ? { cloud } : {}),
   });
   return { api, raw, db, clock, reminderChanges };
 }
