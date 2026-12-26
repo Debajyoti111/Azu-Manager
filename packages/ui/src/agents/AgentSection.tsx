@@ -157,11 +157,14 @@ function Agents({ agents }: { readonly agents: AgentsApi }) {
 
   return (
     <>
-      {!agentAccess && <PlusAsk what="agents" />}
-      <p className="azu-muted">
-        Assistants you connect can use this profile while Questline is open and unlocked. What they
-        read is sent to that assistant&apos;s provider.
-      </p>
+      {agentAccess ? (
+        <p className="azu-muted">
+          Assistants you connect can use this profile while Questline is open and unlocked. What
+          they read is sent to that assistant&apos;s provider.
+        </p>
+      ) : (
+        <PlusAsk what="agentsPaused" />
+      )}
       {status.problem && (
         <p className="azu-error" role="alert">
           {status.problem}
@@ -220,7 +223,8 @@ function Agents({ agents }: { readonly agents: AgentsApi }) {
           }}
         />
       ) : (
-        !asked && (
+        !asked &&
+        agentAccess && (
           <AddConnection
             first={status.connections.length === 0}
             busy={busy}

@@ -1,42 +1,89 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { XP, type CivilDate } from '@azu/core';
+import { motionAllowed, useCountUp } from '../effects.js';
+import { buzz } from '../haptics.js';
+import { LevelGem } from '../levels/LevelGem.js';
+import { rankAt, rankName } from '../levels/ranks.js';
+import { Burst } from './Burst.js';
 import { Icon } from './Icon.js';
 
 export interface Reward {
-  readonly kind: 'level' | 'sweep' | 'plus';
+  readonly kind: 'level' | 'goal' | 'sweep' | 'plus';
   readonly title: string;
   readonly text: string;
   readonly level: number;
+  /** What else the same check-off earned. */
+  readonly also?: readonly string[];
 }
 
-const SHOW_MS = 2600;
+/** What the rewards are watched on; null until it is known. */
+export interface Standing {
+  readonly level: number;
+  readonly xpToday: number;
+  readonly swept: boolean;
+  readonly today: CivilDate;
+}
+
+const SHOW_MS = 3000;
+const BUZZ = [20, 50, 30, 50, 70] as const;
 
 /**
- * The one big reward moment, for a Daily Sweep and a level-up (§11.2). It never takes input and
- * leaves by itself; under prefers-reduced-motion it only fades. The text is announced either way.
+ * The reward moments of a check-off: a Daily Sweep, the day's XP goal and a level-up (§11.2).
+ * One at a time, the biggest, with the others named in it. A level that unlocks something goes to
+ * `onUnlock` instead, which has a screen of its own. This one never takes input and leaves by itself;
+ * under prefers-reduced-motion it only fades. The text is announced either way.
  */
-export function useCelebration(level: number | null, swept: boolean | null): Reward | null {
-  const prev = useRef<{ level: number | null; swept: boolean | null }>({ level, swept });
+export function useCelebration(
+  now: Standing | null,
+  /** Whether these levels unlock more than a new number; a new rank always counts. */
+  unlocks: (from: number, to: number) => boolean,
+  onUnlock: (from: number, to: number, also: readonly string[]) => void,
+): Reward | null {
+  const prev = useRef(now);
+  const big = useRef({ unlocks, onUnlock });
   const [reward, setReward] = useState<Reward | null>(null);
+  useEffect(() => {
+    big.current = { unlocks, onUnlock };
+  }, [unlocks, onUnlock]);
 
   useEffect(() => {
     const before = prev.current;
-    prev.current = { level, swept };
+    prev.current = now;
     // Only changes seen while the app is open count, never the first load.
-    if (before.level !== null && level !== null && level > before.level)
+    if (!before || !now) return;
+    const sweep = !before.swept && now.swept;
+    const goal =
+      before.today === now.today && before.xpToday < XP.dailyCap && now.xpToday >= XP.dailyCap;
+    const extras = [...(goal ? ['Daily goal'] : []), ...(sweep ? ['Daily sweep'] : [])];
+    const { level } = now;
+    if (
+      level > before.level &&
+      (rankAt(level) > rankAt(before.level) || big.current.unlocks(before.level, level))
+    ) {
+      big.current.onUnlock(before.level, level, extras);
+      return;
+    }
+    if (level > before.level)
       setReward({
         kind: 'level',
-        title: `Level ${String(level)}`,
-        text: 'You earned it, one quest at a time.',
+        title: 'Level up!',
+        text: `${rankName(level)}, level ${String(level)}`,
         level,
+        also: extras,
       });
-    else if (before.swept === false && swept === true)
+    else if (goal)
       setReward({
-        kind: 'sweep',
-        title: 'Daily sweep!',
-        text: 'Everything is done.',
-        level: level ?? 0,
+        kind: 'goal',
+        title: 'Daily goal!',
+        text: `${String(XP.dailyCap)} XP, all a day can give. See you tomorrow.`,
+        level,
+        also: sweep ? ['Daily sweep'] : [],
       });
-  }, [level, swept]);
+    else if (sweep)
+      setReward({ kind: 'sweep', title: 'Daily sweep!', text: 'Everything is done.', level });
+    else return;
+    buzz(BUZZ);
+  }, [now]);
 
   useEffect(() => {
     if (!reward) return;
@@ -51,18 +98,29 @@ export function useCelebration(level: number | null, swept: boolean | null): Rew
   return reward;
 }
 
-const PIECES = 30;
-/** Pieces fly out in a ring and stop outside the middle, so they never cover the words. */
-const CONFETTI = Array.from({ length: PIECES }, (_, i) => {
-  const angle = (i / PIECES) * 2 * Math.PI + (i % 3) * 0.09;
-  const reach = 54 + ((i * 17) % 26);
-  return {
-    '--x': `${(Math.cos(angle) * reach).toFixed(1)}vmin`,
-    '--y': `${(Math.sin(angle) * reach * 1.25).toFixed(1)}vmin`,
-    '--turn': `${String(200 + ((i * 83) % 420))}deg`,
-    animationDelay: `${String((i % 5) * 35)}ms`,
-  } as CSSProperties;
-});
+/** Rings of light running outwards from the middle. */
+export function Shockwaves() {
+  return (
+    <span className="azu-waves" aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <span key={i} style={{ '--i': i } as CSSProperties} />
+      ))}
+    </span>
+  );
+}
+
+export function Also({ items }: { readonly items: readonly string[] }) {
+  return items.length === 0 ? null : (
+    <p className="azu-reward-also">
+      {items.map((i) => (
+        <span key={i}>
+          <Icon name="check" />
+          {i}
+        </span>
+      ))}
+    </p>
+  );
+}
 
 export function Celebration({ reward }: { readonly reward: Reward | null }) {
   return (
@@ -70,25 +128,49 @@ export function Celebration({ reward }: { readonly reward: Reward | null }) {
       {reward && (
         <div className={`azu-reward is-${reward.kind}`}>
           <span className="azu-reward-rays" aria-hidden="true" />
-          {CONFETTI.map((style, i) => (
-            <span key={i} className="azu-confetti" style={style} aria-hidden="true" />
-          ))}
+          <Shockwaves />
+          <Burst rounds={reward.kind === 'plus' ? 3 : 1} />
           <span className="azu-reward-badge" aria-hidden="true">
             {reward.kind === 'level' ? (
               <>
-                <svg viewBox="0 0 100 112">
-                  <path d="M50 3l46 26.5v53L50 109 4 82.5v-53z" />
-                </svg>
-                <span>{reward.level}</span>
+                <LevelGem level={reward.level} />
+                <span className="azu-reward-was">{reward.level - 1}</span>
               </>
+            ) : reward.kind === 'goal' ? (
+              <GoalRing />
             ) : (
               <Icon name="star" />
             )}
           </span>
           <p className="azu-reward-title">{reward.title}</p>
           <p className="azu-reward-text">{reward.text}</p>
+          <Also items={reward.also ?? []} />
         </div>
       )}
     </div>
+  );
+}
+
+/** The day's ring closing while its XP runs up. */
+function GoalRing() {
+  const [target, setTarget] = useState(motionAllowed() ? 0 : XP.dailyCap);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      setTarget(XP.dailyCap);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  const shown = useCountUp(target, 900);
+  return (
+    <span className="azu-goal-ring">
+      <svg viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="44" />
+        <circle className="is-lit" cx="50" cy="50" r="44" pathLength="1" />
+      </svg>
+      <strong>{shown}</strong>
+      <small>XP</small>
+    </span>
   );
 }

@@ -47,6 +47,15 @@ export type Overlay =
     }
   | { readonly kind: 'projectSettings'; readonly projectId: EntityId }
   | { readonly kind: 'search' }
+  | { readonly kind: 'levels' }
+  | { readonly kind: 'looks' }
+  /** What the levels above `from`, up to `to`, unlocked. `also` is what came with it. */
+  | {
+      readonly kind: 'unlock';
+      readonly from: number;
+      readonly to: number;
+      readonly also?: readonly string[];
+    }
   | { readonly kind: 'plus' };
 
 /** An open overlay. The id keeps one overlay's state apart from the next in the same place. */

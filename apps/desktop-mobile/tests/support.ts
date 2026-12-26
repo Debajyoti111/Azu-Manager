@@ -14,7 +14,7 @@ import {
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
 import { parseWallTime, unwrap, type Attachment } from '@azu/core';
-import { createAzuApi, memoryPrefs, type Plus } from '@azu/app-shell';
+import { createAzuApi, memoryPrefs, type AgentNative, type Plus } from '@azu/app-shell';
 
 const MIGRATIONS = join(
   import.meta.dirname,
@@ -39,7 +39,12 @@ export async function storedBytes(
 /** The real api on an in-memory node:sqlite database, as the Rust side would serve it. */
 export async function testApi(
   nowUtc = Date.parse('2026-12-09T09:00:00Z'),
-  { onboarded = true, seed = 7, plus }: { onboarded?: boolean; seed?: number; plus?: Plus } = {},
+  {
+    onboarded = true,
+    seed = 7,
+    plus,
+    agents,
+  }: { onboarded?: boolean; seed?: number; plus?: Plus; agents?: AgentNative } = {},
 ) {
   const raw = new DatabaseSync(':memory:');
   raw.exec('PRAGMA foreign_keys = ON;');
@@ -100,6 +105,7 @@ export async function testApi(
     onRemindersMayChange: (taskIds) => reminderChanges.push([...taskIds]),
     prefs: memoryPrefs(onboarded ? { 'azu.onboarded': '1' } : {}),
     ...(plus ? { plus } : {}),
+    ...(agents ? { agents } : {}),
   });
   return { api, raw, db, clock, reminderChanges };
 }

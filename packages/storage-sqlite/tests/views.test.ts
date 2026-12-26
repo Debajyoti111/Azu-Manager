@@ -166,4 +166,33 @@ describe('loadInbox and loadStats', () => {
     expect(stats.level).toBe(1);
     expect(stats.xpIntoLevel).toBe(stats.totalXp);
   });
+
+  it('counts a day up to the cap, whatever order its tasks were done and undone in', async () => {
+    const env = await setup();
+    const day = d('2026-12-28');
+    env.clock.set(Date.parse('2026-12-28T09:00:00Z'));
+    const finish = async (i: number) => {
+      const task = unwrap(
+        await env.service.createTask({
+          title: `Task ${String(i)}`,
+          schedule: { kind: 'once', horizon: 'dated', date: day, startTime: null, endTime: null },
+        }),
+      );
+      unwrap(await env.service.setCompleted(task.id, true));
+      return task;
+    };
+    const tasks = [];
+    for (let i = 0; i < 7; i++) tasks.push(await finish(i));
+    expect(await loadStats(env.db, day)).toMatchObject({ xpToday: 100, totalXp: 100 });
+    // The two past the cap were worth nothing, so undoing one of them takes nothing.
+    const [first, second, third] = tasks;
+    if (!first || !second || !third) throw new Error('no tasks');
+    unwrap(await env.service.setCompleted(first.id, false));
+    expect((await loadStats(env.db, day)).xpToday).toBe(100);
+    unwrap(await env.service.setCompleted(second.id, false));
+    unwrap(await env.service.setCompleted(third.id, false));
+    expect((await loadStats(env.db, day)).xpToday).toBe(80);
+    unwrap(await env.service.setCompleted(third.id, true));
+    expect((await loadStats(env.db, day)).xpToday).toBe(100);
+  });
 });

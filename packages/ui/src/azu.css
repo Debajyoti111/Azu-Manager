@@ -1,3 +1,4 @@
+@import './avatars/art.css';
 /* Azu Phase 1 styles (DESIGN.md §11.2). Colours mirror tokens.ts; tests/tokens.test.ts keeps
    them in step. Sizes are in rem so the user's font size (up to 200%) scales everything. */
 /* Bundled with the app (SIL OFL, licences in ./fonts): no remote font under the CSP. */
@@ -374,6 +375,10 @@ button {
   overflow-y: auto;
   padding: var(--azu-top) var(--azu-right) var(--azu-bottom) var(--azu-left);
   background: var(--azu-surface);
+}
+/* Without it, what scrolls away shows again behind the phone's status bar. */
+.azu-screen-layer > .azu-header {
+  box-shadow: 0 calc(-1 * var(--azu-top)) 0 var(--azu-surface);
 }
 .azu-sheet-layer {
   position: absolute;
@@ -1413,8 +1418,9 @@ body {
   background: color-mix(in srgb, var(--azu-accent) 18%, var(--azu-raised));
   color: var(--azu-accent);
 }
-.azu-avatar svg,
-.azu-avatar img {
+.azu-avatar > svg,
+.azu-avatar > img,
+.azu-avatar-pic > * {
   width: 100%;
   height: 100%;
   display: block;
@@ -1433,8 +1439,46 @@ body {
   height: 6rem;
   clip-path: var(--azu-cut);
 }
-.azu-avatar-lg > svg:not([viewBox='0 0 100 100']) {
-  padding: 1.25rem;
+.azu-avatar-none {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.azu-avatar-xl {
+  width: 11rem;
+  height: 11rem;
+  clip-path: var(--azu-cut);
+}
+.azu-avatar :is(.azu-avatar-none, .azu-avatar-pic > .azu-avatar-none) {
+  padding: 20%;
+}
+.azu-avatar-sm > .azu-avatar-none {
+  padding: 0;
+}
+/* The badge is always on screen, so there an avatar moves only as it appears. */
+.azu-avatar-sm [class*='azu-art-'] {
+  animation-iteration-count: 2;
+}
+/* A framed picture is round, whatever the style. Its edge is at radius 46 of the frame's 60. */
+.azu-avatar.is-framed {
+  position: relative;
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+  clip-path: none;
+}
+.azu-avatar-pic {
+  position: absolute;
+  inset: 11.6%;
+  display: grid;
+  overflow: hidden;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--azu-accent) 18%, var(--azu-raised));
+}
+.azu-avatar > .azu-avatar-frame {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
 }
 .azu-profile-hero {
   display: grid;
@@ -1442,9 +1486,16 @@ body {
   column-gap: 1rem;
   align-items: center;
 }
-.azu-profile-hero > .azu-avatar {
+.azu-hero-avatar {
   grid-row: span 3;
+  padding: 0;
+  border: 0;
+  background: none;
   filter: drop-shadow(0 0 0.5rem var(--azu-glow));
+}
+.azu-hero-links {
+  grid-column: 1 / -1;
+  margin-top: 0.75rem;
 }
 .azu-avatar-grid {
   display: grid;
@@ -3247,6 +3298,11 @@ body {
 }
 .azu-day-hero-text > .azu-day-hero-xp {
   display: flex;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0 0.75rem;
@@ -4163,7 +4219,7 @@ body {
   text-align: center;
   background: color-mix(in srgb, var(--azu-surface) 94%, transparent);
   pointer-events: none;
-  animation: azu-fade 2.6s ease-out forwards;
+  animation: azu-fade 3s ease-out forwards;
   --azu-prize: var(--azu-accent-2);
 }
 .azu-reward.is-sweep {
@@ -4183,7 +4239,7 @@ body {
     color-mix(in srgb, var(--azu-prize) 16%, transparent) 0 12deg,
     transparent 12deg 30deg
   );
-  animation: azu-rays 2.6s ease-out both;
+  animation: azu-rays 3s ease-out both;
 }
 @keyframes azu-rays {
   from {
@@ -4253,38 +4309,6 @@ body {
   color: var(--azu-muted);
   animation-delay: 300ms;
 }
-.azu-reward > .azu-confetti {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0.5rem;
-  height: 0.8rem;
-  background: var(--azu-accent);
-  animation: azu-confetti 1.7s cubic-bezier(0.1, 0.8, 0.3, 1) both;
-}
-.azu-confetti:nth-of-type(3n) {
-  background: var(--azu-accent-2);
-}
-.azu-confetti:nth-of-type(3n + 1) {
-  background: var(--azu-gold);
-}
-@keyframes azu-confetti {
-  from {
-    opacity: 0;
-    transform: scale(0.2);
-  }
-  20% {
-    opacity: 1;
-  }
-  65% {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-    transform: translate(var(--x), var(--y)) rotate(var(--turn));
-  }
-}
-
 /* Screens come from the side they live on; what opens also leaves the way it came. */
 .azu-screen-layer {
   animation: azu-push-in 300ms var(--azu-out);
@@ -4557,9 +4581,6 @@ body {
   .azu-reward-title,
   .azu-reward-text {
     animation: none;
-  }
-  .azu-reward > .azu-confetti {
-    display: none;
   }
   .azu-tab-glow,
   .azu-quest::after,
@@ -7113,6 +7134,9 @@ body {
 .azu-plus-ask-title {
   font-weight: 700;
 }
+.azu-plus-ask > .azu-text-button {
+  grid-column: 1 / -1;
+}
 .azu-plus-ask > .azu-button {
   grid-column: 1 / -1;
   background: var(--azu-plus-fill);
@@ -7123,5 +7147,821 @@ body {
   .azu-plus-pick::after {
     animation: none;
     transition: none;
+  }
+}
+
+/* ---- Levels, unlocks, avatars and frames (2026-12) ---- */
+.azu-gem {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 4rem;
+  height: 4rem;
+  --gem: var(--azu-accent);
+  color: var(--azu-text);
+  font-family: var(--azu-font-display);
+}
+.azu-gem > * {
+  grid-area: 1 / 1;
+}
+.azu-gem svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--gem);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.azu-gem .azu-gem-body {
+  fill: color-mix(in srgb, var(--gem) 22%, var(--azu-raised));
+}
+.azu-gem .azu-gem-inner {
+  stroke-width: 2;
+  opacity: 0.6;
+}
+.azu-gem :is(.azu-gem-crown, .azu-gem-star) {
+  fill: var(--gem);
+  stroke: var(--azu-surface);
+  stroke-width: 2.5;
+}
+.azu-gem strong {
+  position: relative;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+.azu-gem.is-rank-2 {
+  --gem: var(--azu-accent-2);
+}
+.azu-gem:is(.is-rank-3, .is-rank-4, .is-rank-5) {
+  --gem: var(--azu-gold);
+}
+.azu-gem.is-rank-5 .azu-gem-body {
+  fill: color-mix(in srgb, var(--azu-accent-2) 35%, var(--azu-raised));
+}
+.azu-gem.is-locked {
+  --gem: var(--azu-muted);
+  color: var(--azu-muted);
+}
+.azu-gem.is-locked .azu-gem-body {
+  fill: var(--azu-raised);
+}
+
+/* XP on its way to the level's ring. */
+.azu-xp-orb {
+  position: fixed;
+  z-index: 60;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin: -0.375rem 0 0 -0.375rem;
+  border-radius: 50%;
+  background: var(--azu-accent-2);
+  box-shadow: 0 0 0.75rem var(--azu-accent-2);
+  pointer-events: none;
+}
+
+/* Pieces the reward moments share. */
+.azu-burst {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.azu-reward > .azu-burst,
+.azu-reward > .azu-waves {
+  position: absolute;
+}
+.azu-waves {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+}
+.azu-waves > span {
+  position: absolute;
+  width: 14rem;
+  height: 14rem;
+  margin: -7rem 0 0 -7rem;
+  border: 0.375rem solid var(--azu-prize);
+  border-radius: 50%;
+  opacity: 0;
+  animation: azu-wave 1.1s calc(var(--wait, 0ms) + var(--i) * 160ms) ease-out;
+}
+@keyframes azu-wave {
+  from {
+    opacity: 0.9;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 0;
+    transform: scale(4);
+  }
+}
+.azu-reward-badge .azu-gem {
+  width: 10rem;
+  height: 10rem;
+  --gem: var(--azu-prize);
+}
+.azu-reward-badge .azu-gem svg path {
+  stroke: var(--gem);
+}
+.azu-reward-badge .azu-gem strong {
+  font-size: 3.25rem;
+  animation: azu-number-in 420ms 520ms cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+}
+.azu-reward-was {
+  position: relative;
+  font-size: 3.25rem;
+  opacity: 0;
+  animation: azu-number-out 520ms ease-in;
+}
+@keyframes azu-number-in {
+  from {
+    opacity: 0;
+    transform: translateY(80%) scale(0.5);
+  }
+}
+@keyframes azu-number-out {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-80%) scale(1.3);
+  }
+}
+.azu-reward-also {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  animation: azu-enter 360ms 500ms var(--azu-out) backwards;
+}
+.azu-reward-also span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem 0.25rem 0.5rem;
+  border-radius: 999px;
+  background: var(--azu-lift);
+  font-weight: 650;
+}
+.azu-reward-also .azu-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--azu-gold);
+}
+.azu-reward.is-goal {
+  --azu-prize: var(--azu-accent);
+}
+.azu-goal-ring {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto auto 1fr;
+  place-items: center;
+  width: 11rem;
+  height: 11rem;
+  line-height: 1;
+}
+.azu-goal-ring svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--azu-lift);
+  stroke-width: 9;
+  transform: rotate(-90deg);
+}
+.azu-goal-ring .is-lit {
+  stroke: var(--azu-prize);
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  animation: azu-ring-close 900ms cubic-bezier(0.5, 0, 0.2, 1);
+}
+@keyframes azu-ring-close {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+.azu-goal-ring strong {
+  grid-row: 2;
+  font-size: 3.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.azu-goal-ring small {
+  grid-row: 3;
+  margin-top: 0.375rem;
+  font-size: 1.125rem;
+}
+
+/* The unlock screen. Everything waits for the lock to break: 1100 ms, as in UnlockScreen. */
+.azu-unlock {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 1rem;
+  padding: calc(1.5rem + var(--azu-top)) 1.25rem calc(1.5rem + var(--azu-bottom));
+  overflow: hidden auto;
+  background: var(--azu-surface);
+  text-align: center;
+  animation: azu-enter-fade 200ms ease-out;
+  --azu-prize: var(--azu-plus-fill);
+  --wait: 1100ms;
+}
+.azu-unlock-stage > .azu-reward-rays {
+  z-index: 0;
+  animation:
+    azu-rays 1.2s var(--wait) ease-out both,
+    azu-turn 60s calc(var(--wait) + 1.2s) linear infinite;
+}
+@keyframes azu-turn {
+  from {
+    transform: rotate(12deg);
+  }
+  to {
+    transform: rotate(372deg);
+  }
+}
+.azu-unlock > .azu-burst {
+  position: fixed;
+}
+.azu-unlock-stage > .azu-waves {
+  top: 50%;
+}
+.azu-unlock-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  animation: azu-flash 520ms var(--wait) ease-out;
+}
+@keyframes azu-flash {
+  from {
+    opacity: 0.55;
+  }
+}
+.azu-unlock-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 14rem;
+  height: 14rem;
+}
+.azu-unlock-stage > * {
+  z-index: 1;
+  grid-area: 1 / 1;
+}
+.azu-unlock-lock {
+  width: 9rem;
+  height: 9rem;
+  opacity: 0;
+  animation: azu-lock-break var(--wait) linear;
+}
+.azu-unlock-lock svg {
+  width: 100%;
+  fill: var(--azu-raised);
+  stroke: var(--azu-prize);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+@keyframes azu-lock-break {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  30% {
+    transform: rotate(-4deg);
+  }
+  40% {
+    transform: rotate(5deg) scale(1.03);
+  }
+  50% {
+    transform: rotate(-6deg) scale(1.05);
+  }
+  60% {
+    transform: rotate(7deg) scale(1.08);
+  }
+  70% {
+    transform: rotate(-9deg) scale(1.1);
+  }
+  80% {
+    transform: rotate(10deg) scale(1.14);
+  }
+  90% {
+    transform: rotate(-11deg) scale(1.18);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.5);
+  }
+}
+.azu-unlock-prize {
+  display: grid;
+  place-items: center;
+  animation: azu-prize-in 760ms var(--wait) cubic-bezier(0.25, 1.7, 0.45, 1) backwards;
+}
+.azu-unlock-prize .azu-avatar {
+  width: 13rem;
+  height: 13rem;
+}
+.azu-unlock-prize .azu-gem {
+  width: 12rem;
+  height: 12rem;
+}
+.azu-unlock-prize .azu-gem strong {
+  font-size: 3.75rem;
+}
+@keyframes azu-prize-in {
+  from {
+    opacity: 0;
+    transform: scale(0.1) rotate(-160deg);
+  }
+}
+.azu-unlock-words {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  max-width: 32rem;
+}
+.azu-unlock-words > * {
+  animation: azu-enter 420ms calc(var(--wait) + 260ms) var(--azu-out) backwards;
+}
+.azu-unlock-over {
+  margin: 0;
+  color: var(--azu-gold);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.azu-unlock-words > h2 {
+  margin: 0.125rem 0 0;
+  font-family: var(--azu-font-display);
+  font-size: 2.375rem;
+  font-weight: 800;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.azu-unlock-line {
+  margin: 0.75rem 0 0;
+  font-size: 1.125rem;
+  color: var(--azu-muted);
+  text-wrap: balance;
+}
+.azu-unlock-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.azu-unlock-words > .azu-unlock-cards {
+  animation: none;
+}
+.azu-unlock-cards li {
+  display: flex;
+  flex: 1 1 8rem;
+  flex-direction: column;
+  align-items: center;
+  max-width: 11rem;
+  padding: 0.875rem 0.75rem;
+  border: 1px solid var(--azu-line);
+  border-radius: var(--azu-radius-lg);
+  background: var(--azu-raised);
+  animation: azu-card-in 520ms calc(var(--wait) + 480ms + var(--i) * 150ms)
+    cubic-bezier(0.25, 1.4, 0.5, 1) backwards;
+}
+.azu-unlock-cards span:last-child {
+  color: var(--azu-muted);
+  font-size: 0.9375rem;
+}
+.azu-unlock-icon {
+  display: grid;
+  place-items: center;
+  min-width: 3rem;
+  min-height: 3rem;
+  margin-bottom: 0.375rem;
+  color: var(--azu-gold);
+}
+.azu-unlock-icon > .azu-icon {
+  width: 2rem;
+  height: 2rem;
+}
+@keyframes azu-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(5rem) rotate(8deg) scale(0.7);
+  }
+}
+.azu-unlock-actions {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  max-width: 20rem;
+  margin-top: 1.5rem;
+}
+.azu-unlock-actions .azu-button {
+  min-height: 3.5rem;
+  background: var(--azu-plus-fill);
+  color: var(--azu-plus-on);
+  font-size: 1.125rem;
+  font-weight: 750;
+}
+
+/* Levels and rewards. */
+.azu-levels {
+  display: grid;
+  gap: 1.5rem;
+  max-width: 34rem;
+  margin: 0 auto;
+}
+.azu-levels-side {
+  display: grid;
+  gap: 1rem;
+}
+.azu-levels h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.azu-levels p {
+  margin: 0;
+}
+.azu-levels-now,
+.azu-levels-today {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--azu-line);
+  border-radius: var(--azu-radius-lg);
+  background: var(--azu-raised);
+}
+.azu-levels-now > div,
+.azu-levels-today > div:last-child {
+  display: grid;
+  flex: 1;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.azu-levels-now h2 {
+  font-family: var(--azu-font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+.azu-levels-now .azu-gem {
+  width: 6.5rem;
+  height: 6.5rem;
+}
+.azu-levels-now .azu-gem strong {
+  font-size: 2rem;
+}
+.azu-levels-today .azu-dial {
+  flex: none;
+  width: 6.5rem;
+  height: 6.5rem;
+}
+.azu-levels-today .azu-dial-text strong {
+  font-size: 1.625rem;
+}
+.azu-levels-today.is-met .azu-dial-lit {
+  stroke: var(--azu-gold);
+}
+.azu-levels-road > p {
+  margin-top: 0.375rem;
+}
+.azu-levels-road > ol {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.azu-levels-road > ol > li {
+  position: relative;
+  display: flex;
+  gap: 1rem;
+  padding-bottom: 1.5rem;
+}
+/* The road between two stops, and how far it is lit. */
+.azu-levels-road > ol > li:not(:last-child)::before,
+.azu-levels-road > ol > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: calc(2rem - 0.1875rem);
+  top: 3.75rem;
+  bottom: -0.25rem;
+  width: 0.375rem;
+  border-radius: 999px;
+  background: var(--azu-lift);
+}
+.azu-levels-road > ol > li:not(:last-child)::after {
+  background: var(--azu-accent);
+  transform: scaleY(var(--lit));
+  transform-origin: top;
+  animation: azu-road-lit 700ms calc(var(--i) * 250ms) ease-out backwards;
+}
+@keyframes azu-road-lit {
+  from {
+    transform: scaleY(0);
+  }
+}
+.azu-levels-road .azu-gem {
+  z-index: 1;
+}
+.azu-levels-road .is-next .azu-gem {
+  color: var(--azu-text);
+}
+.azu-levels-stop {
+  flex: 1;
+  min-width: 0;
+  padding-top: 0.5rem;
+}
+.azu-levels-stop h3 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.azu-levels-when {
+  color: var(--azu-muted);
+}
+.is-next .azu-levels-when {
+  color: var(--azu-accent);
+  font-weight: 650;
+}
+.azu-levels-stop ul {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.azu-levels-room {
+  display: grid;
+  gap: 0.5rem;
+}
+.azu-levels-room li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.azu-levels-room .azu-icon {
+  color: var(--azu-gold);
+}
+.azu-levels-room li > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+.azu-levels-stop > .azu-text-button {
+  padding: 0;
+}
+.azu-levels-looks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.azu-levels-looks .azu-look {
+  width: 4.25rem;
+  padding: 0.375rem 0;
+  border-color: transparent;
+  background: none;
+}
+.azu-levels-looks .azu-avatar {
+  width: 3rem;
+  height: 3rem;
+}
+.azu-levels-ways ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+.azu-levels-ways li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.azu-levels-ways li > span {
+  flex: 1;
+}
+.azu-levels-ways li > strong {
+  color: var(--azu-gold);
+  font-variant-numeric: tabular-nums;
+}
+.azu-levels-ways .azu-icon {
+  color: var(--azu-accent);
+}
+
+/* Avatars and frames. */
+.azu-looks {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 44rem;
+  margin: 0 auto;
+}
+.azu-looks-stage {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--azu-line);
+  border-radius: var(--azu-radius-lg);
+  background: var(--azu-raised);
+}
+/* Stays in view, so a locked one further down is seen when it is tried on. */
+@media (min-height: 640px) {
+  .azu-looks-stage {
+    position: sticky;
+    top: 4.5rem;
+    z-index: 2;
+  }
+}
+.azu-looks-stage > .azu-avatar {
+  width: clamp(7rem, 32vw, 11rem);
+  height: clamp(7rem, 32vw, 11rem);
+  animation: azu-look-on 420ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes azu-look-on {
+  from {
+    transform: scale(0.8);
+  }
+}
+.azu-looks-words {
+  flex: 1;
+  min-width: 0;
+}
+.azu-looks-words h2 {
+  margin: 0;
+  font-family: var(--azu-font-display);
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.azu-looks-words .azu-inline {
+  flex-wrap: wrap;
+}
+.azu-looks-words button {
+  white-space: nowrap;
+}
+.azu-looks-words p {
+  margin: 0.25rem 0 0.5rem;
+}
+.azu-button.azu-plus-button {
+  background: var(--azu-plus-fill);
+  color: var(--azu-plus-on);
+}
+.azu-looks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.azu-look {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.75rem 0.25rem 0.5rem;
+  border: 2px solid var(--azu-line);
+  border-radius: var(--azu-radius-lg);
+  background: var(--azu-raised);
+}
+.azu-look[aria-pressed='true'] {
+  border-color: var(--azu-accent);
+}
+.azu-looks-grid .azu-avatar {
+  width: 4rem;
+  height: 4rem;
+}
+.azu-look.is-locked:not(.is-plus) .azu-avatar {
+  opacity: 0.4;
+}
+.azu-look-name {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.azu-look-how {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  color: var(--azu-muted);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.azu-look-how .azu-icon {
+  width: 1rem;
+  height: 1rem;
+}
+.azu-look-how.is-on {
+  color: var(--azu-accent);
+}
+.azu-look.is-plus .azu-look-how:not(.is-on) {
+  color: var(--azu-gold);
+}
+.azu-plus-tag {
+  margin-left: auto;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: var(--azu-plus-fill);
+  color: var(--azu-plus-on);
+  font-size: 0.8125rem;
+  font-weight: 750;
+}
+
+/* What Plus alone has, shown moving; and its price, always in reach. */
+.azu-plus-looks h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.0625rem;
+  text-wrap: balance;
+}
+.azu-plus-looks ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.azu-plus-looks li {
+  flex: 0 0 25%;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.azu-plus-looks .azu-avatar {
+  width: clamp(3.25rem, 16vw, 5.5rem);
+  height: clamp(3.25rem, 16vw, 5.5rem);
+}
+.azu-plus-looks > .azu-outline-button {
+  margin-top: 1rem;
+}
+.azu-plus > .azu-plus-buy {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 -1rem -1rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--azu-line);
+  background: var(--azu-surface);
+  /* Covers the strip under the phone's own bar, which the screen's padding leaves open. */
+  box-shadow: 0 var(--azu-bottom) 0 var(--azu-surface);
+}
+@media (max-height: 640px) {
+  .azu-plus-terms {
+    display: none;
+  }
+}
+.azu-plus-offer s {
+  font-size: 1.25rem;
+}
+
+@media (min-width: 960px) {
+  .azu-levels {
+    grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
+    align-items: start;
+    gap: 1.5rem 2.5rem;
+    max-width: 64rem;
+  }
+  .azu-levels-road {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .azu-waves,
+  .azu-unlock-flash,
+  .azu-unlock-lock,
+  .azu-reward-was {
+    display: none;
+  }
+  .azu-unlock-stage > .azu-reward-rays,
+  .azu-unlock-prize,
+  .azu-unlock-words > *,
+  .azu-unlock-cards li,
+  .azu-reward-badge .azu-gem strong,
+  .azu-reward-also,
+  .azu-goal-ring .is-lit,
+  .azu-levels-road > ol > li::after,
+  .azu-looks-stage > .azu-avatar {
+    animation: none;
   }
 }

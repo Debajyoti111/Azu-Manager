@@ -25,7 +25,6 @@ import {
 import { effectiveToday, isRecurringDueOn } from '../engines/schedule-engine.js';
 import { utcToLocal } from '../value-objects/timezone.js';
 import {
-  applySoftCap,
   dailySweepXp,
   occurrenceXp,
   onceTaskXp,
@@ -255,8 +254,8 @@ export class TaskService {
   ): Promise<void> {
     const existing = await uow.getXpAward(sourceKey);
     if (existing && !existing.revoked) return; // one award per source, ever
-    // Restoring a revoked award gives back the same amount; a new award respects the soft cap.
-    const xp = existing ? existing.xp : applySoftCap(await uow.xpEarnedOn(date), rawXp);
+    // Restoring a revoked award gives back the same amount.
+    const xp = existing ? existing.xp : rawXp;
     if (xp === 0 && !existing) return;
     await uow.putXpAward({
       sourceKey,

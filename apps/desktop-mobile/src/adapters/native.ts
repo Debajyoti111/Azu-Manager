@@ -98,11 +98,17 @@ const PLAY_MS = 20_000;
 
 /** Google Play's payments. `buy` waits for a person, so it has no time limit. */
 export const playStore: PlusStore = {
-  price: async () =>
-    (await within(PLAY_MS, invoke<{ price: string }>('plugin:azu-native|plus_price'))).price,
+  price: async () => {
+    const p = await within(
+      PLAY_MS,
+      invoke<{ price: string; levelReward?: string }>('plugin:azu-native|plus_price'),
+    );
+    return { full: p.price, levelReward: p.levelReward ?? null };
+  },
   owned: () =>
     within(PLAY_MS, invoke<{ owned: boolean; pending: boolean }>('plugin:azu-native|plus_owned')),
-  buy: async () => (await invoke<{ outcome: PlusBought }>('plugin:azu-native|plus_buy')).outcome,
+  buy: async (levelReward) =>
+    (await invoke<{ outcome: PlusBought }>('plugin:azu-native|plus_buy', { levelReward })).outcome,
   redeem: async (code) => {
     await invoke('plugin:azu-native|plus_redeem', { code });
   },

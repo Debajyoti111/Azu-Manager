@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useData } from '../context.js';
+import { levelShare } from '../levels/ranks.js';
 import { useNav } from '../navigation.js';
 import { AccountMenu } from './AccountMenu.js';
 import { Avatar, useAvatar } from './Avatar.js';
@@ -43,12 +44,7 @@ function LevelBadge() {
         nav.open({ kind: 'progress' });
       }}
     >
-      <Dial
-        smooth
-        done={s?.xpIntoLevel ?? 0}
-        total={s?.xpForNextLevel ?? 1}
-        label={`Level ${String(level)} progress`}
-      >
+      <Dial smooth done={s ? levelShare(s) : 0} total={1} label={`Level ${String(level)} progress`}>
         {avatar.kind !== 'none' ? (
           <Avatar pref={avatar} size="sm" />
         ) : (

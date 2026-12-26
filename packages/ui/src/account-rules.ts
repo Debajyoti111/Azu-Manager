@@ -34,13 +34,15 @@ export function passwordProblem(p: string): string | null {
 /** About 4x what a 256 px JPEG needs; anything bigger was not written by this app. */
 const MAX_AVATAR_CHARS = 400_000;
 
+const isLookId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9-]{1,32}$/.test(v);
+
 /** Stored or received pictures are untrusted: a known shape, a plain id or a JPEG/PNG URL. */
 export function parseAvatar(v: unknown): AvatarPref {
   if (typeof v !== 'object' || v === null) return { kind: 'none' };
   const o = v as Partial<Record<string, unknown>>;
+  const frame = isLookId(o['frame']) ? { frame: o['frame'] } : {};
   const id = o['id'];
-  if (o['kind'] === 'preset' && typeof id === 'string' && /^[a-z0-9-]{1,32}$/.test(id))
-    return { kind: 'preset', id };
+  if (o['kind'] === 'preset' && isLookId(id)) return { kind: 'preset', id, ...frame };
   const url = o['dataUrl'];
   if (
     o['kind'] === 'image' &&
@@ -48,8 +50,8 @@ export function parseAvatar(v: unknown): AvatarPref {
     url.length <= MAX_AVATAR_CHARS &&
     /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(url)
   )
-    return { kind: 'image', dataUrl: url };
-  return { kind: 'none' };
+    return { kind: 'image', dataUrl: url, ...frame };
+  return { kind: 'none', ...frame };
 }
 
 export const parseStyle = (v: unknown): UiStyle => (v === 'minimal' ? 'minimal' : 'neon');

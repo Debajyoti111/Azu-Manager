@@ -1,5 +1,8 @@
 import { useId, useState } from 'react';
+import { AVATARS, mayWear } from '@azu/core';
 import type { AvatarPref } from '../api.js';
+import { CREATURES } from '../avatars/creatures.js';
+import { FRAMES } from '../avatars/frames.js';
 import { useApp } from '../context.js';
 
 type Hair = 'spiky' | 'bob' | 'messy' | 'long' | 'twin' | 'ponytail';
@@ -17,8 +20,8 @@ interface Character {
   readonly extra: Extra;
 }
 
-/** Azu's own characters (original art, drawn here), so nothing is downloaded or licensed. */
-export const CHARACTERS: readonly Character[] = [
+/** Azu's own people (original art, drawn here), so nothing is downloaded or licensed. */
+const CHARACTERS: readonly Character[] = [
   {
     id: 'kira',
     name: 'Kira',
@@ -220,29 +223,54 @@ function Portrait({ c }: { readonly c: Character }) {
 }
 
 export function CharacterPortrait({ id }: { readonly id: string }) {
+  const creature = CREATURES[id];
+  if (creature !== undefined)
+    return (
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        {creature}
+      </svg>
+    );
   const c = CHARACTERS.find((x) => x.id === id) ?? CHARACTERS[0];
   return c ? <Portrait c={c} /> : null;
 }
 
-/** The user's picture: an uploaded photo, a character, or a plain mark. Decorative. */
+/**
+ * The user's picture: an uploaded photo, a character, or a plain mark, in its frame. Decorative.
+ * The small size leaves the frame out: it always sits inside the level's ring.
+ */
 export function Avatar({
   pref,
   size = 'md',
 }: {
   readonly pref: AvatarPref;
-  readonly size?: 'sm' | 'md' | 'lg';
+  readonly size?: 'sm' | 'md' | 'lg' | 'xl';
 }) {
+  const picture =
+    pref.kind === 'image' ? (
+      <img src={pref.dataUrl} alt="" />
+    ) : pref.kind === 'preset' ? (
+      <CharacterPortrait id={pref.id} />
+    ) : (
+      <svg className="azu-avatar-none" viewBox="0 0 24 24">
+        <circle cx="12" cy="9" r="4" />
+        <path d="M4 21a8 8 0 0 1 16 0" />
+      </svg>
+    );
+  const frame = size === 'sm' || pref.frame === undefined ? undefined : FRAMES[pref.frame];
   return (
-    <span className={`azu-avatar azu-avatar-${size}`} aria-hidden="true">
-      {pref.kind === 'image' ? (
-        <img src={pref.dataUrl} alt="" />
-      ) : pref.kind === 'preset' ? (
-        <CharacterPortrait id={pref.id} />
+    <span
+      className={`azu-avatar azu-avatar-${size}${frame === undefined ? '' : ' is-framed'}`}
+      aria-hidden="true"
+    >
+      {frame === undefined ? (
+        picture
       ) : (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <circle cx="12" cy="9" r="4" />
-          <path d="M4 21a8 8 0 0 1 16 0" />
-        </svg>
+        <>
+          <span className="azu-avatar-pic">{picture}</span>
+          <svg className="azu-avatar-frame" viewBox="0 0 120 120">
+            {frame}
+          </svg>
+        </>
       )}
     </span>
   );
@@ -252,76 +280,97 @@ export function useAvatar(): AvatarPref {
   return useApp().api.profile().avatar;
 }
 
-/** Characters, a photo, or none: used in account set-up and on Profile. */
-export function PictureChooser({
-  value,
+/** Another picture in the frame that is there. */
+export const withPicture = (now: AvatarPref, next: AvatarPref): AvatarPref =>
+  now.frame === undefined ? next : { ...next, frame: now.frame };
+
+/** Picks a photo and hands over the picture made from it. */
+export function PhotoButton({
+  label,
   onChange,
 }: {
-  readonly value: AvatarPref;
+  readonly label: string;
   readonly onChange: (next: AvatarPref) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const choose = (next: AvatarPref) => {
-    setError(null);
-    onChange(next);
-  };
+  return (
+    <>
+      <label className="azu-outline-button azu-file-button">
+        {label}
+        <input
+          type="file"
+          accept="image/*"
+          className="azu-sr"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            setError(null);
+            photoToAvatar(file).then(onChange, (err: unknown) => {
+              setError(err instanceof Error ? err.message : 'That picture could not be read.');
+            });
+          }}
+        />
+      </label>
+      {error && (
+        <p className="azu-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The first picture, in account set-up. Everything else is on the avatars screen (LooksScreen). */
+export function PictureChooser({
+  value,
+  allLooks,
+  onChange,
+}: {
+  readonly value: AvatarPref;
+  readonly allLooks: boolean;
+  readonly onChange: (next: AvatarPref) => void;
+}) {
   return (
     <>
       <ul className="azu-avatar-grid" aria-label="Characters">
-        {CHARACTERS.map((c) => (
-          <li key={c.id}>
+        {AVATARS.filter((a) => mayWear(a, 1, { allLooks })).map((a) => (
+          <li key={a.id}>
             <button
               type="button"
               className="azu-avatar-choice"
-              aria-label={c.name}
-              title={c.name}
-              aria-pressed={value.kind === 'preset' && value.id === c.id}
+              aria-label={a.name}
+              title={a.name}
+              aria-pressed={value.kind === 'preset' && value.id === a.id}
               onClick={() => {
-                choose({ kind: 'preset', id: c.id });
+                onChange({ kind: 'preset', id: a.id });
               }}
             >
-              <span className="azu-avatar azu-avatar-md" aria-hidden="true">
-                <CharacterPortrait id={c.id} />
-              </span>
+              <Avatar pref={{ kind: 'preset', id: a.id }} />
             </button>
           </li>
         ))}
       </ul>
       <div className="azu-inline">
-        <label className="azu-outline-button azu-file-button">
-          {value.kind === 'image' ? 'Change photo' : 'Upload photo'}
-          <input
-            type="file"
-            accept="image/*"
-            className="azu-sr"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (!file) return;
-              photoToAvatar(file).then(choose, (err: unknown) => {
-                setError(err instanceof Error ? err.message : 'That picture could not be read.');
-              });
-            }}
+        {allLooks && (
+          <PhotoButton
+            label={value.kind === 'image' ? 'Change photo' : 'Upload photo'}
+            onChange={onChange}
           />
-        </label>
+        )}
         {value.kind === 'image' && <Avatar pref={value} size="md" />}
         {value.kind !== 'none' && (
           <button
             type="button"
             className="azu-text-button"
             onClick={() => {
-              choose({ kind: 'none' });
+              onChange({ kind: 'none' });
             }}
           >
             No picture
           </button>
         )}
       </div>
-      {error && (
-        <p className="azu-error" role="alert">
-          {error}
-        </p>
-      )}
     </>
   );
 }

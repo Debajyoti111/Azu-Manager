@@ -1,11 +1,16 @@
 import {
   addDays,
+  atLevel,
   ATTACHMENT,
+  AVATARS,
   diffDays,
   effectiveToday,
   err,
+  FRAMES,
+  FREE_LIMITS,
   isPicture,
   LogService,
+  mayWear,
   needsPlus,
   PLUS_LIMITS,
   ProjectService,
@@ -17,6 +22,7 @@ import {
   type DateOrder,
   type EntityId,
   type IdPort,
+  type Look,
   type Task,
   type TodayView,
   type WallTime,
@@ -48,6 +54,7 @@ import {
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
 import type {
+  AvatarPref,
   AzuApi,
   BackupsApi,
   DeviceApi,
@@ -183,6 +190,26 @@ function parseTheme(raw: string | null): ThemePref {
  * The screens' api over SQLite and core. Platform-free (the executor is injected), so tests
  * run it on node:sqlite and the app on the Tauri IPC executor.
  */
+/** Why the free version can't change to this picture. What someone already wears always stays. */
+function lookProblem(now: AvatarPref, next: AvatarPref, level: number): string | null {
+  const locked = (looks: readonly Look[], id: string) => {
+    const look = looks.find((l) => l.id === id);
+    if (look && mayWear(look, level, FREE_LIMITS)) return null;
+    return look?.level == null
+      ? `${look?.name ?? 'This'} comes with Questline Plus.`
+      : `${look.name} unlocks at level ${String(look.level)}, or with Questline Plus.`;
+  };
+  if (next.frame !== undefined && next.frame !== now.frame) {
+    const problem = locked(FRAMES, next.frame);
+    if (problem !== null) return problem;
+  }
+  if (next.kind === 'preset' && !(now.kind === 'preset' && now.id === next.id))
+    return locked(AVATARS, next.id);
+  if (next.kind === 'image' && !(now.kind === 'image' && now.dataUrl === next.dataUrl))
+    return 'Your own picture comes with Questline Plus.';
+  return null;
+}
+
 export function createAzuApi(deps: ApiDeps): AzuApi {
   const { clock } = deps;
   const limits = () => deps.plus?.view().limits ?? PLUS_LIMITS;
@@ -268,6 +295,8 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     dayStartsAt: deps.dayStartsAt,
     ...(deps.onRemindersMayChange ? { onRemindersMayChange: deps.onRemindersMayChange } : {}),
   });
+  /** The limits with what this profile's level has unlocked. */
+  const room = async () => atLevel(limits(), (await loadStats(db, today())).level);
   const today = () => effectiveToday(clock.nowUtcMs(), clock.currentTimezone(), deps.dayStartsAt());
   // A habit has no start date, so the schedule repeats it back forever. Before today, hide
   // tasks made after that day: they could not have been done then and are not misses.
@@ -334,7 +363,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     renameSubtask: (taskId, subtaskId, text) => service.renameSubtask(taskId, subtaskId, text),
     deleteSubtask: (taskId, subtaskId) => service.deleteSubtask(taskId, subtaskId),
     async createProject(draft) {
-      const full = needsPlus(limits(), 'projects', (await loadProjects(db)).length);
+      const full = needsPlus(await room(), 'projects', (await loadProjects(db)).length);
       return full ? err(full) : projects.createProject(draft);
     },
     updateProject: (id, edit) => projects.updateProject(id, edit),
@@ -362,7 +391,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     async saveNote(draft, id) {
       if (id === undefined && draft.kind === 'diary') {
         const { diaries } = await loadLogs(db, today());
-        const full = needsPlus(limits(), 'diaries', diaries.length);
+        const full = needsPlus(await room(), 'diaries', diaries.length);
         if (full) return err(full);
       }
       return logs.saveNote(draft, id);
@@ -443,6 +472,11 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
           code: 'plus_needed',
           message: 'This style is part of Questline Plus.',
         };
+      if (patch.avatar && !limits().allLooks) {
+        const { level } = await loadStats(db, today());
+        const message = lookProblem(profile.avatar, patch.avatar, level);
+        if (message !== null) return { ok: false, code: 'locked', message };
+      }
       const r = accounts ? await accounts.update(patch) : ({ ok: true } as const);
       if (r.ok) profile = { ...profile, ...patch };
       return r;

@@ -1,7 +1,14 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ensureDeviceState } from '@azu/storage-sqlite';
-import { AccountGate, AzuApp, applyTheme, parseAvatar, type AvatarPref } from '@azu/ui';
+import {
+  AccountGate,
+  AzuApp,
+  PLUS_TO_COME,
+  applyTheme,
+  parseAvatar,
+  type AvatarPref,
+} from '@azu/ui';
 import '@azu/ui/azu.css';
 import './opening.css';
 import {
@@ -10,6 +17,8 @@ import {
   createReminderSync,
   cryptoIds,
   defaultDayStartsAt,
+  limitProfiles,
+  plusToCome,
   localeDateOrder,
   savedTheme,
   systemClock,
@@ -71,11 +80,13 @@ async function start(): Promise<void> {
       root.render(
         <StrictMode>
           <AccountGate
-            accounts={tauriAccounts}
+            accounts={accounts}
             initialAvatar={earlierAvatar()}
             {...(target ? { startWith: target.id } : {})}
             intro={!pick}
-            allStyles={plus?.view().limits.allStyles ?? true}
+            allStyles={plus.view().limits.allStyles}
+            allLooks={plus.view().limits.allLooks}
+            {...(plus.view().toCome ? { plusNote: PLUS_TO_COME } : {})}
             onOpen={() => {
               boot(false).catch(failed);
             }}
@@ -89,7 +100,10 @@ async function start(): Promise<void> {
 }
 
 const android = /Android/i.test(navigator.userAgent);
-/** One for the whole app: Plus belongs to the person's Google account, not to a profile. */
+/**
+ * One for the whole app: Plus belongs to the person's Google account, not to a profile. It is not
+ * sold on Windows yet, so the limits of the free version hold there.
+ */
 const plus = android
   ? createPlus({
       store: playStore,
@@ -97,7 +111,9 @@ const plus = android
       prefs: webviewPrefs,
       nowUtc: () => systemClock.nowUtcMs(),
     })
-  : undefined;
+  : plusToCome();
+
+const accounts = limitProfiles(tauriAccounts, plus);
 
 /** The picture from before accounts existed (kept in local storage then). */
 function earlierAvatar(): AvatarPref {
@@ -127,7 +143,7 @@ async function boot(intro: boolean): Promise<void> {
   const sync = () => {
     void reminders.request();
   };
-  void plus?.refresh();
+  void plus.refresh();
   const api = createAzuApi({
     db,
     clock: systemClock,
@@ -137,13 +153,13 @@ async function boot(intro: boolean): Promise<void> {
     onRemindersMayChange: sync,
     prefs: webviewPrefs,
     outside: nativeOutside,
-    account: { profile, accounts: tauriAccounts },
+    account: { profile, accounts },
     backups: tauriBackups,
     lanSync: tauriLanSync(android),
     cloud: tauriCloud,
     notifications: android ? androidNotifications : windowsNotifications,
     ...(android ? { device: androidDevice, handwriting: androidHandwriting } : {}),
-    ...(plus ? { plus } : {}),
+    plus,
     ...(/Windows/.test(navigator.userAgent) ? { agents: tauriAgents } : {}),
   });
   autoBackupIfDue(Date.now()).catch((e: unknown) => {
@@ -157,7 +173,7 @@ async function boot(intro: boolean): Promise<void> {
     if (document.visibilityState !== 'visible') return;
     sync();
     // A gift code or a cancelled plan is dealt with in Google Play, outside the app.
-    void plus?.refresh();
+    void plus.refresh();
     // Coming back to the app counts as opening it: look for other devices' changes.
     void api.cloud?.check();
   });

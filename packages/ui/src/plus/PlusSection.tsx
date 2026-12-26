@@ -5,7 +5,7 @@ import { useApp } from '../context.js';
 import { useNav } from '../navigation.js';
 import { PlusMark } from './PlusAsk.js';
 import { dayText } from './PlusScreen.js';
-import { usePlus } from './use-plus.js';
+import { PLUS_TO_COME, usePlus } from './use-plus.js';
 
 function line(state: PlusState): string {
   switch (state.kind) {
@@ -14,7 +14,7 @@ function line(state: PlusState): string {
     case 'grace':
       return `Your purchase is gone from Google Play. Plus stays on until ${dayText(state.untilUtc)}.`;
     case 'free':
-      return 'More projects, online sync and more';
+      return 'Every avatar and frame, projects without a limit, online sync';
   }
 }
 
@@ -34,7 +34,7 @@ export function PlusCard() {
       <PlusMark />
       <span>
         <strong>Questline Plus</strong>
-        <span className="azu-muted">{line(view.state)}</span>
+        <span className="azu-muted">{view.toCome ? PLUS_TO_COME : line(view.state)}</span>
       </span>
       <Icon name="next" />
     </button>

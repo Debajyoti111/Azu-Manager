@@ -1,0 +1,258 @@
+{
+  "avatars": [
+    {
+      "id": "kira",
+      "name": "Kira",
+      "level": 1,
+      "moves": false,
+      "file": "avatar-kira.svg"
+    },
+    {
+      "id": "yuki",
+      "name": "Yuki",
+      "level": 1,
+      "moves": false,
+      "file": "avatar-yuki.svg"
+    },
+    {
+      "id": "ren",
+      "name": "Ren",
+      "level": 1,
+      "moves": false,
+      "file": "avatar-ren.svg"
+    },
+    {
+      "id": "pip",
+      "name": "Pip",
+      "level": 2,
+      "moves": false,
+      "file": "avatar-pip.svg"
+    },
+    {
+      "id": "sora",
+      "name": "Sora",
+      "level": 5,
+      "moves": false,
+      "file": "avatar-sora.svg"
+    },
+    {
+      "id": "bolt",
+      "name": "Bolt",
+      "level": 8,
+      "moves": false,
+      "file": "avatar-bolt.svg"
+    },
+    {
+      "id": "mika",
+      "name": "Mika",
+      "level": 13,
+      "moves": false,
+      "file": "avatar-mika.svg"
+    },
+    {
+      "id": "kit",
+      "name": "Kit",
+      "level": 17,
+      "moves": false,
+      "file": "avatar-kit.svg"
+    },
+    {
+      "id": "jin",
+      "name": "Jin",
+      "level": 22,
+      "moves": false,
+      "file": "avatar-jin.svg"
+    },
+    {
+      "id": "cosmo",
+      "name": "Cosmo",
+      "level": 26,
+      "moves": false,
+      "file": "avatar-cosmo.svg"
+    },
+    {
+      "id": "boo",
+      "name": "Boo",
+      "level": 31,
+      "moves": false,
+      "file": "avatar-boo.svg"
+    },
+    {
+      "id": "onyx",
+      "name": "Onyx",
+      "level": 35,
+      "moves": false,
+      "file": "avatar-onyx.svg"
+    },
+    {
+      "id": "drake",
+      "name": "Drake",
+      "level": 41,
+      "moves": false,
+      "file": "avatar-drake.svg"
+    },
+    {
+      "id": "valor",
+      "name": "Valor",
+      "level": 46,
+      "moves": false,
+      "file": "avatar-valor.svg"
+    },
+    {
+      "id": "ember",
+      "name": "Ember",
+      "level": 50,
+      "moves": true,
+      "file": "avatar-ember.svg"
+    },
+    {
+      "id": "ronin",
+      "name": "Ronin",
+      "level": null,
+      "moves": true,
+      "file": "avatar-ronin.svg"
+    },
+    {
+      "id": "seraph",
+      "name": "Seraph",
+      "level": null,
+      "moves": true,
+      "file": "avatar-seraph.svg"
+    },
+    {
+      "id": "nova",
+      "name": "Nova",
+      "level": null,
+      "moves": true,
+      "file": "avatar-nova.svg"
+    },
+    {
+      "id": "tide",
+      "name": "Tide",
+      "level": null,
+      "moves": true,
+      "file": "avatar-tide.svg"
+    },
+    {
+      "id": "glitch",
+      "name": "Glitch",
+      "level": null,
+      "moves": true,
+      "file": "avatar-glitch.svg"
+    },
+    {
+      "id": "luna",
+      "name": "Luna",
+      "level": null,
+      "moves": true,
+      "file": "avatar-luna.svg"
+    },
+    {
+      "id": "kage",
+      "name": "Kage",
+      "level": null,
+      "moves": true,
+      "file": "avatar-kage.svg"
+    }
+  ],
+  "frames": [
+    {
+      "id": "circuit",
+      "name": "Circuit",
+      "level": 3,
+      "moves": false,
+      "file": "frame-circuit.svg"
+    },
+    {
+      "id": "laurel",
+      "name": "Laurel",
+      "level": 7,
+      "moves": false,
+      "file": "frame-laurel.svg"
+    },
+    {
+      "id": "thorns",
+      "name": "Thorns",
+      "level": 11,
+      "moves": false,
+      "file": "frame-thorns.svg"
+    },
+    {
+      "id": "stardust",
+      "name": "Stardust",
+      "level": 19,
+      "moves": false,
+      "file": "frame-stardust.svg"
+    },
+    {
+      "id": "runes",
+      "name": "Runes",
+      "level": 24,
+      "moves": false,
+      "file": "frame-runes.svg"
+    },
+    {
+      "id": "crystal",
+      "name": "Crystal",
+      "level": 33,
+      "moves": false,
+      "file": "frame-crystal.svg"
+    },
+    {
+      "id": "crown",
+      "name": "Crown",
+      "level": 38,
+      "moves": false,
+      "file": "frame-crown.svg"
+    },
+    {
+      "id": "wings",
+      "name": "Wings",
+      "level": 45,
+      "moves": false,
+      "file": "frame-wings.svg"
+    },
+    {
+      "id": "orbit",
+      "name": "Orbit",
+      "level": 50,
+      "moves": true,
+      "file": "frame-orbit.svg"
+    },
+    {
+      "id": "aurora",
+      "name": "Aurora",
+      "level": null,
+      "moves": true,
+      "file": "frame-aurora.svg"
+    },
+    {
+      "id": "flames",
+      "name": "Flames",
+      "level": null,
+      "moves": true,
+      "file": "frame-flames.svg"
+    },
+    {
+      "id": "voltage",
+      "name": "Voltage",
+      "level": null,
+      "moves": true,
+      "file": "frame-voltage.svg"
+    },
+    {
+      "id": "blossom",
+      "name": "Blossom",
+      "level": null,
+      "moves": true,
+      "file": "frame-blossom.svg"
+    },
+    {
+      "id": "pulse",
+      "name": "Pulse",
+      "level": null,
+      "moves": true,
+      "file": "frame-pulse.svg"
+    }
+  ]
+}

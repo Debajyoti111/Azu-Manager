@@ -336,23 +336,8 @@ class SqliteUnitOfWork implements UnitOfWork {
     const [r] = await this.tx.query('SELECT * FROM xp_awards WHERE source_key = ?', [sourceKey]);
     return r ? rowToXp(r) : null;
   }
-  /** Keeps user_stats.total_xp in step in the same transaction (rebuildable by Repair). */
-  async putXpAward(award: XpAward): Promise<void> {
-    const before = await this.getXpAward(award.sourceKey);
-    const delta = (award.revoked ? 0 : award.xp) - (before && !before.revoked ? before.xp : 0);
-    await this.write('xp_awards', 'source_key', xpToRow(award));
-    if (delta !== 0)
-      await this.tx.exec(
-        'UPDATE user_stats SET total_xp = total_xp + ?, updated_at_utc = ? WHERE id = 1',
-        [delta, this.nowUtcMs],
-      );
-  }
-  async xpEarnedOn(date: CivilDate): Promise<number> {
-    const [r] = await this.tx.query(
-      'SELECT COALESCE(SUM(xp), 0) AS total FROM xp_awards WHERE award_date = ? AND revoked = 0',
-      [date],
-    );
-    return Number(r?.['total'] ?? 0);
+  putXpAward(award: XpAward): Promise<void> {
+    return this.write('xp_awards', 'source_key', xpToRow(award));
   }
   async subtaskXpForTask(taskId: EntityId): Promise<number> {
     const [r] = await this.tx.query(

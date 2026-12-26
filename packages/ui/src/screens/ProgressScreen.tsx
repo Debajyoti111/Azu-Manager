@@ -1,10 +1,11 @@
 import { useState, type ReactNode, type SyntheticEvent } from 'react';
-import { PLUS_LIMITS } from '@azu/core';
+import { PLUS_LIMITS, XP } from '@azu/core';
 import type { ProfilePatch } from '../api.js';
 import { nicknameProblem, passwordProblem } from '../account-rules.js';
 import { useApp, useData } from '../context.js';
 import { plural, shortDate } from '../dates.js';
-import { Avatar, PictureChooser, useAvatar } from '../components/Avatar.js';
+import { Avatar, useAvatar } from '../components/Avatar.js';
+import { levelShare, rankName } from '../levels/ranks.js';
 import { useNav } from '../navigation.js';
 import { Loading, ProgressBar, Screen } from '../components/Screen.js';
 import { Heatmap, records } from '../components/Heatmap.js';
@@ -55,16 +56,48 @@ export function ProgressScreen({
       {data.state === 'error' && <p role="alert">{data.error}</p>}
       {data.state === 'ready' && (
         <section className="azu-hero azu-profile-hero">
-          <Avatar pref={avatar} size="lg" />
-          <p className="azu-hero-line">Level {data.data.level}</p>
+          <button
+            type="button"
+            className="azu-hero-avatar"
+            aria-label="Change your picture"
+            onClick={() => {
+              nav.open({ kind: 'looks' });
+            }}
+          >
+            <Avatar pref={avatar} size="lg" />
+          </button>
+          <p className="azu-hero-line">
+            Level {data.data.level} · {rankName(data.data.level)}
+          </p>
           <ProgressBar
-            value={data.data.xpIntoLevel / data.data.xpForNextLevel}
+            value={levelShare(data.data)}
             label={`Level ${String(data.data.level)} progress`}
           />
           <p className="azu-muted">
-            {data.data.xpIntoLevel} / {data.data.xpForNextLevel} XP to level {data.data.level + 1} ·{' '}
-            {data.data.totalXp} XP in total · +{data.data.xpToday} today
+            {data.data.xpForNextLevel !== null &&
+              `${String(data.data.xpIntoLevel)} / ${String(data.data.xpForNextLevel)} XP to level ${String(data.data.level + 1)} · `}
+            {data.data.totalXp} XP in total · {data.data.xpToday} of {XP.dailyCap} today
           </p>
+          <div className="azu-inline azu-hero-links">
+            <button
+              type="button"
+              className="azu-button"
+              onClick={() => {
+                nav.open({ kind: 'levels' });
+              }}
+            >
+              Levels and rewards
+            </button>
+            <button
+              type="button"
+              className="azu-outline-button"
+              onClick={() => {
+                nav.open({ kind: 'looks' });
+              }}
+            >
+              Avatars and frames
+            </button>
+          </div>
         </section>
       )}
       <PlusCard />
@@ -167,13 +200,6 @@ function AccountSection() {
         </button>
       </div>
       {nickError && <p className="azu-error">{nickError}</p>}
-      <h3 className="azu-subtitle">Picture</h3>
-      <PictureChooser
-        value={profile.avatar}
-        onChange={(avatar) => {
-          update({ avatar });
-        }}
-      />
       {error && (
         <p className="azu-error" role="alert">
           {error}

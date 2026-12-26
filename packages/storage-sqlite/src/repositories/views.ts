@@ -1,6 +1,7 @@
 import {
   addDays,
   blocksToText,
+  countedXp,
   habitStrength,
   isRecurringDueOn,
   levelProgress,
@@ -352,14 +353,25 @@ export async function loadInbox(db: SqlRunner): Promise<Task[]> {
   ).map(rowToTask);
 }
 
-export async function loadStats(db: SqlRunner, today: CivilDate): Promise<StatsView> {
-  const [stats] = await db.query('SELECT total_xp FROM user_stats WHERE id = 1');
-  const [day] = await db.query(
-    'SELECT coalesce(sum(xp), 0) AS xp FROM xp_awards WHERE award_date = ? AND revoked = 0',
-    [today],
+/** What each day counts for, oldest first; days without XP are left out. */
+async function countedDays(db: SqlRunner, from: CivilDate | '', to?: CivilDate): Promise<DayXp[]> {
+  const rows = await db.query(
+    `SELECT award_date AS d, sum(xp) AS xp FROM xp_awards
+     WHERE revoked = 0 AND award_date BETWEEN ? AND ? GROUP BY award_date ORDER BY award_date`,
+    [from, to ?? '9999'],
   );
-  const totalXp = Number(stats?.['total_xp'] ?? 0);
-  return { totalXp, xpToday: Number(day?.['xp'] ?? 0), ...levelProgress(totalXp) };
+  return rows.map((r) => {
+    const date = String(r['d']) as CivilDate;
+    return { date, xp: countedXp(date, Number(r['xp'])) };
+  });
+}
+
+export async function loadStats(db: SqlRunner, today: CivilDate): Promise<StatsView> {
+  // Added up from the awards each time, so a sync, a restore or a new rule can't leave it behind.
+  const days = await countedDays(db, '');
+  const totalXp = days.reduce((sum, d) => sum + d.xp, 0);
+  const xpToday = days.find((d) => d.date === today)?.xp ?? 0;
+  return { totalXp, xpToday, ...levelProgress(totalXp) };
 }
 
 export interface TaskDetailView {
@@ -515,12 +527,7 @@ export interface DayXp {
 /** XP earned per day for the last `days` days ending today, oldest first, zero-filled. */
 export async function loadXpHistory(db: SqlRunner, today: CivilDate, days = 84): Promise<DayXp[]> {
   const from = addDays(today, -(days - 1));
-  const rows = await db.query(
-    `SELECT award_date AS d, sum(xp) AS xp FROM xp_awards
-     WHERE revoked = 0 AND award_date BETWEEN ? AND ? GROUP BY award_date`,
-    [from, today],
-  );
-  const byDay = new Map(rows.map((r) => [String(r['d']), Number(r['xp'])]));
+  const byDay = new Map((await countedDays(db, from, today)).map((d) => [d.date, d.xp]));
   return Array.from({ length: days }, (_, i) => {
     const date = addDays(from, i);
     return { date, xp: byDay.get(date) ?? 0 };

@@ -95,10 +95,12 @@ export interface TrashItem {
 
 export interface StatsView {
   readonly totalXp: number;
+  /** What today counts for, so never more than the daily cap. */
   readonly xpToday: number;
   readonly level: number;
   readonly xpIntoLevel: number;
-  readonly xpForNextLevel: number;
+  /** Null at the highest level. */
+  readonly xpForNextLevel: number | null;
 }
 
 /** What the tester report may say (§11.1): counts and times only, never titles. */

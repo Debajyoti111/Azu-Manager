@@ -22,6 +22,10 @@ import { NewLogSheet } from './logs/NewLogSheet.js';
 import { NoteScreen } from './logs/NoteScreen.js';
 import { useSavedTheme } from './screens/AppearanceSection.js';
 import { TrashScreen } from './screens/TrashScreen.js';
+import { levelShare } from './levels/ranks.js';
+import { LevelsScreen } from './levels/LevelsScreen.js';
+import { UnlockScreen } from './levels/UnlockScreen.js';
+import { LooksScreen } from './avatars/LooksScreen.js';
 import { PlusScreen } from './plus/PlusScreen.js';
 import { LinkSheet } from './projects/LinksTab.js';
 import { MilestoneSheet } from './projects/MilestoneSheet.js';
@@ -116,6 +120,12 @@ function OverlayView({
       return <TrashScreen />;
     case 'search':
       return <SearchScreen />;
+    case 'levels':
+      return <LevelsScreen />;
+    case 'looks':
+      return <LooksScreen />;
+    case 'unlock':
+      return <UnlockScreen from={overlay.from} to={overlay.to} also={overlay.also} />;
     case 'plus':
       return <PlusScreen />;
   }
@@ -291,8 +301,8 @@ function ProfileMenuTab() {
       }}
     >
       <Dial
-        done={s?.xpIntoLevel ?? 0}
-        total={s?.xpForNextLevel ?? 1}
+        done={s ? levelShare(s) : 0}
+        total={1}
         smooth
         label={`Level ${String(s?.level ?? 1)} progress`}
       >
@@ -302,7 +312,10 @@ function ProfileMenuTab() {
         <span className="azu-tab-name">{api.profile().nickname}</span>
         {s && (
           <span className="azu-muted">
-            Level {s.level} · {s.xpIntoLevel} of {s.xpForNextLevel} XP
+            Level {s.level} ·{' '}
+            {s.xpForNextLevel === null
+              ? 'the highest'
+              : `${String(s.xpIntoLevel)} of ${String(s.xpForNextLevel)} XP`}
           </span>
         )}
       </span>

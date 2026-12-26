@@ -70,8 +70,6 @@ export interface UnitOfWork {
 
   getXpAward(sourceKey: string): Promise<XpAward | null>;
   putXpAward(award: XpAward): Promise<void>;
-  /** Live XP earned on a civil date (for the soft daily cap). */
-  xpEarnedOn(date: CivilDate): Promise<number>;
   /** Live subtask XP already earned on a task (for the per-task cap). */
   subtaskXpForTask(taskId: EntityId): Promise<number>;
 

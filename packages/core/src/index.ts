@@ -26,6 +26,7 @@ export * from './entities/reminder.js';
 export * from './engines/schedule-engine.js';
 export * from './engines/gamification-engine.js';
 export * from './engines/plus-engine.js';
+export * from './engines/looks-engine.js';
 export * from './quick-add/parser.js';
 export * from './services/task-service.js';
 export * from './services/project-service.js';
