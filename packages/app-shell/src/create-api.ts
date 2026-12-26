@@ -223,7 +223,11 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
         deviceLabel: deps.device ? 'phone' : 'PC',
         access: () => {
           const v = deps.plus?.view();
-          return !v || v.limits.cloudSync ? (v?.state.kind === 'grace' ? 'ending' : 'yes') : 'no';
+          return !v || v.limits.cloudSync
+            ? v?.state.kind === 'grace' && !v.fromPhone
+              ? 'ending'
+              : 'yes'
+            : 'no';
         },
       })
     : undefined;

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { plusToCome, type Plus } from '@azu/app-shell';
+import type { Plus } from '@azu/app-shell';
 import { AzuApp, type AgentLevel, type AgentStatus, type AgentsApi, type AzuApi } from '@azu/ui';
 import { claudeCodeCommand, claudeDesktopConfig } from '../../../packages/ui/src/agents/setup.js';
-import { testApi } from './support.js';
+import { freeWindows, testApi } from './support.js';
 
 afterEach(cleanup);
 
@@ -66,17 +66,16 @@ async function open(agents: AgentsApi | undefined, locked = false, plus?: Plus) 
 const connection = { id: 'c1', name: 'Claude', level: 'edit', createdMs: 1, lastUsedMs: null };
 
 describe('Connect AI assistants', () => {
-  it('pauses them where Plus is still to come, and lets people turn them off', async () => {
+  it('pauses them on the free version, and lets people turn them off', async () => {
     const { agents, calls } = fake({
       enabled: true,
       connections: [{ ...connection, level: 'edit' }],
     });
-    const section = await open(agents, false, plusToCome());
+    const section = await open(agents, false, freeWindows());
     expect(await section.findByText('AI assistants are paused')).toBeTruthy();
-    expect(section.getByText('Plus benefits will be coming to Windows soon.')).toBeTruthy();
     expect(section.getByText('Claude')).toBeTruthy();
     expect(section.queryByRole('button', { name: 'Add connection' })).toBeNull();
-    expect(section.queryByRole('button', { name: 'See Questline Plus' })).toBeNull();
+    expect(section.getByRole('button', { name: 'See Questline Plus' })).toBeTruthy();
     expect(calls).toEqual([]);
     fireEvent.click(section.getByRole('button', { name: 'Turn off assistant access' }));
     await vi.waitFor(() => {

@@ -7965,3 +7965,8 @@ body {
     animation: none;
   }
 }
+
+.azu-plus-link {
+  flex-wrap: wrap;
+  align-items: center;
+}

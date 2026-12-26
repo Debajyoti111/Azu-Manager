@@ -1,6 +1,6 @@
 # Questline Plus
 
-One paid tier, bought once for life ($9.99, no subscription), sold through Google Play in the Android app. There is no Questline server: Google Play knows which Google account bought it, signs that answer, and the app checks the signature. The Windows app has the free version's limits and nothing to buy: where a limit stops someone, it says that Plus benefits will be coming to Windows soon. The web and the GitHub betas for Android have no limits.
+One paid tier, bought once for life ($9.99, no subscription), sold through Google Play in the Android app. There is no Questline server: Google Play knows which Google account bought it, signs that answer, and the app checks the signature. The Windows app sells nothing: it has the free version's limits until the phone brings Plus over (see [Plus on Windows](#plus-on-windows)). The web and the GitHub betas for Android have no limits.
 
 ## What is in it
 
@@ -19,15 +19,30 @@ One paid tier, bought once for life ($9.99, no subscription), sold through Googl
 | Styles | Neon, light and dark | Neon and Minimal, light and dark |
 | Activity history | 14 weeks | A year, longest run, best day |
 | Files and pictures | 20 MB | 60 MB |
-| AI assistants (Windows app) | No | Not sold on Windows yet |
+| AI assistants (Windows app) | No | Yes |
 | Tasks, habits, notes, reminders, Wi-Fi sync, backups, export | Yes | Yes |
 
 - **What is over a limit stays.** Someone with 8 projects and no Plus keeps and edits all 8, but cannot add a ninth. Extra profiles stay open, and a picture, avatar or frame someone already wears stays until they change it. Restoring from Trash, a backup or a sync is never refused. The same goes for files over 20 MB, and a profile that has the Minimal style keeps it until its owner switches away.
 - **When Plus goes away**, by a refund or because the phone uses another Google account, everything works for 7 more days, and each start uploads what is waiting. Then online sync pauses. Nothing is deleted, here or online, and it goes on where it stopped when Plus is back.
-- **On Windows** Plus cannot be bought or used yet, also not by someone who has it on Android. `TO_COME_LIMITS` in the same file holds what Windows allows, one entry per feature: the free limits, with online sync left on. Projects and diaries that arrive by sync or from a backup stay and can be edited; only adding more is refused.
-- **AI assistants** connect only to the Windows app, so they are paused there from beta 16 on. Every request is refused. The connections people made are kept, and they can still remove them or turn access off. The Plus screen on Android does not mention assistants.
+- **On Windows** the free version keeps online sync on. `FREE_WINDOWS_LIMITS` in the same file holds what it allows. Projects and diaries that arrive by sync or from a backup stay and can be edited; only adding more is refused.
+- **AI assistants** connect only to the Windows app, so they work there only with Plus. Without it every request is refused. The connections people made are kept, and they can still remove them or turn access off. The Plus screen on Android does not mention assistants.
 - **Offline** the last answer from Google Play counts, for as long as the phone is offline.
 - **A free phone and a Windows PC** can still sync over Wi-Fi. The phone does not take part in online sync.
+
+## Plus on Windows
+
+One purchase on Android covers any number of the buyer's PCs, without a server.
+
+1. **On the phone**, someone with Plus opens the Plus screen or Settings, taps **Use Plus on Windows** and picks a Google account. The app saves the receipt that Google Play signed in its own hidden folder in that account's Drive (`appDataFolder`).
+2. **On Windows**, they open **Already have Plus?** in the same places and sign in with that account. The app finds the receipt, checks Google's signature with the public licence key, and turns Plus on. The answer is kept, so Plus also works offline.
+3. **After a refund** the phone removes the receipt the next time it is opened. The PC looks again when it is started or returned to, at most every 6 hours, and Plus ends 7 days after it finds the receipt gone. Signing out on the PC ends Plus there at once.
+
+- This sign-in is optional and has nothing to do with online sync. People can sync with any other account or service.
+- Google Play never tells an app which address bought something, so the app cannot refuse a wrong choice on the phone. What counts is that the phone and the PC use the same account.
+- The Windows release needs the same `PLAY_LICENSE_KEY` variable as the Google Play build. Without it no real receipt is accepted.
+- The sign-in is sealed by Windows (DPAPI) or the Android Keystore, once for the device, not for each profile.
+
+**A pretend purchase** from a beta takes the same way, under its own label (`test`), so that people can try all of it before Plus is on sale. The Google Play build never reads any receipt, so a pretend one cannot turn Plus on there. The Windows app accepts it only while its own version is a beta (`0.1.0-beta.17`), only for 24 hours after the phone sent it, and says that it is a test. Anyone with both betas can do this again each day. That is accepted for a beta; a version without `-beta` stops accepting it by itself.
 
 ## Levels and rewards
 
@@ -75,7 +90,7 @@ The limits are on in this build, so they are on for the closed test too. Give te
 
 ## Test without paying
 
-**Without Google Play:** in any beta, open Profile, turn on **Preview the paid version** and buy Plus. No money moves. The buttons there show the app on the free version, on the day of a refund and a week later.
+**Without Google Play:** in any beta, open Profile, turn on **Preview the paid version** and buy Plus. No money moves. The buttons there show the app on the free version, on the day of a refund and a week later. To try Plus on Windows too, tap **Use Plus on Windows** on the phone after the pretend purchase, then sign in with the same Google account under **Already have Plus?** in the Windows beta.
 
 **The real purchase, as yourself:** in Play Console open **Settings**, **License testing**, and add your own Gmail address. On a phone signed in with that address, Google's payment sheet offers a "Test card, always approves". Nothing is charged. To buy it again, refund and revoke the test order in Play Console first.
 
@@ -88,5 +103,7 @@ The limits are on in this build, so they are on for the closed test too. Give te
 - `packages/core/src/engines/gamification-engine.ts`: the daily XP cap and the level curve.
 - `packages/app-shell/src/plus.ts`: keeps the last answer from the store; the pretend shop.
 - `packages/app-shell/src/create-api.ts`, `cloud-sync.ts`: where limits are enforced.
+- `packages/app-shell/src/plus-from-phone.ts`: Plus on Windows. `plus-receipt.ts` checks what the phone left.
+- `apps/desktop-mobile/src-tauri/src/cloud/plus.rs`: the Google sign-in that carries the receipt.
 - `packages/ui/src/plus/`: the Plus screen, the profile card and "this needs Plus".
 - `apps/desktop-mobile/android-plugin/.../Billing.kt`: Google Play Billing.

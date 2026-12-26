@@ -10,7 +10,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     // The same variable gives the Android plugin its key (docs/PLUS.md).
-    __SELLS_PLUS__: JSON.stringify(Boolean(process.env['AZU_PLAY_LICENSE_KEY'])),
+    __PLAY_LICENSE_KEY__: JSON.stringify(process.env['AZU_PLAY_LICENSE_KEY']?.trim() ?? ''),
   },
   clearScreen: false,
   server: {

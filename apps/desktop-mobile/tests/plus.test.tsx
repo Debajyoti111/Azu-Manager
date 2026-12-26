@@ -7,7 +7,6 @@ import {
   createPlus,
   limitProfiles,
   memoryPrefs,
-  plusToCome,
   runSyncSession,
   type AgentNative,
   type LanWire,
@@ -15,7 +14,7 @@ import {
   type PlusStore,
 } from '@azu/app-shell';
 import { AccountGate, AzuApp, type AccountsApi, type PlusBought } from '@azu/ui';
-import { testApi } from './support.js';
+import { freeWindows, testApi } from './support.js';
 
 afterEach(cleanup);
 
@@ -332,14 +331,14 @@ describe('Questline Plus', () => {
     const { store } = shop();
     const beta15 = createPlus({ store, selling: false, prefs: memoryPrefs(), nowUtc: () => NOW });
     let app: Plus = beta15;
-    const plus: Plus = { ...plusToCome(), view: () => app.view() };
+    const plus: Plus = { ...freeWindows(), view: () => app.view() };
     const { api } = await testApi(NOW, { plus });
     for (let i = 0; i < 6; i++) unwrap(await api.createProject(project(`P${String(i)}`)));
     for (const title of ['Days', 'Dreams']) unwrap(await api.saveNote({ title, kind: 'diary' }));
     const photo = { kind: 'image', dataUrl: 'data:image/png;base64,AAAA', frame: 'pulse' } as const;
     expect((await api.updateProfile({ avatar: photo, style: 'minimal' })).ok).toBe(true);
 
-    app = plusToCome();
+    app = freeWindows();
     expect(plus.view()).toMatchObject({ state: { kind: 'free' }, limits: { cloudSync: true } });
     const projects = await api.projects();
     expect(projects).toHaveLength(6);
@@ -353,16 +352,15 @@ describe('Questline Plus', () => {
     expect(await plus.buy(false)).toMatchObject({ ok: false, code: 'not_on_sale' });
   });
 
-  it('says on Windows that Plus is coming, and offers nothing to buy', async () => {
-    const { api } = await testApi(NOW, { plus: plusToCome() });
+  it('says on Windows where Plus is sold, and offers nothing to buy', async () => {
+    const { api } = await testApi(NOW, { plus: freeWindows() });
     for (let i = 0; i < 2; i++) unwrap(await api.createProject(project(`P${String(i)}`)));
     render(<AzuApp api={api} appVersion="test" />);
-    const soon = 'Plus benefits will be coming to Windows soon.';
     fireEvent.click(await screen.findByRole('button', { name: 'Projects' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add project' }));
     expect(await screen.findByText('Both your projects are in use')).toBeTruthy();
-    expect(screen.getByText(soon)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'See Questline Plus' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'See Questline Plus' }));
+    expect(await screen.findByText(/sold only in the Android app/)).toBeTruthy();
     cleanup();
 
     render(<AzuApp api={api} appVersion="test" />);
@@ -381,8 +379,7 @@ describe('Questline Plus', () => {
     await open('Settings');
     fireEvent.click(await screen.findByRole('button', { name: /^Questline Plus/ }));
     expect(await screen.findByText('Several profiles')).toBeTruthy();
-    // On the Plus screen and on the profile's card behind it.
-    expect(screen.getAllByText(soon)).toHaveLength(2);
+    expect(screen.getByText('AI assistants')).toBeTruthy();
     // Online sync is free there, so it is not listed as something Plus adds.
     expect(screen.queryByText('Online sync')).toBeNull();
     expect(screen.queryByRole('button', { name: /Get Plus|gift code|Restore/i })).toBeNull();
@@ -395,7 +392,7 @@ describe('Questline Plus', () => {
       setEnabled: vi.fn(),
     } satisfies Partial<AgentNative>;
     const { api } = await testApi(NOW, {
-      plus: plusToCome(),
+      plus: freeWindows(),
       agents: native as unknown as AgentNative,
     });
     await vi.waitFor(() => {

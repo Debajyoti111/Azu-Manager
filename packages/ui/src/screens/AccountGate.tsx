@@ -32,7 +32,6 @@ export function AccountGate({
   intro = false,
   allStyles = true,
   allLooks = true,
-  plusNote = 'Open your profile to see it.',
   startWith,
   onOpen,
 }: {
@@ -44,8 +43,6 @@ export function AccountGate({
   readonly allStyles?: boolean;
   /** False offers new accounts the first avatars only, and no photo. */
   readonly allLooks?: boolean;
-  /** Follows what the free version says about Plus. */
-  readonly plusNote?: string;
   readonly accounts: AccountsApi;
   /** A picture chosen before accounts existed, offered to the first account. */
   readonly initialAvatar?: AvatarPref;
@@ -90,7 +87,6 @@ export function AccountGate({
         {view.kind === 'list' && (
           <AccountList
             state={view.state}
-            plusNote={plusNote}
             full={view.state.accounts.length >= (accounts.profileLimit?.() ?? Infinity)}
             onPick={(account) => {
               applyStyle(account.style);
@@ -196,14 +192,12 @@ export function AccountGate({
 
 function AccountList({
   state,
-  plusNote,
   full,
   onPick,
   onAdd,
   onImport,
 }: {
   readonly state: AccountsState;
-  readonly plusNote: string;
   /** The plan holds no more profiles. */
   readonly full: boolean;
   readonly onPick: (a: AccountProfile) => void;
@@ -242,7 +236,8 @@ function AccountList({
       </ul>
       {full ? (
         <p className="azu-muted">
-          The free version has one profile. With Questline Plus you can add more. {plusNote}
+          The free version has one profile. With Questline Plus you can add more. Open your profile
+          to see it.
         </p>
       ) : (
         <>

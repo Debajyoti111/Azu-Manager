@@ -7,7 +7,6 @@ import { Loading, Screen } from '../components/Screen.js';
 import { useApp } from '../context.js';
 import { useRoom } from '../levels/use-unlocks.js';
 import { useNav } from '../navigation.js';
-import { PLUS_TO_COME, usePlus } from '../plus/use-plus.js';
 import { PlusAsk } from '../plus/PlusAsk.js';
 
 type Part = 'avatars' | 'frames';
@@ -35,7 +34,6 @@ function Looks({ level, allLooks }: { readonly level: number; readonly allLooks:
   const worn = useAvatar();
   const [part, setPart] = useState<Part>('avatars');
   /** A locked one, tried on in the preview only. */
-  const toCome = usePlus()?.toCome ?? false;
   const [trying, setTrying] = useState<Look | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,20 +109,17 @@ function Looks({ level, allLooks }: { readonly level: number; readonly allLooks:
               {trying.level === null
                 ? 'Animated, and only in Questline Plus.'
                 : `Yours at level ${String(trying.level)}. You are at ${String(level)}. Plus unlocks all at once.`}
-              {toCome && ` ${PLUS_TO_COME}`}
             </p>
             <div className="azu-inline">
-              {!toCome && (
-                <button
-                  type="button"
-                  className="azu-button azu-plus-button"
-                  onClick={() => {
-                    nav.open({ kind: 'plus' });
-                  }}
-                >
-                  Unlock with Plus
-                </button>
-              )}
+              <button
+                type="button"
+                className="azu-button azu-plus-button"
+                onClick={() => {
+                  nav.open({ kind: 'plus' });
+                }}
+              >
+                Unlock with Plus
+              </button>
               <button
                 type="button"
                 className="azu-text-button"
