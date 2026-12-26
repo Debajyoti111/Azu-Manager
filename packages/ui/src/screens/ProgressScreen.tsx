@@ -16,6 +16,7 @@ import { AgentSection } from '../agents/AgentSection.js';
 import { DeveloperSection } from '../sync/DeveloperSection.js';
 import { SET_PASSWORD_ID } from '../sync/PasswordFirst.js';
 import { useLimits } from '../plus/use-plus.js';
+import { PlusLinkSection } from '../plus/PlusLink.js';
 import { PlusCard, PlusTryOutSection } from '../plus/PlusSection.js';
 import { SyncSection } from '../sync/SyncSection.js';
 import { RecoveryKeySetup } from '../sync/parts.js';
@@ -125,6 +126,7 @@ export function ProgressScreen({
       <div className="azu-settings">
         <h2 className="azu-settings-heading">Settings</h2>
         <AppearanceSection />
+        <PlusLinkSection />
         <BackupSection />
         <SyncSection />
         <CloudSection />

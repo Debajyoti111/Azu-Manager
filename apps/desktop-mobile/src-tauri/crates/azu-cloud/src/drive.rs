@@ -16,6 +16,7 @@ pub const SCOPE: &str = "https://www.googleapis.com/auth/drive.appdata";
 /// Largest file read back. Our own uploads stay under `cloud_sync::MAX_PLAIN` plus overhead.
 const MAX_BLOB: u64 = 5 << 20;
 const MAX_JSON: u64 = 2 << 20;
+const MAX_RECEIPT: u64 = 16 << 10;
 const MAX_PAGES: usize = 200;
 
 /// Where the access token comes from: a refresh token on Windows, Play services on Android.
@@ -95,6 +96,23 @@ struct FileEntry {
 pub struct Account {
     pub id: String,
     pub email: String,
+}
+
+/// Questline Plus receipts, kept outside every profile (docs/PLUS.md). A pretend one has its own
+/// tag, so an app that only takes real ones never even reads it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Receipt {
+    Play,
+    Test,
+}
+
+impl Receipt {
+    fn as_str(self) -> &'static str {
+        match self {
+            Receipt::Play => "play",
+            Receipt::Test => "test",
+        }
+    }
 }
 
 /// Usernames go into file names and queries; this is the alphabet the app allows for them.
@@ -273,6 +291,96 @@ impl<T: TokenSource> DriveStore<T> {
         Ok(files)
     }
 
+    fn upload_file(
+        &self,
+        metadata: &serde_json::Value,
+        body: &[u8],
+        cancel: &Cancel,
+    ) -> Result<(), CloudError> {
+        let boundary: String = crate::crypto::new_id()?;
+        let mut multipart = format!(
+            "--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{metadata}\r\n\
+             --{boundary}\r\nContent-Type: application/octet-stream\r\n\r\n"
+        )
+        .into_bytes();
+        multipart.extend_from_slice(body);
+        multipart.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        let url = format!("{}/files", self.upload);
+        let content_type = format!("multipart/related; boundary={boundary}");
+        self.send(cancel, |agent, auth| {
+            agent
+                .post(&url)
+                .header("Authorization", auth)
+                .header("Content-Type", &content_type)
+                .query("uploadType", "multipart")
+                .query("fields", "id")
+                .send(&multipart[..])
+        })?;
+        Ok(())
+    }
+
+    fn download(&self, file: &str, limit: u64, cancel: &Cancel) -> Result<Vec<u8>, CloudError> {
+        let url = format!("{}/files/{}", self.api, checked_file_id(file)?);
+        let mut res = self.send(cancel, |agent, auth| {
+            agent
+                .get(&url)
+                .header("Authorization", auth)
+                .query("alt", "media")
+                .call()
+        })?;
+        res.body_mut()
+            .with_config()
+            .limit(limit)
+            .read_to_vec()
+            .map_err(transport_error)
+    }
+
+    fn delete_file(&self, file: &str, cancel: &Cancel) -> Result<(), CloudError> {
+        let url = format!("{}/files/{}", self.api, checked_file_id(file)?);
+        let r = self.send(cancel, |agent, auth| {
+            agent.delete(&url).header("Authorization", auth).call()
+        });
+        match r {
+            // Already gone, e.g. an earlier attempt whose answer was lost.
+            Err(CloudError::Protocol(m)) if m == "status 404" => Ok(()),
+            other => other.map(|_| ()),
+        }
+    }
+
+    /// The newest receipt of this kind that a phone left here.
+    pub fn receipt(&self, kind: Receipt, cancel: &Cancel) -> Result<Option<Vec<u8>>, CloudError> {
+        match self.entries(&has("azuR", kind.as_str()), cancel)?.last() {
+            Some(f) => self.download(&f.id, MAX_RECEIPT, cancel).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Leaves `body` as the only receipt of this kind, or none.
+    pub fn set_receipt(
+        &self,
+        kind: Receipt,
+        body: Option<&[u8]>,
+        cancel: &Cancel,
+    ) -> Result<(), CloudError> {
+        let old = self.entries(&has("azuR", kind.as_str()), cancel)?;
+        // The new one first: a cut-off change must not take Plus away.
+        if let Some(body) = body {
+            if body.len() as u64 > MAX_RECEIPT {
+                return Err(CloudError::Protocol("receipt too large".into()));
+            }
+            let metadata = serde_json::json!({
+                "name": format!("questline-plus.{}", kind.as_str()),
+                "parents": ["appDataFolder"],
+                "appProperties": { "azuR": kind.as_str() },
+            });
+            self.upload_file(&metadata, body, cancel)?;
+        }
+        for f in old {
+            self.delete_file(&f.id, cancel)?;
+        }
+        Ok(())
+    }
+
     /// The signed-in person, as Drive knows them.
     pub fn account(&self, cancel: &Cancel) -> Result<Account, CloudError> {
         #[derive(Deserialize)]
@@ -375,26 +483,7 @@ impl<T: TokenSource> CloudStore for DriveStore<T> {
                 "azuK": id.kind.as_str(),
             },
         });
-        let boundary: String = crate::crypto::new_id()?;
-        let mut multipart = format!(
-            "--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{metadata}\r\n\
-             --{boundary}\r\nContent-Type: application/octet-stream\r\n\r\n"
-        )
-        .into_bytes();
-        multipart.extend_from_slice(body);
-        multipart.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-        let url = format!("{}/files", self.upload);
-        let content_type = format!("multipart/related; boundary={boundary}");
-        self.send(cancel, |agent, auth| {
-            agent
-                .post(&url)
-                .header("Authorization", auth)
-                .header("Content-Type", &content_type)
-                .query("uploadType", "multipart")
-                .query("fields", "id")
-                .send(&multipart[..])
-        })?;
-        Ok(())
+        self.upload_file(&metadata, body, cancel)
     }
 
     fn list_after(
@@ -414,20 +503,7 @@ impl<T: TokenSource> CloudStore for DriveStore<T> {
         }
         let mut out = Vec::new();
         for (file, id) in by_seq.into_values().take(limit) {
-            let url = format!("{}/files/{}", self.api, checked_file_id(&file)?);
-            let mut res = self.send(cancel, |agent, auth| {
-                agent
-                    .get(&url)
-                    .header("Authorization", auth)
-                    .query("alt", "media")
-                    .call()
-            })?;
-            let bytes = res
-                .body_mut()
-                .with_config()
-                .limit(MAX_BLOB)
-                .read_to_vec()
-                .map_err(transport_error)?;
+            let bytes = self.download(&file, MAX_BLOB, cancel)?;
             out.push((id, bytes));
         }
         Ok(out)
@@ -496,16 +572,7 @@ impl<T: TokenSource> CloudStore for DriveStore<T> {
             if id.seq > upto.seq {
                 continue;
             }
-            let url = format!("{}/files/{}", self.api, checked_file_id(&file)?);
-            let r = self.send(cancel, |agent, auth| {
-                agent.delete(&url).header("Authorization", auth).call()
-            });
-            match r {
-                Ok(_) => {}
-                // Already gone, e.g. an earlier attempt whose answer was lost.
-                Err(CloudError::Protocol(m)) if m == "status 404" => {}
-                Err(e) => return Err(e),
-            }
+            self.delete_file(&file, cancel)?;
         }
         Ok(())
     }
@@ -570,11 +637,13 @@ mod tests {
                         .files
                         .iter()
                         .filter(|(_, meta, _)| {
-                            ["azuP", "azuD", "azuK", "azuF", "azuU"].iter().all(|k| {
-                                let v = meta["appProperties"][k].as_str();
-                                !q.contains(&format!("key='{k}'"))
-                                    || v.is_some_and(|v| q.contains(&has(k, v)))
-                            })
+                            ["azuP", "azuD", "azuK", "azuF", "azuU", "azuR"]
+                                .iter()
+                                .all(|k| {
+                                    let v = meta["appProperties"][k].as_str();
+                                    !q.contains(&format!("key='{k}'"))
+                                        || v.is_some_and(|v| q.contains(&has(k, v)))
+                                })
                         })
                         .map(|(id, meta, _)| {
                             serde_json::json!({
@@ -689,6 +758,28 @@ mod tests {
         assert!(pulled.problems.is_empty());
         s.wipe().unwrap();
         assert!(state.lock().unwrap().files.is_empty());
+    }
+
+    #[test]
+    fn a_receipt_is_replaced_removed_and_kept_apart_from_sync() {
+        let (origin, state) = fake_drive();
+        let store = DriveStore::at(Tokens::new(&["t"]), &origin);
+        let c = Cancel::default();
+        store.put(&id(1), b"synced", &c).unwrap();
+        assert_eq!(store.receipt(Receipt::Play, &c).unwrap(), None);
+        store.set_receipt(Receipt::Test, Some(b"t"), &c).unwrap();
+        assert_eq!(store.receipt(Receipt::Play, &c).unwrap(), None);
+        store.set_receipt(Receipt::Play, Some(b"one"), &c).unwrap();
+        store.set_receipt(Receipt::Play, Some(b"two"), &c).unwrap();
+        let read = |kind| store.receipt(kind, &c).unwrap();
+        assert_eq!(read(Receipt::Play).as_deref(), Some(&b"two"[..]));
+        assert_eq!(state.lock().unwrap().files.len(), 3);
+        store.set_receipt(Receipt::Play, None, &c).unwrap();
+        assert_eq!(read(Receipt::Play), None);
+        assert_eq!(read(Receipt::Test).as_deref(), Some(&b"t"[..]));
+        assert_eq!(store.devices(P, &c).unwrap(), [A]);
+        let large = vec![0; MAX_RECEIPT as usize + 1];
+        assert!(store.set_receipt(Receipt::Play, Some(&large), &c).is_err());
     }
 
     #[test]

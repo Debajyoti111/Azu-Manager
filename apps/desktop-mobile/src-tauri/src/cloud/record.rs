@@ -175,7 +175,7 @@ fn damaged() -> CloudCmdError {
     )
 }
 
-fn read_sealed<T: for<'de> Deserialize<'de>>(
+pub(super) fn read_sealed<T: for<'de> Deserialize<'de>>(
     path: &Path,
     seal: &impl Seal,
 ) -> Result<Option<T>, CloudCmdError> {
@@ -190,7 +190,7 @@ fn read_sealed<T: for<'de> Deserialize<'de>>(
         .map_err(|_| damaged())
 }
 
-fn write_sealed<T: Serialize>(
+pub(super) fn write_sealed<T: Serialize>(
     path: &Path,
     value: &T,
     seal: &impl Seal,
@@ -211,7 +211,7 @@ fn write_sealed<T: Serialize>(
     std::fs::rename(&tmp, path).map_err(io)
 }
 
-fn remove(path: &Path) -> Result<(), CloudCmdError> {
+pub(super) fn remove(path: &Path) -> Result<(), CloudCmdError> {
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),

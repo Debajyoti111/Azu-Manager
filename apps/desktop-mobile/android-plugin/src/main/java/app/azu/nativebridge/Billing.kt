@@ -16,6 +16,7 @@ import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import org.json.JSONObject
 import java.security.KeyFactory
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
@@ -27,7 +28,8 @@ import java.security.spec.X509EncodedKeySpec
 class Billing(private val ctx: Context) {
   class Price(val full: String, val levelReward: String?)
 
-  class Owned(val owned: Boolean, val pending: Boolean)
+  /** `receipt` is what Play signed, with the signature, for the Windows app to check (docs/PLUS.md). */
+  class Owned(val owned: Boolean, val pending: Boolean, val receipt: String?)
 
   /** `code` is stable: offline, unavailable, not_on_sale or store. */
   class Failure(val code: String, message: String) : Exception(message)
@@ -56,11 +58,13 @@ class Billing(private val ctx: Context) {
       // A refunded purchase is no longer in this list.
       val paid = all.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED && isGenuine(it) }
       paid.forEach(::acknowledge)
+      val plus = paid.firstOrNull { PRODUCT in it.products }
       done(
         Result.success(
           Owned(
-            owned = paid.any { PRODUCT in it.products },
+            owned = plus != null,
             pending = all.any { it.purchaseState == Purchase.PurchaseState.PENDING },
+            receipt = plus?.let { JSONObject().put("data", it.originalJson).put("signature", it.signature).toString() },
           ),
         ),
       )

@@ -14,7 +14,13 @@ import {
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
 import { parseWallTime, unwrap, type Attachment } from '@azu/core';
-import { createAzuApi, memoryPrefs, type AgentNative, type Plus } from '@azu/app-shell';
+import {
+  createAzuApi,
+  createPlusFromPhone,
+  memoryPrefs,
+  type AgentNative,
+  type Plus,
+} from '@azu/app-shell';
 
 const MIGRATIONS = join(
   import.meta.dirname,
@@ -26,6 +32,26 @@ const MIGRATIONS = join(
   'src',
   'migrations',
 );
+
+/** Windows for someone who has not brought Plus from a phone. */
+export function freeWindows(): Plus {
+  const none = () => Promise.resolve({ play: null, test: null });
+  const nothing = () => Promise.resolve();
+  return createPlusFromPhone({
+    account: {
+      status: () => Promise.resolve({ available: true, account: null }),
+      connect: none,
+      read: none,
+      write: nothing,
+      forget: nothing,
+      cancel: nothing,
+    },
+    licenseKey: '',
+    tests: false,
+    prefs: memoryPrefs(),
+    nowUtc: () => Date.parse('2026-12-09T09:00:00Z'),
+  });
+}
 
 /** The stored bytes of a file, or null while parts of it are missing. */
 export async function storedBytes(

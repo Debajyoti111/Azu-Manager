@@ -544,8 +544,15 @@ export interface PlusView {
   readonly pending: boolean;
   /** Pretend purchases: no money moves. */
   readonly pretend: boolean;
-  /** The limits hold, but Plus can't be bought here yet (Windows). */
-  readonly toCome: boolean;
+  /** Plus is bought in the Android app and only turned on here (Windows). */
+  readonly fromPhone: boolean;
+  /**
+   * The Google account that takes Plus from the phone to Windows, once one is chosen. Null while
+   * it is unknown, and in builds without Google sign-in.
+   */
+  readonly link: { readonly account: string | null } | null;
+  /** On Windows: when a pretend purchase stops working. */
+  readonly testUntilUtc: number | null;
 }
 
 /** What Plus costs, as the store shows it to this person; never written in the app. */
@@ -571,8 +578,25 @@ export interface PlusApi {
   restore(): Promise<ValueResult<boolean>>;
   /** Opens the store with a gift code filled in. */
   redeem(code: string): Promise<AccountResult>;
+  /** Taking Plus from the phone to Windows. Separate from online sync. */
+  readonly link?: PlusLinkApi | undefined;
   /** Trying Plus out before it is on sale; absent in an app that sells it. */
   readonly tryOut?: PlusTryOut | undefined;
+}
+
+/**
+ * The phone leaves its receipt in a Google account; Windows signs in to the same one and finds
+ * it. True in an answer: the phone sent Plus, or Windows has it now.
+ */
+export interface PlusLinkApi {
+  /** Asks for the Google account. On Windows that happens in the browser. */
+  connect(): Promise<ValueResult<boolean>>;
+  /** The same with the account already chosen. */
+  again(): Promise<ValueResult<boolean>>;
+  /** Forgets the account. Plus ends on this PC, or on every PC when done on the phone. */
+  disconnect(): Promise<AccountResult>;
+  /** Stops a `connect` that waits for the person. */
+  cancel(): void;
 }
 
 export interface PlusTryOut {

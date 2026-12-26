@@ -10,6 +10,7 @@
 //! does nothing online until it has signed in itself.
 
 mod keys;
+pub(crate) mod plus;
 mod record;
 
 pub(crate) use record::Offer;
@@ -473,6 +474,27 @@ mod provider {
         Ok((t.refresh, t.access))
     }
 
+    /// Google's own page asks for the account.
+    pub fn choose_and_sign_in<R: Runtime>(
+        app: &AppHandle<R>,
+        cancel: &Cancel,
+    ) -> Result<(Option<String>, String), CloudError> {
+        sign_in(app, None, cancel)
+    }
+
+    /// An access token for a sign-in kept outside the profiles (Questline Plus).
+    pub fn fresh_token<R: Runtime>(
+        _app: &AppHandle<R>,
+        _label: &str,
+        refresh: Option<&str>,
+    ) -> Result<String, CloudError> {
+        let refresh = refresh.ok_or(CloudError::Unauthorized)?;
+        let t = client().ok_or(CloudError::Unauthorized)?.refresh(refresh)?;
+        Ok(t.access)
+    }
+
+    pub fn forget_token<R: Runtime>(_app: &AppHandle<R>, _token: &str) {}
+
     pub struct Tokens<R: Runtime> {
         pub app: AppHandle<R>,
         pub account_id: String,
@@ -540,6 +562,34 @@ mod provider {
         Ok((None, token))
     }
 
+    /// Without a named account, Play services may quietly take the one that syncs.
+    pub fn choose_and_sign_in<R: Runtime>(
+        app: &AppHandle<R>,
+        cancel: &Cancel,
+    ) -> Result<(Option<String>, String), CloudError> {
+        let account = app
+            .azu_native()
+            .pick_google_account()
+            .map_err(|code| token_error(&code))?;
+        cancel.check()?;
+        sign_in(app, Some(&account), cancel)
+    }
+
+    /// An access token for a sign-in kept outside the profiles (Questline Plus).
+    pub fn fresh_token<R: Runtime>(
+        app: &AppHandle<R>,
+        label: &str,
+        _refresh: Option<&str>,
+    ) -> Result<String, CloudError> {
+        app.azu_native()
+            .drive_token(false, Some(label))
+            .map_err(|code| token_error(&code))
+    }
+
+    pub fn forget_token<R: Runtime>(app: &AppHandle<R>, token: &str) {
+        app.azu_native().drive_clear_token(token);
+    }
+
     pub struct Tokens<R: Runtime> {
         pub app: AppHandle<R>,
         #[allow(dead_code)]
@@ -582,6 +632,23 @@ mod provider {
     ) -> Result<(Option<String>, String), CloudError> {
         Err(CloudError::Unauthorized)
     }
+
+    pub fn choose_and_sign_in<R: Runtime>(
+        app: &AppHandle<R>,
+        cancel: &Cancel,
+    ) -> Result<(Option<String>, String), CloudError> {
+        sign_in(app, None, cancel)
+    }
+
+    pub fn fresh_token<R: Runtime>(
+        _app: &AppHandle<R>,
+        _label: &str,
+        _refresh: Option<&str>,
+    ) -> Result<String, CloudError> {
+        Err(CloudError::Unauthorized)
+    }
+
+    pub fn forget_token<R: Runtime>(_app: &AppHandle<R>, _token: &str) {}
 
     #[allow(dead_code)]
     pub struct Tokens<R: Runtime> {

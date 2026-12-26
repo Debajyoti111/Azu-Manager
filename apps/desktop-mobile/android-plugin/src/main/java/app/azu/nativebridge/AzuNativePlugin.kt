@@ -2,6 +2,7 @@ package app.azu.nativebridge
 
 import android.Manifest
 import android.accounts.Account
+import android.accounts.AccountManager
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
@@ -31,6 +32,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.AccountPicker
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
@@ -368,7 +370,7 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun plusOwned(invoke: Invoke) = billing.owned { answer ->
     answer.fold(
-      { o -> invoke.resolve(JSObject().put("owned", o.owned).put("pending", o.pending)) },
+      { o -> invoke.resolve(JSObject().put("owned", o.owned).put("pending", o.pending).apply { o.receipt?.let { put("receipt", it) } }) },
       { e -> rejectBilling(invoke, e) },
     )
   }
@@ -531,6 +533,29 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
       }
       .addOnFailureListener { e -> rejectAuth(invoke, e) }
+  }
+
+  /** Always shows the chooser: the account that bought Plus need not be the one that syncs. */
+  @Command
+  fun pickGoogleAccount(invoke: Invoke) {
+    val options = AccountPicker.AccountChooserOptions.Builder()
+      .setAllowableAccountsTypes(listOf("com.google"))
+      .setAlwaysShowAccountPicker(true)
+      .build()
+    try {
+      startActivityForResult(invoke, AccountPicker.newChooseAccountIntent(options), "googleAccountResult")
+    } catch (e: android.content.ActivityNotFoundException) {
+      invoke.reject("Google Play services are missing", "unauthorized")
+    }
+  }
+
+  @ActivityCallback
+  private fun googleAccountResult(invoke: Invoke, result: ActivityResult) {
+    val name = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+    if (result.resultCode != Activity.RESULT_OK || name.isNullOrEmpty()) {
+      return invoke.reject("no account was chosen", "cancelled")
+    }
+    invoke.resolve(JSObject().put("account", name))
   }
 
   @ActivityCallback

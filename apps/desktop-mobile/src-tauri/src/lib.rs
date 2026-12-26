@@ -139,6 +139,7 @@ pub fn run() {
             app.manage(accounts::RegistryLock::default());
             app.manage(sync::SyncState::default());
             app.manage(cloud::CloudState::default());
+            app.manage(cloud::plus::PlusState::default());
             app.manage(backup::PendingRestore::default());
             // Not fatal: the profile list itself reports a damaged registry.
             if let Err(e) = accounts::drop_half_imported(app.handle()) {
@@ -198,6 +199,12 @@ pub fn run() {
             cloud::cloud_backup_local,
             cloud::cloud_push,
             cloud::cloud_disconnect,
+            cloud::plus::plus_link_status,
+            cloud::plus::plus_link_connect,
+            cloud::plus::plus_link_read,
+            cloud::plus::plus_link_write,
+            cloud::plus::plus_link_forget,
+            cloud::plus::plus_link_cancel,
             files::open_link,
             files::save_attachment,
             files::spike_save_document,

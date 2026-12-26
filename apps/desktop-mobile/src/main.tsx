@@ -1,24 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ensureDeviceState } from '@azu/storage-sqlite';
-import {
-  AccountGate,
-  AzuApp,
-  PLUS_TO_COME,
-  applyTheme,
-  parseAvatar,
-  type AvatarPref,
-} from '@azu/ui';
+import { AccountGate, AzuApp, applyTheme, parseAvatar, type AvatarPref } from '@azu/ui';
 import '@azu/ui/azu.css';
 import './opening.css';
 import {
   createAzuApi,
   createPlus,
+  createPlusFromPhone,
   createReminderSync,
   cryptoIds,
   defaultDayStartsAt,
   limitProfiles,
-  plusToCome,
   localeDateOrder,
   savedTheme,
   systemClock,
@@ -38,6 +31,7 @@ import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 import { invoke } from '@tauri-apps/api/core';
 import { PICK_FLAG, tauriAccounts } from './adapters/accounts.js';
 import { tauriCloud } from './adapters/cloud.js';
+import { tauriPlusAccount } from './adapters/plus-account.js';
 import { tauriLanSync } from './adapters/lan-sync.js';
 import { tauriAgents } from './adapters/agents.js';
 
@@ -86,7 +80,6 @@ async function start(): Promise<void> {
             intro={!pick}
             allStyles={plus.view().limits.allStyles}
             allLooks={plus.view().limits.allLooks}
-            {...(plus.view().toCome ? { plusNote: PLUS_TO_COME } : {})}
             onOpen={() => {
               boot(false).catch(failed);
             }}
@@ -101,17 +94,25 @@ async function start(): Promise<void> {
 
 const android = /Android/i.test(navigator.userAgent);
 /**
- * One for the whole app: Plus belongs to the person's Google account, not to a profile. It is not
- * sold on Windows yet, so the limits of the free version hold there.
+ * One for the whole app: Plus belongs to the person's Google account, not to a profile. It is
+ * bought on the phone; Windows finds it in the Google account the person signs in with.
  */
 const plus = android
   ? createPlus({
       store: playStore,
-      selling: __SELLS_PLUS__,
+      selling: __PLAY_LICENSE_KEY__ !== '',
+      account: tauriPlusAccount,
       prefs: webviewPrefs,
       nowUtc: () => systemClock.nowUtcMs(),
     })
-  : plusToCome();
+  : createPlusFromPhone({
+      account: tauriPlusAccount,
+      licenseKey: __PLAY_LICENSE_KEY__,
+      // Betas only: a finished version must not open for a pretend purchase.
+      tests: __APP_VERSION__.includes('-'),
+      prefs: webviewPrefs,
+      nowUtc: () => systemClock.nowUtcMs(),
+    });
 
 const accounts = limitProfiles(tauriAccounts, plus);
 

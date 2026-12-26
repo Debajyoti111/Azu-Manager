@@ -106,7 +106,12 @@ export const playStore: PlusStore = {
     return { full: p.price, levelReward: p.levelReward ?? null };
   },
   owned: () =>
-    within(PLAY_MS, invoke<{ owned: boolean; pending: boolean }>('plugin:azu-native|plus_owned')),
+    within(
+      PLAY_MS,
+      invoke<{ owned: boolean; pending: boolean; receipt?: string }>(
+        'plugin:azu-native|plus_owned',
+      ),
+    ),
   buy: async (levelReward) =>
     (await invoke<{ outcome: PlusBought }>('plugin:azu-native|plus_buy', { levelReward })).outcome,
   redeem: async (code) => {

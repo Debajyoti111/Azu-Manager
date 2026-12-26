@@ -7,7 +7,6 @@ import {
   PLUS_DISCOUNT,
   PLUS_LIMITS,
   REWARD_LEVELS,
-  type PlusState,
 } from '@azu/core';
 import type { AccountResult, PlusApi, PlusPrice, PlusView } from '../api.js';
 import { Avatar } from '../components/Avatar.js';
@@ -18,8 +17,9 @@ import { useApp, useData } from '../context.js';
 import { fileSize } from '../dates.js';
 import { useNav } from '../navigation.js';
 import { SITE } from '../site.js';
+import { PlusLink } from './PlusLink.js';
 import { PlusRoad } from './PlusRoad.js';
-import { PLUS_TO_COME, usePlus } from './use-plus.js';
+import { usePlus } from './use-plus.js';
 
 const REWARD_MS = 2600;
 
@@ -27,10 +27,7 @@ const LEVELED = atLevel(FREE_LIMITS, REWARD_LEVELS[2]);
 const PLUS_AVATARS = AVATARS.filter((a) => a.level === null);
 const PLUS_FRAMES = FRAMES.filter((f) => f.level === null);
 
-/**
- * What Plus adds in the app that sells it, and what the free version has in its place. AI
- * assistants are left out: they need Windows.
- */
+/** What Plus adds, and what the free version has in its place. */
 const PERKS: readonly {
   icon: IconName;
   title: string;
@@ -38,6 +35,8 @@ const PERKS: readonly {
   free?: string;
   /** Left out where it is free. */
   limit?: 'cloudSync';
+  /** Left out on the phone, where it does not work. */
+  windows?: boolean;
 }[] = [
   {
     icon: 'projects',
@@ -72,6 +71,12 @@ const PERKS: readonly {
     title: 'Online sync',
     text: 'Encrypted, through your own Google Drive, Supabase or Firebase.',
     limit: 'cloudSync',
+  },
+  {
+    icon: 'link',
+    title: 'AI assistants',
+    text: 'Let an assistant such as Claude work with your tasks and notes.',
+    windows: true,
   },
   {
     icon: 'pen',
@@ -137,10 +142,9 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
       <PlusRoad open={member} />
       <div className="azu-plus-head">
         <h2>{member ? 'The road is open' : 'Go as far as you like'}</h2>
-        <p className="azu-muted">{lead(state)}</p>
-        {view.toCome && <p>{PLUS_TO_COME}</p>}
+        <p className="azu-muted">{lead(view)}</p>
       </div>
-      {view.pretend && (
+      {view.pretend && !view.fromPhone && (
         <p className="azu-callout" role="note">
           Trying it out. This is an example price, and nothing is charged.
         </p>
@@ -150,6 +154,7 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
           Your payment is still on its way. Plus turns on by itself when it arrives.
         </p>
       )}
+      <PlusLink plus={plus} view={view} />
       <section className="azu-plus-looks" aria-labelledby="azu-plus-looks">
         <h3 id="azu-plus-looks">
           {String(PLUS_AVATARS.length)} animated avatars and {String(PLUS_FRAMES.length)} animated
@@ -179,7 +184,9 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
         )}
       </section>
       <ul className={`azu-plus-perks${member ? ' is-mine' : ''}`}>
-        {PERKS.filter((p) => member || !p.limit || !view.limits[p.limit]).map((p) => (
+        {PERKS.filter(
+          (p) => (!p.windows || view.fromPhone) && (member || !p.limit || !view.limits[p.limit]),
+        ).map((p) => (
           <li key={p.title}>
             <span className="azu-plus-perk-icon">
               <Icon name={p.icon} />
@@ -199,20 +206,25 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
           {message}
         </p>
       )}
-      {!view.toCome && <Extras plus={plus} member={member} onMessage={setMessage} />}
-      {!member && !view.toCome && <Buy plus={plus} onMessage={setMessage} onBought={thank} />}
+      {!view.fromPhone && <Extras plus={plus} member={member} onMessage={setMessage} />}
+      {!member && !view.fromPhone && <Buy plus={plus} onMessage={setMessage} onBought={thank} />}
       <Celebration reward={reward} />
     </div>
   );
 }
 
-function lead(state: PlusState): string {
+function lead({ state, fromPhone, testUntilUtc }: PlusView): string {
+  if (testUntilUtc !== null) return 'Plus is on for a test. Nothing was bought.';
   switch (state.kind) {
     case 'plus':
       return 'You have Plus for life. Thank you for backing Questline.';
     case 'grace':
-      return `Google Play no longer shows your purchase, for example after a refund. Everything keeps working until ${dayText(state.untilUtc)}. After that online sync pauses, and nothing is deleted.`;
+      return fromPhone
+        ? `Plus is no longer in your Google account, for example after a refund. Everything keeps working until ${dayText(state.untilUtc)}. Nothing is deleted after that.`
+        : `Google Play no longer shows your purchase, for example after a refund. Everything keeps working until ${dayText(state.untilUtc)}. After that online sync pauses, and nothing is deleted.`;
     case 'free':
+      if (fromPhone)
+        return 'Plus is sold only in the Android app. Get Questline on your phone to buy it once, and it works here too.';
       return state.lapsed
         ? 'Google Play no longer shows your purchase. All your projects and notes are still here, and you can go on editing them.'
         : 'Questline stays free for everyday use. Plus is for bigger plans and more devices.';

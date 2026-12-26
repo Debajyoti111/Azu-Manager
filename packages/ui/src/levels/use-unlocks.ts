@@ -53,7 +53,7 @@ export function useUnlocks(): {
   const limited = useLimited();
   /** Undefined until the store has answered. */
   const [offer, setOffer] = useState<string | null | undefined>(
-    plus?.view().toCome ? null : undefined,
+    plus?.view().fromPhone ? null : undefined,
   );
   useEffect(() => {
     if (!limited || !plus) return;

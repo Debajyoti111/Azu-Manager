@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { atLevel, FREE_LIMITS, PLUS_LIMITS, REWARD_LEVELS } from '@azu/core';
 import { fileSize } from '../dates.js';
 import { useNav } from '../navigation.js';
-import { PLUS_TO_COME, usePlus } from './use-plus.js';
 
 const ASKS = {
   photo: {
@@ -96,26 +95,22 @@ function Ask({
   readonly children?: ReactNode;
 }) {
   const nav = useNav();
-  const toCome = usePlus()?.toCome;
   return (
     <div className="azu-plus-ask" role="note">
       <PlusMark />
       <div>
         <p className="azu-plus-ask-title">{title}</p>
         <p className="azu-muted">{text}</p>
-        {toCome && <p>{PLUS_TO_COME}</p>}
       </div>
-      {!toCome && (
-        <button
-          type="button"
-          className="azu-button"
-          onClick={() => {
-            nav.open({ kind: 'plus' });
-          }}
-        >
-          See Questline Plus
-        </button>
-      )}
+      <button
+        type="button"
+        className="azu-button"
+        onClick={() => {
+          nav.open({ kind: 'plus' });
+        }}
+      >
+        See Questline Plus
+      </button>
       {children}
     </div>
   );
