@@ -199,7 +199,7 @@ describe('Questline Plus', () => {
     render(<AzuApp api={api} appVersion="test" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Projects' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add project' }));
-    expect(await screen.findByText('All 2 of your projects are in use')).toBeTruthy();
+    expect(await screen.findByText('Both your projects are in use')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'See Questline Plus' }));
     // The store's own price, and that it is paid once, before the button is pressed.
     const buy = await screen.findByRole('button', { name: 'Get Plus for 10,99 €' });

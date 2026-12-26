@@ -54,7 +54,11 @@ export function RoomAsk({
   return (
     <Ask
       title={
-        have === 1 ? `Your ${one} is in use` : `All ${String(have)} of your ${what} are in use`
+        have === 1
+          ? `Your ${one} is in use`
+          : have === 2
+            ? `Both your ${what} are in use`
+            : `All ${String(have)} of your ${what} are in use`
       }
       text={`${
         next === undefined

@@ -108,7 +108,7 @@ function Looks({ level, allLooks }: { readonly level: number; readonly allLooks:
             <p className="azu-muted">
               {trying.level === null
                 ? 'Animated, and only in Questline Plus.'
-                : `Yours at level ${String(trying.level)}. You are at level ${String(level)}. Plus unlocks everything at once.`}
+                : `Yours at level ${String(trying.level)}. You are at ${String(level)}. Plus unlocks all at once.`}
             </p>
             <div className="azu-inline">
               <button
@@ -127,7 +127,7 @@ function Looks({ level, allLooks }: { readonly level: number; readonly allLooks:
                   setTrying(null);
                 }}
               >
-                Take it off
+                Take off
               </button>
             </div>
           </div>

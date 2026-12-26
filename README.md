@@ -93,7 +93,7 @@ Google Drive sync stays hidden in local builds until you add OAuth client ids. S
 
 Work on a branch and open a pull request. CI runs the checks and builds the Windows and Android apps.
 
-Pushing a version tag such as `v0.1.0-beta.15` builds both installers and publishes them on the Questline releases page. [docs/BETA.md](docs/BETA.md) has the steps and the signing setup.
+Pushing a version tag such as `v0.1.0-beta.16` builds both installers and publishes them on the Questline releases page. [docs/BETA.md](docs/BETA.md) has the steps and the signing setup.
 
 There are two Android package names. The GitHub betas are `com.azulul.azu`, and the Google Play version will be `com.azublaze.questline`. A phone treats them as two separate apps.
 

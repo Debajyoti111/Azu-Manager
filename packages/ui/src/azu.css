@@ -7130,6 +7130,9 @@ body {
 .azu-plus-ask-title {
   font-weight: 700;
 }
+.azu-plus-ask > .azu-text-button {
+  grid-column: 1 / -1;
+}
 .azu-plus-ask > .azu-button {
   grid-column: 1 / -1;
   background: var(--azu-plus-fill);
@@ -7776,7 +7779,7 @@ body {
 @media (min-height: 640px) {
   .azu-looks-stage {
     position: sticky;
-    top: calc(var(--azu-top) + 4rem);
+    top: calc(var(--azu-top) + 4.75rem);
     z-index: 2;
   }
 }
@@ -7799,6 +7802,12 @@ body {
   font-family: var(--azu-font-display);
   font-size: 1.5rem;
   overflow-wrap: anywhere;
+}
+.azu-looks-words .azu-inline {
+  flex-wrap: wrap;
+}
+.azu-looks-words button {
+  white-space: nowrap;
 }
 .azu-looks-words p {
   margin: 0.25rem 0 0.5rem;
@@ -7907,6 +7916,11 @@ body {
   padding: 0.75rem 1rem calc(0.75rem + var(--azu-bottom));
   border-top: 1px solid var(--azu-line);
   background: var(--azu-surface);
+}
+@media (max-height: 640px) {
+  .azu-plus-terms {
+    display: none;
+  }
 }
 .azu-plus-offer s {
   font-size: 1.25rem;

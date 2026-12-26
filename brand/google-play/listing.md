@@ -32,7 +32,7 @@ NOTES, DIARIES AND LOGS
 Write by typing or by hand with a pen or finger. Add pictures and links. Keep a diary next to your plans.
 
 LEVELS AND XP
-Finished tasks and habits give you XP and raise your level. Your activity history shows how your weeks add up.
+Finished tasks and habits give you XP and raise your level. New levels bring new ranks, avatars and picture frames, and levels 10, 20 and 30 each add room for one more project and diary. Reach the daily goal of 100 XP every day and you are at level 30 in 45 days.
 
 REMINDERS
 Set a reminder for the exact time you need it. Reminders come back after your phone restarts.
@@ -44,8 +44,10 @@ MOVE BETWEEN DEVICES
 Sync your phone and your Windows PC directly over your own Wi-Fi, or save a backup file and restore it anywhere.
 
 QUESTLINE PLUS (OPTIONAL)
-The free version has tasks, habits, notes, reminders, Wi-Fi sync, backups, up to 5 projects and 1 diary. Questline Plus is an optional purchase that adds:
-- Unlimited projects and diaries
+The free version has tasks, habits, notes, reminders, Wi-Fi sync, backups, one profile, 2 projects and 1 diary, growing to 5 projects and 4 diaries as you level up. Questline Plus is an optional purchase that adds:
+- Unlimited projects, diaries and profiles
+- All 20 avatars and 14 frames at once, with 5 animated avatars and 5 animated frames only Plus has
+- Your own photo as your profile picture
 - Encrypted online sync through your own Google Drive, Supabase or Firebase
 - Handwriting turned into text
 - The Minimal style
