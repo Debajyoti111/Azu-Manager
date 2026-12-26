@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Agent access for Questline: MCP over stdio, a current-user named pipe, connection tokens and request limits (docs/AGENT_ACCESS.md)."
 publish = false
+license = "GPL-3.0-only"
 
 [dependencies]
 getrandom = "0.4.4"
