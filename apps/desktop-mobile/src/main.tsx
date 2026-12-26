@@ -95,7 +95,8 @@ async function start(): Promise<void> {
 const android = /Android/i.test(navigator.userAgent);
 /**
  * One for the whole app: Plus belongs to the person's Google account, not to a profile. It is
- * bought on the phone; Windows finds it in the Google account the person signs in with.
+ * bought on the phone; Windows finds it in the Google account the person signs in with. Without
+ * the licence key, as in the downloads from the website, everything is open.
  */
 const plus = android
   ? createPlus({
@@ -108,8 +109,6 @@ const plus = android
   : createPlusFromPhone({
       account: tauriPlusAccount,
       licenseKey: __PLAY_LICENSE_KEY__,
-      // Betas only: a finished version must not open for a pretend purchase.
-      tests: __APP_VERSION__.includes('-'),
       prefs: webviewPrefs,
       nowUtc: () => systemClock.nowUtcMs(),
     });

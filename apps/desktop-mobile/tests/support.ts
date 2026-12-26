@@ -33,7 +33,7 @@ const MIGRATIONS = join(
   'migrations',
 );
 
-/** Windows for someone who has not brought Plus from a phone. */
+/** A store version for Windows, for someone who has not brought Plus from a phone. */
 export function freeWindows(): Plus {
   const none = () => Promise.resolve({ play: null, test: null });
   const nothing = () => Promise.resolve();
@@ -46,8 +46,7 @@ export function freeWindows(): Plus {
       forget: nothing,
       cancel: nothing,
     },
-    licenseKey: '',
-    tests: false,
+    licenseKey: 'a key',
     prefs: memoryPrefs(),
     nowUtc: () => Date.parse('2026-12-09T09:00:00Z'),
   });

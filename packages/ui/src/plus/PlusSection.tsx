@@ -6,8 +6,9 @@ import { PlusMark } from './PlusAsk.js';
 import { dayText } from './PlusScreen.js';
 import { usePlus } from './use-plus.js';
 
-function line({ state, fromPhone, testUntilUtc }: PlusView): string {
-  if (testUntilUtc !== null) return 'On for a test, with a pretend purchase';
+function line({ state, fromPhone, pretend }: PlusView): string {
+  if (fromPhone && pretend && state.kind === 'plus')
+    return 'On for a test, with a pretend purchase';
   switch (state.kind) {
     case 'plus':
       return 'Yours for life';
@@ -67,7 +68,8 @@ function TryOut({ plus }: { readonly plus: PlusApi }) {
         <span>
           Preview the paid version
           <small className="azu-muted">
-            Everything is free in this beta. This shows how it will work, with pretend payments.
+            Everything is free in this version. This shows how the paid one works, with pretend
+            payments.
           </small>
         </span>
         <input

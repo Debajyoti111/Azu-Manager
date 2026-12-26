@@ -9,7 +9,7 @@ import type {
   ValueResult,
 } from '@azu/ui';
 import { linkFailure, type PlusAccount } from './plus-account.js';
-import { testReceipt } from './plus-receipt.js';
+import { TEST_RECEIPT } from './plus-receipt.js';
 
 /** The store on the device (Google Play). Every call rejects with `{ code, message }`. */
 export interface PlusStore {
@@ -38,17 +38,17 @@ interface Prefs {
 }
 
 const RECORD = 'azu.plus';
-const TRYING = 'azu.plus.try';
-const TRY_RECORD = 'azu.plus.try.record';
+export const TRYING = 'azu.plus.try';
+export const TRY_RECORD = 'azu.plus.try.record';
 /** The receipt last left for the Windows app. */
 const SENT = 'azu.plus.sent';
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 /**
  * Stored text is untrusted: anything unexpected counts as nothing. Up to beta 14 the record also
  * said which plan was bought; that is ignored, so a plan bought then counts as Plus for life.
  */
-function parseRecord(raw: string | null): PlusRecord | null {
+export function parseRecord(raw: string | null): PlusRecord | null {
   try {
     const v = JSON.parse(raw ?? 'null') as { endedUtc?: unknown } | null;
     if (!v || (v.endedUtc !== null && !Number.isSafeInteger(v.endedUtc))) return null;
@@ -106,7 +106,6 @@ export function createPlus(deps: {
       pretend,
       fromPhone: false,
       link,
-      testUntilUtc: null,
     };
   };
   let shown = look();
@@ -130,7 +129,7 @@ export function createPlus(deps: {
   const sent = () => prefs.get(SENT) || null;
   /** What Windows may have now; null when this person has no Plus. */
   async function receiptNow(): Promise<string | null> {
-    if (pretend) return trying() && look().state.kind === 'plus' ? testReceipt(nowUtc()) : null;
+    if (pretend) return trying() && look().state.kind === 'plus' ? TEST_RECEIPT : null;
     const answer = await store.owned();
     return (answer.owned && answer.receipt) || null;
   }
@@ -140,8 +139,7 @@ export function createPlus(deps: {
    */
   async function carry(receipt: string | null): Promise<void> {
     if (!account || link?.account == null || (receipt === null && sent() === null)) return;
-    // A pretend receipt differs each time; a new one is sent only when asked for.
-    if (receipt === sent() || (pretend && receipt !== null && sent() !== null)) return;
+    if (receipt === sent()) return;
     await account.write(pretend, receipt);
     prefs.set(SENT, receipt ?? '');
   }

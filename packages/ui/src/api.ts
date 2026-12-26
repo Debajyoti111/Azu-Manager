@@ -551,8 +551,6 @@ export interface PlusView {
    * it is unknown, and in builds without Google sign-in.
    */
   readonly link: { readonly account: string | null } | null;
-  /** On Windows: when a pretend purchase stops working. */
-  readonly testUntilUtc: number | null;
 }
 
 /** What Plus costs, as the store shows it to this person; never written in the app. */

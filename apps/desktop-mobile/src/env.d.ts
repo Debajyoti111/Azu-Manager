@@ -9,7 +9,7 @@ interface ImportMetaEnv {
 declare const __APP_VERSION__: string;
 
 /**
- * The app's public key from Play Console, or ''. On Android only the build that sells Plus has it;
- * on Windows it checks the receipt from the phone.
+ * The app's public key from Play Console, or ''. Only store builds have it: with it the free limits
+ * hold, and on Windows it checks the receipt from the phone.
  */
 declare const __PLAY_LICENSE_KEY__: string;

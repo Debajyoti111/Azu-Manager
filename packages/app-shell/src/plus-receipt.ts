@@ -1,16 +1,12 @@
 /**
  * What the phone leaves for the Windows app in the person's Google account (docs/PLUS.md):
- * Google Play's signed receipt, or a pretend one from a beta. Both arrive as untrusted text.
+ * Google Play's signed receipt, or a pretend one from the free app. Both arrive as untrusted text.
  */
 
 const PACKAGE = 'com.azublaze.questline';
 const PRODUCT = 'questline_plus_lifetime';
 /** How Google's billing library marks a purchase that is not paid yet. */
 const PENDING = 4;
-
-const HOUR_MS = 3_600_000;
-/** A pretend purchase can be made by anyone, so it opens a beta for one day only. */
-export const TEST_MS = 24 * HOUR_MS;
 
 function parse(text: string): Record<string, unknown> | null {
   try {
@@ -57,14 +53,7 @@ export async function isGenuine(receipt: string, licenseKey: string): Promise<bo
   );
 }
 
-export const testReceipt = (nowUtc: number): string =>
-  JSON.stringify({ test: true, madeUtc: nowUtc });
+/** What a pretend purchase leaves. Counted only where Plus is previewed, never where it is real. */
+export const TEST_RECEIPT = JSON.stringify({ test: true });
 
-/** When a pretend purchase stops working on the PC; null for anything else. */
-export function testEnds(receipt: string, nowUtc: number): number | null {
-  const v = parse(receipt);
-  const made = v?.['madeUtc'];
-  if (v?.['test'] !== true || !Number.isSafeInteger(made)) return null;
-  // The phone's clock may be a little ahead, but a far date would last for years.
-  return (made as number) > nowUtc + HOUR_MS ? null : (made as number) + TEST_MS;
-}
+export const isTest = (receipt: string): boolean => parse(receipt)?.['test'] === true;

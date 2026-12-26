@@ -55,8 +55,6 @@ jobs:
         env:
           AZU_GOOGLE_DESKTOP_CLIENT_ID: 602712182425-b579l4kgjbesnv04f3c4apgr2msd57ls.apps.googleusercontent.com
           AZU_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
-          # Public. Checks the Google Play receipt that a phone leaves for Windows (docs/PLUS.md).
-          AZU_PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
       - name: Stable asset name
         shell: bash
         run: |
@@ -71,6 +69,18 @@ jobs:
       # Store package. Runs only after the three repository variables from Partner Center exist
       # (Settings > Secrets and variables > Actions > Variables). The Store signs it, so it is
       # kept as a workflow artifact for upload in Partner Center, not published on the release.
+      # The licence key turns the free limits on and checks Plus from the phone (docs/PLUS.md). The
+      # program above has no key and no limits, so it must never go into the Store package.
+      - name: Microsoft Store program
+        if: vars.MSIX_IDENTITY_NAME != '' && vars.MSIX_PUBLISHER != '' && vars.MSIX_PUBLISHER_DISPLAY_NAME != ''
+        shell: bash
+        run: |
+          test -n "$AZU_PLAY_LICENSE_KEY" || { echo "::error::Add the repository variable PLAY_LICENSE_KEY first (docs/PLUS.md)"; exit 1; }
+          cd apps/desktop-mobile && npx tauri build --no-bundle
+        env:
+          AZU_GOOGLE_DESKTOP_CLIENT_ID: 602712182425-b579l4kgjbesnv04f3c4apgr2msd57ls.apps.googleusercontent.com
+          AZU_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+          AZU_PLAY_LICENSE_KEY: ${{ vars.PLAY_LICENSE_KEY }}
       - name: Microsoft Store package
         if: vars.MSIX_IDENTITY_NAME != '' && vars.MSIX_PUBLISHER != '' && vars.MSIX_PUBLISHER_DISPLAY_NAME != ''
         shell: pwsh
@@ -189,5 +199,5 @@ jobs:
           # use releases/latest, which skips pre-releases. Fixed notes: generated ones would list
           # the website's commits, not the app's changes. Edit them on GitHub after publishing.
           gh release create "$TAG" --repo "$PUBLIC_REPO" --target main --title "Questline $TAG" \
-            --notes "New: Questline Plus works on Windows too. Plus is not on sale yet, so this beta lets you try it with a pretend purchase. On Android, open Settings, turn on Preview the paid version, get Plus on the Plus screen (nothing is charged), then tap Use Plus on Windows and choose a Google account. On Windows, open Settings, Already have Plus?, and sign in with the same Google account. A pretend purchase works on Windows for 24 hours. AI assistants work on Windows again while Plus is on. This sign-in is separate from sync. To update, install this over your current version. Your data stays. Make a backup first." \
+            --notes "New: Questline for Windows from this page is completely free, with everything in Questline Plus and no limits: as many projects, diaries and profiles as you like, every avatar and frame, and AI assistants. The Android app from this page stays free with everything too. To see how the paid version works, turn on Preview the paid version in Settings. Nothing is charged. To update, install this over your current version. Your data stays. Make a backup first." \
             --latest out/Questline-Setup.exe out/Questline.apk

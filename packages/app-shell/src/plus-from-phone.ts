@@ -1,48 +1,27 @@
-import {
-  FREE_WINDOWS_LIMITS,
-  PLUS_LIMITS,
-  plusState,
-  recordPlus,
-  type PlusRecord,
-} from '@azu/core';
+import { FREE_WINDOWS_LIMITS, PLUS_LIMITS, plusState, recordPlus } from '@azu/core';
 import type { PlusView, ValueResult } from '@azu/ui';
 import { linkFailure, type PlusAccount, type PlusReceipts } from './plus-account.js';
-import { isGenuine, testEnds } from './plus-receipt.js';
-import type { Plus } from './plus.js';
+import { isGenuine, isTest } from './plus-receipt.js';
+import { DAY_MS, parseRecord, TRY_RECORD, TRYING, type Plus } from './plus.js';
 
-interface PcRecord extends PlusRecord {
-  /** Set for a pretend purchase, which ends by itself. */
-  readonly testUntilUtc: number | null;
-}
-
-const RECORD = 'azu.plus.pc';
-const CHECKED = 'azu.plus.pc.checked';
+/** Beta 17 kept pretend purchases under `azu.plus.pc`; those must not count as real ones. */
+const RECORD = 'azu.plus.store';
+const CHECKED = 'azu.plus.store.checked';
+const TRY_CHECKED = 'azu.plus.try.checked';
 /** The app looks for a refund, or for Plus bought since, at most this often. */
 const LOOK_EVERY_MS = 6 * 3_600_000;
-
-/** Stored text is untrusted: anything unexpected counts as nothing. */
-function parseRecord(raw: string | null): PcRecord | null {
-  const time = (v: unknown): v is number | null => v === null || Number.isSafeInteger(v);
-  try {
-    const v = JSON.parse(raw ?? 'null') as Record<string, unknown> | null;
-    const ended = v?.['endedUtc'];
-    const until = v?.['testUntilUtc'];
-    return time(ended) && time(until) ? { endedUtc: ended, testUntilUtc: until } : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Questline Plus on Windows. Nothing is sold here: Plus is on when the Google account that the
  * person signs in with holds the receipt their phone left there. The last answer counts offline.
+ *
+ * That is for a build with the licence key (a store version). The free app from the website has no
+ * key and no limits; people can try the paid version out there, with a pretend purchase.
  */
 export function createPlusFromPhone(deps: {
   readonly account: PlusAccount;
-  /** The app's public licence key from Play Console; without it no real receipt is accepted. */
+  /** The app's public licence key from Play Console, or '' in the free app. */
   readonly licenseKey: string;
-  /** Betas also take a pretend purchase, for a day. */
-  readonly tests: boolean;
   readonly prefs: { get(key: string): string | null; set(key: string, value: string): void };
   readonly nowUtc: () => number;
 }): Plus {
@@ -50,24 +29,23 @@ export function createPlusFromPhone(deps: {
   const listeners = new Set<() => void>();
   let link: PlusView['link'] = null;
 
-  const record = () => {
-    const r = parseRecord(prefs.get(RECORD));
-    if (r?.testUntilUtc == null) return r;
-    return deps.tests && nowUtc() < r.testUntilUtc ? r : null;
-  };
+  const pretend = deps.licenseKey === '';
+  const key = pretend ? TRY_RECORD : RECORD;
+  const checked = pretend ? TRY_CHECKED : CHECKED;
+  const trying = () => prefs.get(TRYING) === '1';
+  const active = () => !pretend || trying();
+
+  const record = () => parseRecord(prefs.get(key));
   const look = (): PlusView => {
-    const kept = record();
-    const state = plusState(kept, nowUtc());
-    const testUntilUtc = kept?.testUntilUtc ?? null;
+    const state = plusState(record(), nowUtc());
     return {
-      selling: true,
+      selling: active(),
       state,
-      limits: state.kind === 'free' ? FREE_WINDOWS_LIMITS : PLUS_LIMITS,
+      limits: active() && state.kind === 'free' ? FREE_WINDOWS_LIMITS : PLUS_LIMITS,
       pending: false,
-      pretend: testUntilUtc !== null,
+      pretend,
       fromPhone: true,
       link,
-      testUntilUtc,
     };
   };
   let shown = look();
@@ -84,14 +62,11 @@ export function createPlusFromPhone(deps: {
   /** Keeps what the account's receipts are worth. True when that is Plus. */
   async function judge(found: PlusReceipts): Promise<boolean> {
     const now = nowUtc();
-    const real = found.play !== null && (await isGenuine(found.play, deps.licenseKey));
-    const until = !real && deps.tests && found.test !== null ? testEnds(found.test, now) : null;
-    const owned = real || (until !== null && now < until);
-    const before = record();
-    const next = recordPlus(before, owned, now);
-    const testUntilUtc = owned ? until : (before?.testUntilUtc ?? null);
-    prefs.set(RECORD, JSON.stringify(next && { ...next, testUntilUtc }));
-    prefs.set(CHECKED, String(now));
+    const owned = pretend
+      ? found.test !== null && isTest(found.test)
+      : found.play !== null && (await isGenuine(found.play, deps.licenseKey));
+    prefs.set(key, JSON.stringify(recordPlus(record(), owned, now)));
+    prefs.set(checked, String(now));
     return owned;
   }
 
@@ -132,9 +107,10 @@ export function createPlusFromPhone(deps: {
     redeem: notHere,
     restore: again,
     async refresh() {
+      if (!active()) return;
       try {
         await lookUpAccount();
-        const since = nowUtc() - Number(prefs.get(CHECKED) ?? 0);
+        const since = nowUtc() - Number(prefs.get(checked) ?? 0);
         // A clock set back must not stop the checks.
         if (link?.account != null && (since < 0 || since >= LOOK_EVERY_MS))
           await judge(await account.read());
@@ -153,8 +129,8 @@ export function createPlusFromPhone(deps: {
           return linkFailure(e);
         }
         // At once, without the days after a refund: the PC may be someone else's.
-        prefs.set(RECORD, 'null');
-        prefs.set(CHECKED, '0');
+        prefs.set(key, 'null');
+        prefs.set(checked, '0');
         link = { account: null };
         changed();
         return { ok: true };
@@ -163,5 +139,27 @@ export function createPlusFromPhone(deps: {
         void account.cancel();
       },
     },
+    ...(pretend
+      ? {
+          tryOut: {
+            get on() {
+              return trying();
+            },
+            set(on: boolean) {
+              prefs.set(TRYING, on ? '1' : '0');
+              changed();
+              if (on) void lookUpAccount().then(changed, () => undefined);
+            },
+            become(who: 'free' | 'ended' | 'lapsed') {
+              const now = nowUtc();
+              const endedUtc = who === 'ended' ? now : now - 8 * DAY_MS;
+              prefs.set(key, JSON.stringify(who === 'free' ? null : { endedUtc }));
+              // So that the next look does not undo this at once.
+              prefs.set(checked, String(now));
+              changed();
+            },
+          },
+        }
+      : {}),
   };
 }
