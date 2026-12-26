@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDays,
-  applySoftCap,
   computeStreak,
+  countedXp,
   dailySweepXp,
+  daysToLevel,
   habitStrength,
   levelFor,
   levelProgress,
+  MAX_LEVEL,
   meanProgress,
   occurrenceXp,
   onceTaskXp,
   revokesSubtaskXpOnDelete,
   subtaskXp,
   taskProgress,
+  XP,
+  xpForLevel,
   type CivilDate,
   type DaySummary,
 } from '../src/index.js';
@@ -48,17 +52,37 @@ describe('XP rules and caps', () => {
     expect(dailySweepXp(2, 1)).toBe(0);
     expect(dailySweepXp(2, 2)).toBe(30);
   });
-  it('halves XP past the soft daily cap', () => {
-    expect(applySoftCap(0, 20)).toBe(20);
-    expect(applySoftCap(290, 20)).toBe(15);
-    expect(applySoftCap(400, 20)).toBe(10);
+  it('counts 100 XP of a day at most, and leaves the days before the cap as they were', () => {
+    expect(countedXp(XP.dailyCapFrom, 99)).toBe(99);
+    expect(countedXp(XP.dailyCapFrom, 240)).toBe(100);
+    expect(countedXp(d('2026-12-26'), 240)).toBe(240);
   });
-  it('derives levels from total XP', () => {
-    expect(levelFor(0)).toBe(1);
-    expect(levelFor(99)).toBe(1);
-    expect(levelFor(100)).toBe(2);
-    expect(levelFor(400)).toBe(3);
-    expect(levelProgress(250)).toEqual({ level: 2, xpIntoLevel: 150, xpForNextLevel: 300 });
+  it('reaches level 10 in 7 full days, 20 in 23 and 30 in 45', () => {
+    expect([10, 20, 30].map((l) => daysToLevel(0, l))).toEqual([7, 23, 45]);
+    expect(daysToLevel(XP.dailyCap * 40, 30)).toBe(5);
+    expect(daysToLevel(XP.dailyCap * 60, 30)).toBe(0);
+  });
+  it('makes every level cost at least as much as the one before, and stops at 100', () => {
+    let last = 0;
+    for (let l = 2; l <= MAX_LEVEL; l++) {
+      const cost = xpForLevel(l) - xpForLevel(l - 1);
+      // Rounding to whole XP may take one off.
+      expect(cost).toBeGreaterThanOrEqual(last - 1);
+      expect(levelFor(xpForLevel(l))).toBe(l);
+      expect(levelFor(xpForLevel(l) - 1)).toBe(l - 1);
+      last = cost;
+    }
+    expect(levelProgress(9_999_999)).toMatchObject({ level: 100, xpForNextLevel: null });
+  });
+  it('takes no level away from anyone who used the earlier curve', () => {
+    for (let xp = 0; xp < 60_000; xp += 37)
+      expect(levelFor(xp)).toBeGreaterThanOrEqual(
+        Math.min(MAX_LEVEL, Math.floor(Math.sqrt(xp / 100)) + 1),
+      );
+  });
+  it('measures the way through a level', () => {
+    expect(levelProgress(0)).toEqual({ level: 1, xpIntoLevel: 0, xpForNextLevel: xpForLevel(2) });
+    expect(levelProgress(xpForLevel(7) + 5)).toMatchObject({ level: 7, xpIntoLevel: 5 });
   });
   it('computes plain mean progress', () => {
     expect(taskProgress(4, 1, false)).toBe(0.25);

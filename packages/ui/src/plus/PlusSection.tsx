@@ -14,7 +14,7 @@ function line(state: PlusState): string {
     case 'grace':
       return `Your purchase is gone from Google Play. Plus stays on until ${dayText(state.untilUtc)}.`;
     case 'free':
-      return 'More projects, online sync and more';
+      return 'Every avatar and frame, projects without a limit, online sync';
   }
 }
 

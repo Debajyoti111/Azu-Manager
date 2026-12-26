@@ -1,15 +1,12 @@
-import { FREE_LIMITS, PLUS_LIMITS } from '@azu/core';
+import type { ReactNode } from 'react';
+import { atLevel, FREE_LIMITS, PLUS_LIMITS, REWARD_LEVELS } from '@azu/core';
 import { fileSize } from '../dates.js';
 import { useNav } from '../navigation.js';
 
 const ASKS = {
-  projects: {
-    title: `All ${String(FREE_LIMITS.projects)} free projects are in use`,
-    text: 'Plus has no limit. You can also delete a project you no longer need.',
-  },
-  diaries: {
-    title: 'Your free diary is in use',
-    text: 'Plus has room for as many diaries as you like. Notes have no limit.',
+  photo: {
+    title: 'Your own picture comes with Plus',
+    text: 'So do every avatar and frame here, and the animated ones that only Plus has.',
   },
   cloudSync: {
     title: 'Online sync comes with Plus',
@@ -39,8 +36,57 @@ const ASKS = {
 
 /** Stands where something needs Plus, and says what stays free. */
 export function PlusAsk({ what }: { readonly what: keyof typeof ASKS }) {
+  return <Ask {...ASKS[what]} />;
+}
+
+/** The projects or diaries of this level are used up. The next level with one more is a way too. */
+export function RoomAsk({
+  what,
+  level,
+}: {
+  readonly what: 'projects' | 'diaries';
+  readonly level: number;
+}) {
   const nav = useNav();
-  const { title, text } = ASKS[what];
+  const have = atLevel(FREE_LIMITS, level)[what];
+  const next = REWARD_LEVELS.find((l) => l > level);
+  const one = what === 'projects' ? 'project' : 'diary';
+  return (
+    <Ask
+      title={
+        have === 1 ? `Your ${one} is in use` : `All ${String(have)} of your ${what} are in use`
+      }
+      text={`${
+        next === undefined
+          ? ''
+          : `Level ${String(next)} adds one more; you are at level ${String(level)}. `
+      }Plus has no limit. What you already have always stays.`}
+    >
+      {next !== undefined && (
+        <button
+          type="button"
+          className="azu-text-button"
+          onClick={() => {
+            nav.open({ kind: 'levels' });
+          }}
+        >
+          See levels and rewards
+        </button>
+      )}
+    </Ask>
+  );
+}
+
+function Ask({
+  title,
+  text,
+  children,
+}: {
+  readonly title: string;
+  readonly text: string;
+  readonly children?: ReactNode;
+}) {
+  const nav = useNav();
   return (
     <div className="azu-plus-ask" role="note">
       <PlusMark />
@@ -57,6 +103,7 @@ export function PlusAsk({ what }: { readonly what: keyof typeof ASKS }) {
       >
         See Questline Plus
       </button>
+      {children}
     </div>
   );
 }

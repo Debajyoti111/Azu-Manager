@@ -244,10 +244,6 @@ export async function applyRemoteChanges(
     const [broken] = await tx.query('SELECT count(*) AS n FROM pragma_foreign_key_check');
     if (Number(broken?.['n'] ?? 0) > 0)
       throw new Error('sync: a change points at a missing parent');
-    await tx.exec(
-      `UPDATE user_stats SET total_xp = (SELECT coalesce(sum(xp), 0) FROM xp_awards WHERE revoked = 0)
-       WHERE id = 1`,
-    );
     await hooks.after?.(tx);
     return applied;
   });

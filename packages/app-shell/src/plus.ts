@@ -1,13 +1,22 @@
 import { limitsOf, PLUS_LIMITS, plusState, recordPlus, type PlusRecord } from '@azu/core';
-import type { AccountResult, PlusApi, PlusBought, PlusView, ValueResult } from '@azu/ui';
+import type {
+  AccountResult,
+  AccountsApi,
+  PlusApi,
+  PlusBought,
+  PlusPrice,
+  PlusView,
+  ValueResult,
+} from '@azu/ui';
 
 /** The store on the device (Google Play). Every call rejects with `{ code, message }`. */
 export interface PlusStore {
-  /** The price, ready to show in the person's currency. Rejects when Plus is not on sale. */
-  price(): Promise<string>;
+  /** The prices, ready to show in the person's currency. Rejects when Plus is not on sale. */
+  price(): Promise<PlusPrice>;
   /** Whether this person has Plus now. Rejects when the store can't say. */
   owned(): Promise<{ readonly owned: boolean; readonly pending: boolean }>;
-  buy(): Promise<PlusBought>;
+  /** With `levelReward`, at that price or not at all. */
+  buy(levelReward: boolean): Promise<PlusBought>;
   redeem(code: string): Promise<void>;
 }
 
@@ -55,7 +64,7 @@ function failure(e: unknown): Extract<AccountResult, { ok: false }> {
 }
 
 /** Shown when trying Plus out; a real sale shows the store's own price. */
-const EXAMPLE_PRICE = '$9.99';
+const EXAMPLE_PRICE: PlusPrice = { full: '$9.99', levelReward: '$6.99' };
 
 /**
  * Questline Plus. With `selling` it follows the store. Without, everything is open and people
@@ -133,10 +142,10 @@ export function createPlus(deps: {
       return () => void listeners.delete(listener);
     },
     price: () => attempt(() => (pretend ? Promise.resolve(EXAMPLE_PRICE) : store.price())),
-    buy: () =>
+    buy: (levelReward) =>
       attempt(async () => {
         if (pretend) return pretendToBuy();
-        const outcome = await store.buy();
+        const outcome = await store.buy(levelReward);
         // Only the store's own list of purchases turns Plus on.
         // Paid is paid: a failed look here is made up for by the next refresh.
         if (outcome !== 'cancelled') await ask().catch(() => false);
@@ -168,6 +177,36 @@ export function createPlus(deps: {
               const now = nowUtc();
               keep(who === 'free' ? null : { endedUtc: who === 'ended' ? now : now - 8 * DAY_MS });
             },
+          },
+        }
+      : {}),
+  };
+}
+
+const ONE_PROFILE: Extract<AccountResult, { ok: false }> = {
+  ok: false,
+  code: 'plus_needed',
+  message: 'The free version has one profile. Questline Plus has room for more.',
+};
+
+/**
+ * Accounts that stop at what the plan holds. Profiles that are already there all stay and open,
+ * however many they are.
+ */
+export function limitProfiles(accounts: AccountsApi, plus: Pick<Plus, 'view'>): AccountsApi {
+  const limit = () => plus.view().limits.profiles;
+  const full = async () => (await accounts.state()).accounts.length >= limit();
+  const { lan } = accounts;
+  return {
+    ...accounts,
+    profileLimit: limit,
+    create: async (input) => ((await full()) ? ONE_PROFILE : accounts.create(input)),
+    ...(lan
+      ? {
+          lan: {
+            ...lan,
+            receiveProfile: async (password) =>
+              (await full()) ? ONE_PROFILE : lan.receiveProfile(password),
           },
         }
       : {}),

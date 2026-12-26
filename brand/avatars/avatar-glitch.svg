@@ -1,0 +1,240 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>Glitch</title><style>[class*='azu-art-'] {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: 6s ease-in-out infinite;
+}
+.azu-art-spin {
+  animation-name: azu-art-spin;
+  animation-timing-function: linear;
+  animation-duration: 9s;
+}
+.azu-art-spin.is-slow {
+  animation-duration: 18s;
+}
+.azu-art-spin.is-fast {
+  animation-duration: 1.6s;
+}
+.azu-art-spin.is-back {
+  animation-direction: reverse;
+  animation-duration: 6s;
+}
+.azu-art-bob {
+  animation-name: azu-art-bob;
+  animation-duration: 3s;
+}
+.azu-art-pulse {
+  animation-name: azu-art-pulse;
+  animation-duration: 3s;
+}
+.azu-art-twinkle {
+  transform-box: fill-box;
+  animation-name: azu-art-twinkle;
+  animation-duration: 2.4s;
+}
+.azu-art-sway {
+  animation-name: azu-art-sway;
+  animation-duration: 2.6s;
+}
+.azu-art-blink {
+  transform-box: fill-box;
+  animation-name: azu-art-blink;
+  animation-duration: 4.2s;
+}
+.azu-art-flap,
+.azu-art-ear {
+  transform-origin: 46% 56%;
+  animation-name: azu-art-flap;
+  animation-duration: 1.5s;
+}
+.azu-art-flap.is-mirrored,
+.azu-art-ear.is-mirrored {
+  transform-origin: 54% 56%;
+  animation-name: azu-art-flap-mirrored;
+}
+.azu-art-ear {
+  animation-duration: 3.4s;
+}
+.azu-art-flicker {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation-name: azu-art-flicker;
+  animation-duration: 0.9s;
+}
+.azu-art-rise {
+  animation-name: azu-art-rise;
+  animation-duration: 4s;
+  animation-timing-function: linear;
+}
+.azu-art-shift {
+  animation-name: azu-art-shift;
+  animation-duration: 3.2s;
+  animation-timing-function: steps(1);
+  transform: translateX(-3%);
+}
+.azu-art-shift.is-mirrored {
+  transform: translateX(3%);
+  animation-name: azu-art-shift-mirrored;
+}
+.azu-art-scan {
+  animation-name: azu-art-scan;
+  animation-duration: 2.8s;
+  animation-timing-function: linear;
+}
+.azu-art-flash {
+  transform-box: fill-box;
+  animation-name: azu-art-flash;
+  animation-duration: 2.4s;
+}
+.azu-art-bloom {
+  animation-name: azu-art-pulse;
+  animation-duration: 4s;
+}
+.azu-art-echo {
+  animation-name: azu-art-echo;
+  animation-duration: 2.4s;
+  animation-timing-function: ease-out;
+}
+.azu-art-beat {
+  transform-box: fill-box;
+  animation-name: azu-art-beat;
+  animation-duration: 1.2s;
+}
+@keyframes azu-art-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes azu-art-bob {
+  50% {
+    transform: translateY(-4%);
+  }
+}
+@keyframes azu-art-pulse {
+  50% {
+    transform: scale(1.12);
+  }
+}
+@keyframes azu-art-twinkle {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.5);
+  }
+}
+@keyframes azu-art-sway {
+  50% {
+    transform: rotate(10deg);
+  }
+}
+@keyframes azu-art-blink {
+  0%,
+  92%,
+  100% {
+    transform: none;
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes azu-art-flap {
+  50% {
+    transform: rotate(-9deg);
+  }
+}
+@keyframes azu-art-flap-mirrored {
+  50% {
+    transform: rotate(9deg);
+  }
+}
+@keyframes azu-art-flicker {
+  30% {
+    transform: scale(0.92, 1.14);
+  }
+  60% {
+    transform: scale(1.05, 0.9);
+  }
+}
+@keyframes azu-art-rise {
+  from {
+    transform: translateY(35%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-75%);
+    opacity: 0;
+  }
+}
+@keyframes azu-art-shift {
+  0%,
+  88%,
+  100% {
+    transform: translateX(-3%);
+  }
+  90% {
+    transform: translate(-9%, 2%);
+  }
+  94% {
+    transform: translate(5%, -2%);
+  }
+}
+@keyframes azu-art-shift-mirrored {
+  0%,
+  88%,
+  100% {
+    transform: translateX(3%);
+  }
+  90% {
+    transform: translate(9%, -2%);
+  }
+  94% {
+    transform: translate(-5%, 2%);
+  }
+}
+@keyframes azu-art-scan {
+  from {
+    transform: translateY(-10%);
+  }
+  to {
+    transform: translateY(110%);
+  }
+}
+@keyframes azu-art-flash {
+  0%,
+  60%,
+  72%,
+  100% {
+    opacity: 1;
+  }
+  66%,
+  78% {
+    opacity: 0.2;
+  }
+}
+@keyframes azu-art-echo {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+@keyframes azu-art-beat {
+  15% {
+    transform: scale(1.18);
+  }
+  30% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*='azu-art-'] {
+    animation: none;
+  }
+}
+</style><path d="M0 0h100v100H0z" fill="#07060f"></path><path d="M0 20h100M0 40h100M0 60h100M0 80h100M20 0v100M40 0v100M60 0v100M80 0v100" stroke="#231a5c" stroke-width="1.5"></path><path d="M16 100c3-16 15-20 34-20s31 4 34 20z" fill="#2a2168"></path><path class="azu-art-shift" d="M50 14c22 0 32 15 32 34 0 22-12 40-32 40S18 70 18 48c0-19 10-34 32-34z" fill="#ff2fb3"></path><path class="azu-art-shift is-mirrored" d="M50 14c22 0 32 15 32 34 0 22-12 40-32 40S18 70 18 48c0-19 10-34 32-34z" fill="#23e6ff"></path><path d="M50 14c22 0 32 15 32 34 0 22-12 40-32 40S18 70 18 48c0-19 10-34 32-34z" fill="#15102f"></path><path d="M26 36h48l-4 24H30z" fill="#23e6ff"></path><g class="azu-art-blink"><path d="M34 42l10 5-10 5zM66 42l-10 5 10 5z" fill="#07060f"></path></g><path d="M38 70h4v6h-4zM46 70h4v10h-4zM54 70h4v6h-4zM62 70h4v3h-4zM30 70h4v3h-4z" fill="#ff2fb3"></path><path d="M50 14v12M34 19l4 10M66 19l-4 10" stroke="#ff2fb3" stroke-width="3"></path><rect class="azu-art-scan" x="0" y="0" width="100" height="5" fill="#fff" opacity="0.35"></rect></svg>

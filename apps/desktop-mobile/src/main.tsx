@@ -10,6 +10,7 @@ import {
   createReminderSync,
   cryptoIds,
   defaultDayStartsAt,
+  limitProfiles,
   localeDateOrder,
   savedTheme,
   systemClock,
@@ -71,11 +72,12 @@ async function start(): Promise<void> {
       root.render(
         <StrictMode>
           <AccountGate
-            accounts={tauriAccounts}
+            accounts={accounts}
             initialAvatar={earlierAvatar()}
             {...(target ? { startWith: target.id } : {})}
             intro={!pick}
             allStyles={plus?.view().limits.allStyles ?? true}
+            allLooks={plus?.view().limits.allLooks ?? true}
             onOpen={() => {
               boot(false).catch(failed);
             }}
@@ -98,6 +100,8 @@ const plus = android
       nowUtc: () => systemClock.nowUtcMs(),
     })
   : undefined;
+
+const accounts = plus ? limitProfiles(tauriAccounts, plus) : tauriAccounts;
 
 /** The picture from before accounts existed (kept in local storage then). */
 function earlierAvatar(): AvatarPref {
@@ -137,7 +141,7 @@ async function boot(intro: boolean): Promise<void> {
     onRemindersMayChange: sync,
     prefs: webviewPrefs,
     outside: nativeOutside,
-    account: { profile, accounts: tauriAccounts },
+    account: { profile, accounts },
     backups: tauriBackups,
     lanSync: tauriLanSync(android),
     cloud: tauriCloud,

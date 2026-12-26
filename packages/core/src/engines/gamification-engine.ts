@@ -17,7 +17,13 @@ export const XP = {
   subtaskCapPerTask: 25,
   dailySweep: 30,
   dailySweepMinDue: 2,
-  softDailyCap: 300,
+  /**
+   * What one day adds to the total at most, from `dailyCapFrom` on. A normal good day gets there:
+   * two one-off tasks, two habits and the Daily Sweep.
+   */
+  dailyCap: 100,
+  /** Days before this were earned under the older, softer cap, and keep what they earned. */
+  dailyCapFrom: '2026-12-27' as CivilDate,
 } as const;
 
 export const MAX_STREAK_FREEZES = 2;
@@ -60,26 +66,48 @@ export function dailySweepXp(dueHabits: number, doneHabits: number): number {
   return dueHabits >= XP.dailySweepMinDue && doneHabits >= dueHabits ? XP.dailySweep : 0;
 }
 
-/** Past the soft daily cap, further XP is halved. Never shown to the user as an error. */
-export function applySoftCap(earnedTodayBefore: number, rawXp: number): number {
-  const room = Math.max(0, XP.softDailyCap - earnedTodayBefore);
-  const full = Math.min(rawXp, room);
-  return full + Math.floor((rawXp - full) / 2);
+/**
+ * What a day counts for. The cap is applied when adding up, never when awarding: so two devices
+ * that were offline on the same day cannot pass it, and undoing a task past it costs nothing.
+ */
+export const countedXp = (date: CivilDate, earned: number): number =>
+  compareDates(date, XP.dailyCapFrom) >= 0 ? Math.min(earned, XP.dailyCap) : earned;
+
+export const MAX_LEVEL = 100;
+
+/** The pace the curve is drawn through: at the daily cap, level 10 in 7 days and 30 in 45. */
+const PACE = { from: { level: 10, days: 7 }, to: { level: 30, days: 45 } } as const;
+const STEEPNESS =
+  Math.log(PACE.to.days / PACE.from.days) / Math.log((PACE.to.level - 1) / (PACE.from.level - 1));
+
+/** The total XP at which a level starts. Every level costs at least as much as the one before. */
+export const xpForLevel = (level: number): number =>
+  Math.round(XP.dailyCap * PACE.from.days * ((level - 1) / (PACE.from.level - 1)) ** STEEPNESS);
+
+/** Levels are derived, never stored, so the curve can be retuned freely. */
+export function levelFor(totalXp: number): number {
+  let level = 1;
+  while (level < MAX_LEVEL && totalXp >= xpForLevel(level + 1)) level++;
+  return level;
 }
 
-/** Levels are derived, never stored, so this one function can be retuned freely. */
-export const levelFor = (totalXp: number): number =>
-  Math.floor(Math.sqrt(Math.max(0, totalXp) / 100)) + 1;
+/** Days at the daily cap from `totalXp` to `level`; 0 once it is reached. */
+export const daysToLevel = (totalXp: number, level: number): number =>
+  Math.max(0, Math.ceil((xpForLevel(level) - totalXp) / XP.dailyCap));
 
 export function levelProgress(totalXp: number): {
   level: number;
   xpIntoLevel: number;
-  xpForNextLevel: number;
+  /** Null at the highest level. */
+  xpForNextLevel: number | null;
 } {
   const level = levelFor(totalXp);
-  const floor = (level - 1) ** 2 * 100;
-  const next = level ** 2 * 100;
-  return { level, xpIntoLevel: totalXp - floor, xpForNextLevel: next - floor };
+  const start = xpForLevel(level);
+  return {
+    level,
+    xpIntoLevel: totalXp - start,
+    xpForNextLevel: level === MAX_LEVEL ? null : xpForLevel(level + 1) - start,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -51,6 +51,7 @@ export {
   type CloudView,
   type PlusApi,
   type PlusBought,
+  type PlusPrice,
   type PlusView,
 } from './api.js';
 export { AzuApp } from './App.js';
