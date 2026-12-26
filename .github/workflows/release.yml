@@ -187,5 +187,5 @@ jobs:
           # use releases/latest, which skips pre-releases. Fixed notes: generated ones would list
           # the website's commits, not the app's changes. Edit them on GitHub after publishing.
           gh release create "$TAG" --repo "$PUBLIC_REPO" --target main --title "Questline $TAG" \
-            --notes "New: a daily goal of 100 XP, a new level curve, ranks, a screen for your levels, and 20 avatars and 14 picture frames, some of them animated. Everything is open and free in this beta. To update, install this over your current version. Your data stays. Make a backup first." \
+            --notes "New: a daily goal of 100 XP, a new level curve, ranks, a screen for your levels, and 22 avatars and 14 picture frames, some of them animated. Everything is open and free in this beta. To update, install this over your current version. Your data stays. Make a backup first." \
             --latest out/Questline-Setup.exe out/Questline.apk

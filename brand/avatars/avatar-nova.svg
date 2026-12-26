@@ -65,6 +65,11 @@
   animation-duration: 4s;
   animation-timing-function: linear;
 }
+.azu-art-fall {
+  animation-name: azu-art-fall;
+  animation-duration: 5s;
+  animation-timing-function: linear;
+}
 .azu-art-shift {
   animation-name: azu-art-shift;
   animation-duration: 3.2s;
@@ -163,6 +168,22 @@
   }
   to {
     transform: translateY(-75%);
+    opacity: 0;
+  }
+}
+@keyframes azu-art-fall {
+  from {
+    transform: translate(3%, -45%) rotate(8deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(-3%, 0) rotate(-6deg);
+  }
+  to {
+    transform: translate(3%, 45%) rotate(8deg);
     opacity: 0;
   }
 }

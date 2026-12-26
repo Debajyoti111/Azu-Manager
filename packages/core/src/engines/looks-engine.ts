@@ -40,6 +40,8 @@ export const AVATARS: readonly Look[] = [
   look('drake', 'Drake', 41),
   look('valor', 'Valor', 46),
   look('ember', 'Ember', 50, true),
+  look('ronin', 'Ronin', null, true),
+  look('seraph', 'Seraph', null, true),
   look('nova', 'Nova', null, true),
   look('tide', 'Tide', null, true),
   look('glitch', 'Glitch', null, true),

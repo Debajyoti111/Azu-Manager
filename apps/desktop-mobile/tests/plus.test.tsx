@@ -334,7 +334,7 @@ describe('Questline Plus', () => {
     fireEvent.click(menu);
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Avatars and frames' }));
     // Three to start with, and those of levels 2 and 5.
-    expect(await screen.findByText('Yours · 5 of 20')).toBeTruthy();
+    expect(await screen.findByText('Yours · 5 of 22')).toBeTruthy();
     expect(screen.getByText('Your own picture comes with Plus')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Mika, unlocks at level 13' }));
     expect(screen.getByText(/Yours at level 13\./)).toBeTruthy();

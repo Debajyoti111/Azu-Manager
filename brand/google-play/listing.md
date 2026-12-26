@@ -46,7 +46,7 @@ Sync your phone and your Windows PC directly over your own Wi-Fi, or save a back
 QUESTLINE PLUS (OPTIONAL)
 The free version has tasks, habits, notes, reminders, Wi-Fi sync, backups, one profile, 2 projects and 1 diary, growing to 5 projects and 4 diaries as you level up. Questline Plus is an optional purchase that adds:
 - Unlimited projects, diaries and profiles
-- All 20 avatars and 14 frames at once, with 5 animated avatars and 5 animated frames only Plus has
+- All 22 avatars and 14 frames at once, with 7 animated avatars and 5 animated frames only Plus has
 - Your own photo as your profile picture
 - Encrypted online sync through your own Google Drive, Supabase or Firebase
 - Handwriting turned into text

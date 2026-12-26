@@ -11,7 +11,7 @@ One paid tier, bought once for life ($9.99, no subscription), sold through Googl
 | Profiles on a device | 1 | No limit |
 | Projects | 2, and one more at levels 10, 20 and 30 | No limit |
 | Diaries | 1, and one more at levels 10, 20 and 30 | No limit |
-| Avatars | 3, and 12 more by level 50 | All 20 at once, 5 of them only in Plus |
+| Avatars | 3, and 12 more by level 50 | All 22 at once, 7 of them only in Plus |
 | Picture frames | 9 by level 50 | All 14 at once, 5 of them only in Plus |
 | Your own profile picture | No | Yes |
 | Online sync (Drive, Supabase, Firebase) | No | Yes |

@@ -106,6 +106,20 @@
       "file": "avatar-ember.svg"
     },
     {
+      "id": "ronin",
+      "name": "Ronin",
+      "level": null,
+      "moves": true,
+      "file": "avatar-ronin.svg"
+    },
+    {
+      "id": "seraph",
+      "name": "Seraph",
+      "level": null,
+      "moves": true,
+      "file": "avatar-seraph.svg"
+    },
+    {
       "id": "nova",
       "name": "Nova",
       "level": null,

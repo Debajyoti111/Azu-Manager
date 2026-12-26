@@ -148,7 +148,7 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
         </h3>
         <ul>
           {PLUS_AVATARS.map((a, i) => {
-            const f = PLUS_FRAMES[i];
+            const f = PLUS_FRAMES[i % PLUS_FRAMES.length];
             return (
               <li key={a.id}>
                 <Avatar pref={{ kind: 'preset', id: a.id, ...(f ? { frame: f.id } : {}) }} />
