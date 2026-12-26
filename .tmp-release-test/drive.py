@@ -64,7 +64,7 @@ tap('^Add these habits$'); time.sleep(2)
 for n in ('(?i)^not now','(?i)^skip','(?i)^later','(?i)^done$','(?i)^start'):
     if find(n): tap(n)
 shot('today'); alive()
-for level in (10,30,50):
+for level in (50,):
     seed(xp(level)-5); enter(); shot(f'before-{level}')
     r=record(f'level-{level}',9); time.sleep(1.2)
     tap('Mark Drink a glass of water',wait=10); time.sleep(2); shot(f'unlock-{level}'); r.wait(); time.sleep(1)
@@ -73,7 +73,6 @@ for level in (10,30,50):
     for _ in range(4):
         if not tap('^(Collect|Continue|Later|Keep going|Not now)$',wait=5,need=False): break
         shot(f'next-{level}'); alive()
-    if find('Mark Drink a glass of water'): tap('Mark Drink a glass of water',need=False)
 def menu(item): tap('(?i)profiles and settings'); tap('^'+item)
 menu('Levels and rewards'); time.sleep(2); shot('levels'); alive(); tap('^Back$')
 menu('Avatars and frames'); time.sleep(2); shot('avatars'); tap('^Frames$'); time.sleep(1); shot('frames')

@@ -376,6 +376,10 @@ button {
   padding: var(--azu-top) var(--azu-right) var(--azu-bottom) var(--azu-left);
   background: var(--azu-surface);
 }
+/* Without it, what scrolls away shows again behind the phone's status bar. */
+.azu-screen-layer > .azu-header {
+  box-shadow: 0 calc(-1 * var(--azu-top)) 0 var(--azu-surface);
+}
 .azu-sheet-layer {
   position: absolute;
   inset: 0;
@@ -7779,7 +7783,7 @@ body {
 @media (min-height: 640px) {
   .azu-looks-stage {
     position: sticky;
-    top: calc(var(--azu-top) + 4.75rem);
+    top: 4.75rem;
     z-index: 2;
   }
 }
@@ -7915,9 +7919,11 @@ body {
   bottom: 0;
   z-index: 2;
   margin: 0 -1rem -1rem;
-  padding: 0.75rem 1rem calc(0.75rem + var(--azu-bottom));
+  padding: 0.75rem 1rem;
   border-top: 1px solid var(--azu-line);
   background: var(--azu-surface);
+  /* Covers the strip under the phone's own bar, which the screen's padding leaves open. */
+  box-shadow: 0 var(--azu-bottom) 0 var(--azu-surface);
 }
 @media (max-height: 640px) {
   .azu-plus-terms {
