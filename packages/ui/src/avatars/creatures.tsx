@@ -521,55 +521,57 @@ export const CREATURES: Readonly<Record<string, ReactNode>> = {
   ),
   ronin: (
     <>
-      <path d="M0 0h100v100H0z" fill="#0d0a2b" />
-      <circle cx="50" cy="46" r="45" fill="#3a1259" />
-      <circle className="azu-art-pulse" cx="50" cy="44" r="34" fill="#ff2e63" />
+      <path d="M0 0h100v100H0z" fill="#040a1c" />
+      <circle cx="50" cy="46" r="45" fill="#0c1c42" />
+      <circle className="azu-art-pulse" cx="50" cy="44" r="34" fill="#c3d3f7" />
       <path
         className="azu-art-flicker"
         d="M50 6c4 10 14 12 20 4-1 12 6 17 14 15-4 9 0 17 8 21-7 5-7 14-1 21-8 4-9 16-8 33H17c1-17 0-29-8-33 6-7 6-16-1-21 8-4 12-12 8-21 8 2 15-3 14-15 6 8 16 6 20-4z"
-        fill="#5a2be0"
+        fill="#17357c"
       />
       <path
         className="azu-art-flicker"
         style={{ animationDelay: '-0.4s' }}
         d="M50 20c4 7 11 8 15 3 0 9 5 12 11 11-3 7 0 13 5 16-5 4-4 11 0 16-6 4-6 14-5 34H24c1-20 1-30-5-34 4-5 5-12 0-16 5-3 8-9 5-16 6 1 11-2 11-11 4 5 11 4 15-3z"
-        fill="#8f5bff"
+        fill="#2f62c9"
       />
       <g className="azu-art-sway" style={{ transformOrigin: '62px 82px' }}>
         <path
           d="M58 78c14-2 22-14 42-14-6 4-8 7-8 10 4-1 6-1 8 0-10 12-26 16-42 14z"
-          fill="#ff2e63"
+          fill="#3f74e0"
         />
       </g>
-      <path d="M8 100c2-15 14-23 42-23s40 8 42 23z" fill="#17123a" />
+      <path d="M8 100c2-15 14-23 42-23s40 8 42 23z" fill="#0a1433" />
       <path
         d="M14 90q12-9 24-9M20 98q8-7 20-9M86 90q-12-9-24-9M80 98q-8-7-20-9"
         fill="none"
-        stroke="#5ef2ff"
+        stroke="#a9d4ff"
         strokeWidth="2"
         strokeLinecap="round"
       />
-      <path d="M36 74l14 9 14-9v9l-14 11-14-11z" fill="#ff2e63" />
-      <path d="M27 48L13 66l8 8 13-11zM73 48l14 18-8 8-13-11z" fill="#2c2168" />
-      <path d="M18 67l10-11M82 67L72 56" stroke="#8f5bff" strokeWidth="2.4" />
-      <path d="M30 42h40v22L60 81H40L30 64z" fill="#0b0820" />
-      <path d="M32 62l12-3 6 4 6-4 12 3-2 6-8 13H42l-8-13z" fill="#43358f" />
-      <path d="M44 71v6M50 72v7M56 71v6" stroke="#5ef2ff" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M36 74l14 9 14-9v9l-14 11-14-11z" fill="#3f74e0" />
+      <path d="M27 48L13 66l8 8 13-11zM73 48l14 18-8 8-13-11z" fill="#1a2c60" />
+      <path d="M18 67l10-11M82 67L72 56" stroke="#2f62c9" strokeWidth="2.4" />
+      <path d="M30 42h40v22L60 81H40L30 64z" fill="#040a1c" />
+      <path d="M32 62l12-3 6 4 6-4 12 3-2 6-8 13H42l-8-13z" fill="#2b4482" />
+      <path d="M44 71v6M50 72v7M56 71v6" stroke="#a9d4ff" strokeWidth="2.2" strokeLinecap="round" />
       <g className="azu-art-blink">
-        <path d="M33 50l14 5-2 4-10-2zM67 50l-14 5 2 4 10-2z" fill="#5ef2ff" />
+        <path d="M33 50l14 5-2 4-10-2zM67 50l-14 5 2 4 10-2z" fill="#a9d4ff" />
         <path d="M37 53l7 3M63 53l-7 3" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
       </g>
-      <path d="M26 47c0-19 10-28 24-28s24 9 24 28l-10-4H36z" fill="#2c2168" />
-      <path d="M50 19c14 0 24 9 24 28l-10-4H50z" fill="#211850" />
-      <path d="M17 51l15-10h36l15 10-7 4-11-7H35l-11 7z" fill="#5b47c4" />
+      <path d="M26 47c0-19 10-28 24-28s24 9 24 28l-10-4H36z" fill="#1a2c60" />
+      <path d="M50 19c14 0 24 9 24 28l-10-4H50z" fill="#101d45" />
+      <path d="M17 51l15-10h36l15 10-7 4-11-7H35l-11 7z" fill="#4465ad" />
       <path
         d="M50 40C40 34 29 26 24 5c9 10 20 13 26 23 6-10 17-13 26-23-5 21-16 29-26 35z"
-        fill="#5ef2ff"
+        fill="#a9d4ff"
+        stroke="#040a1c"
+        strokeWidth="2"
       />
-      <path d="M50 40C40 34 29 26 24 5c7 12 19 17 26 27z" fill="#c9fbff" />
-      <circle cx="50" cy="36" r="4.6" fill="#ff2e63" stroke="#0b0820" strokeWidth="2" />
+      <path d="M50 40C40 34 29 26 24 5c7 12 19 17 26 27z" fill="#eef6ff" />
+      <circle cx="50" cy="36" r="4.6" fill="#3f74e0" stroke="#040a1c" strokeWidth="2" />
       <g className="azu-art-bob">
-        <path d="M9 100L15 26l5-9 1 10-5 73z" fill="#5ef2ff" />
+        <path d="M9 100L15 26l5-9 1 10-5 73z" fill="#a9d4ff" />
         <path d="M12 100l5-72 2-5-4 77z" fill="#fff" />
       </g>
       {[
@@ -582,81 +584,81 @@ export const CREATURES: Readonly<Record<string, ReactNode>> = {
           className="azu-art-rise"
           style={{ animationDelay: `${String(delay)}s` }}
           d={`M${String(x)} ${String(y)}l2.6 4-2.6 4-2.6-4z`}
-          fill="#c9fbff"
+          fill="#eef6ff"
         />
       ))}
     </>
   ),
   seraph: (
     <>
-      <path d="M0 0h100v100H0z" fill="#150a2e" />
-      <path d="M36 0h28l26 100H10z" fill="#2b1558" />
-      <circle className="azu-art-pulse" cx="50" cy="48" r="35" fill="#5a22a8" />
+      <path d="M0 0h100v100H0z" fill="#140307" />
+      <path d="M36 0h28l26 100H10z" fill="#360810" />
+      <circle className="azu-art-pulse" cx="50" cy="48" r="35" fill="#a3122a" />
       <g className="azu-art-flap" style={{ animationDuration: '4.5s' }}>
         <path
           d="M46 78C30 78 18 72 12 62c4 1 7 1 9 0C11 56 5 47 4 36c4 4 7 5 10 5C5 32 2 20 4 5c8 18 34 24 44 50z"
-          fill="#07040f"
-          stroke="#b07bff"
+          fill="#0b0306"
+          stroke="#ff3b4e"
           strokeWidth="1.6"
           strokeLinejoin="round"
         />
         <path
           d="M44 68C32 66 24 58 21 49c4 3 7 3 9 3-8-6-13-13-15-22 10 12 24 14 30 30z"
-          fill="#2f1d55"
+          fill="#5c0f1c"
         />
       </g>
       <g className="azu-art-flap is-mirrored" style={{ animationDuration: '4.5s' }}>
         <path
           d="M54 78c16 0 28-6 34-16-4 1-7 1-9 0 10-6 16-15 17-26-4 4-7 5-10 5 9-9 12-21 10-36-8 18-34 24-44 50z"
-          fill="#07040f"
-          stroke="#b07bff"
+          fill="#0b0306"
+          stroke="#ff3b4e"
           strokeWidth="1.6"
           strokeLinejoin="round"
         />
         <path
           d="M56 68c12-2 20-10 23-19-4 3-7 3-9 3 8-6 13-13 15-22-10 12-24 14-30 30z"
-          fill="#2f1d55"
+          fill="#5c0f1c"
         />
       </g>
       <path
         d="M29 48c0-19 9-28 21-28s21 9 21 28c0 15 3 26 8 36H21c5-10 8-21 8-36z"
-        fill="#b9bfe6"
+        fill="#c9b3b8"
       />
-      <path d="M16 100c2-14 13-19 34-19s32 5 34 19z" fill="#0c0718" />
-      <path d="M43 66h14v14l-7 8-7-8z" fill="#eec7c4" />
-      <path d="M36 80l14 12 14-12 5 3-19 17-19-17z" fill="#b07bff" />
+      <path d="M16 100c2-14 13-19 34-19s32 5 34 19z" fill="#0b0306" />
+      <path d="M43 66h14v14l-7 8-7-8z" fill="#e9bdb6" />
+      <path d="M36 80l14 12 14-12 5 3-19 17-19-17z" fill="#ff3b4e" />
       <path d="M34 46c0-13 7-19 16-19s16 6 16 19c0 13-8 23-16 26-8-3-16-13-16-26z" fill="#ffe8e0" />
       <g className="azu-art-blink">
         <path
-          d="M37 50h10c0 5-2 7.5-5 7.500s-5-2.5-5-7.500zM53 50h10c0 5-2 7.5-5 7.500s-5-2.5-5-7.500z"
-          fill="#8a2cff"
+          d="M36.8 49.5l10.2 3.200c-.5 3.6-2.3 5-5 5-3.3 0-5.2-3.2-5.2-8.200zM63.2 49.500l-10.2 3.200c.5 3.6 2.3 5 5 5 3.3 0 5.2-3.2 5.2-8.200z"
+          fill="#e0142f"
         />
         <path
-          d="M35.5 50.500q6-3 12 0M52.5 50.500q6-3 12 0"
+          d="M35 48l12.5 4M65 48l-12.5 4"
           fill="none"
           stroke={LINE}
           strokeWidth="2.4"
           strokeLinecap="round"
         />
-        <circle cx="40.5" cy="52.5" r="1.3" fill="#fff" />
-        <circle cx="56.5" cy="52.5" r="1.3" fill="#fff" />
+        <circle cx="40.8" cy="53" r="1.3" fill="#fff" />
+        <circle cx="57.8" cy="53" r="1.3" fill="#fff" />
       </g>
-      <path d="M58 59.500v6" stroke="#8a2cff" strokeWidth="2" strokeLinecap="round" />
-      <path
-        d="M47 65.500q3 .8 6-.6"
-        fill="none"
-        stroke="#a0566a"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
+      <g transform="translate(9.3 11) scale(.79)">
+        <path d="M39 61.5c7 3 15 2 23-4-1 9-7 13.5-12.5 13.500S41 67 39 61.500z" fill="#3d0510" />
+        <path
+          d="M41 62.300c6 2 13 1 19.5-3l-1 3.7-2.5 4.5-2.2-3.200c-3 1-5.6 1.2-8.3.9L44.5 68l-1.5-3.200z"
+          fill="#fff"
+        />
+        <path d="M37.5 60.500l2 1.500" stroke="#8c2436" strokeWidth="1.6" strokeLinecap="round" />
+      </g>
       <path
         d="M29 56c-2-24 6-38 22-38 15 0 22 13 20 38-4-5-6-12-7-20-3 5-7 8-12 9 2-3 2-5 2-8-5 8-13 9-18 11-2 3-4 5-7 8z"
-        fill="#f1f2ff"
+        fill="#fff3f1"
       />
       <path
         d="M41 25c4-3 9-3 13-1M36 33c1-2 2-4 4-5"
         fill="none"
-        stroke="#b9bfe6"
+        stroke="#c9b3b8"
         strokeWidth="1.8"
         strokeLinecap="round"
       />
@@ -664,7 +666,7 @@ export const CREATURES: Readonly<Record<string, ReactNode>> = {
         <path
           d="M46 14.500C35 14 29 11.5 30 9c1-2.5 9-4 19-4"
           fill="none"
-          stroke="#ffd76a"
+          stroke="#ff5a4a"
           strokeWidth="3.6"
           strokeLinecap="round"
         />
@@ -672,11 +674,11 @@ export const CREATURES: Readonly<Record<string, ReactNode>> = {
           className="azu-art-flash"
           d="M56 4c9 .5 15 2 15 4.500s-6 5-14 5.5"
           fill="none"
-          stroke="#ffd76a"
+          stroke="#ff5a4a"
           strokeWidth="3.6"
           strokeLinecap="round"
         />
-        <path d="M50 17.500l3-1 .5 3z" fill="#ffd76a" />
+        <path d="M50 17.500l3-1 .5 3z" fill="#ff5a4a" />
       </g>
       {[
         [14, 74, -0.6, 20],
@@ -687,8 +689,8 @@ export const CREATURES: Readonly<Record<string, ReactNode>> = {
           <path
             transform={`translate(${String(x)} ${String(y)}) rotate(${String(turn)})`}
             d="M0-10c4 4 4 9 2 13l-2-2-2 5C-4 1-4-5 0-10zM0-5v17"
-            fill="#07040f"
-            stroke="#b07bff"
+            fill="#0b0306"
+            stroke="#ff3b4e"
             strokeWidth="1.4"
           />
         </g>
