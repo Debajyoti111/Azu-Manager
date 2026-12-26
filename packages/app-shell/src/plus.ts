@@ -1,12 +1,20 @@
-import { limitsOf, PLUS_LIMITS, plusState, recordPlus, type PlusRecord } from '@azu/core';
-import type {
-  AccountResult,
-  AccountsApi,
-  PlusApi,
-  PlusBought,
-  PlusPrice,
-  PlusView,
-  ValueResult,
+import {
+  limitsOf,
+  PLUS_LIMITS,
+  plusState,
+  recordPlus,
+  TO_COME_LIMITS,
+  type PlusRecord,
+} from '@azu/core';
+import {
+  PLUS_TO_COME,
+  type AccountResult,
+  type AccountsApi,
+  type PlusApi,
+  type PlusBought,
+  type PlusPrice,
+  type PlusView,
+  type ValueResult,
 } from '@azu/ui';
 
 /** The store on the device (Google Play). Every call rejects with `{ code, message }`. */
@@ -86,7 +94,14 @@ export function createPlus(deps: {
   const look = (): PlusView => {
     const state = plusState(parseRecord(prefs.get(key)), nowUtc());
     const selling = deps.selling || trying();
-    return { selling, state, limits: selling ? limitsOf(state) : PLUS_LIMITS, pending, pretend };
+    return {
+      selling,
+      state,
+      limits: selling ? limitsOf(state) : PLUS_LIMITS,
+      pending,
+      pretend,
+      toCome: false,
+    };
   };
   let shown = look();
   /** The same object until something changed, as React's store hook needs. */
@@ -180,6 +195,29 @@ export function createPlus(deps: {
           },
         }
       : {}),
+  };
+}
+
+/** An app with the free version's limits and no way to buy Plus yet. */
+export function plusToCome(): Plus {
+  const view: PlusView = {
+    selling: true,
+    state: { kind: 'free', lapsed: false },
+    limits: TO_COME_LIMITS,
+    pending: false,
+    pretend: false,
+    toCome: true,
+  };
+  const no = () =>
+    Promise.resolve({ ok: false, code: 'not_on_sale', message: PLUS_TO_COME } as const);
+  return {
+    view: () => view,
+    subscribe: () => () => undefined,
+    price: no,
+    buy: no,
+    restore: no,
+    redeem: no,
+    refresh: () => Promise.resolve(),
   };
 }
 

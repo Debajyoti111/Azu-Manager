@@ -55,6 +55,7 @@ export {
   type PlusView,
 } from './api.js';
 export { AzuApp } from './App.js';
+export { PLUS_TO_COME } from './plus/use-plus.js';
 export { AccountGate } from './screens/AccountGate.js';
 export { applyStyle, applyTheme } from './screens/AppearanceSection.js';
 export {

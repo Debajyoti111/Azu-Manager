@@ -29,7 +29,7 @@ export interface Unlocked {
 const NOTHING: Unlocked = { room: [], avatars: [], frames: [] };
 
 /**
- * False where nothing is limited: with Plus, on Windows and in the betas. There everything is
+ * False where nothing is limited: with Plus, on the web and in the Android betas. There everything is
  * open from the start, so a level promises nothing but its rank.
  */
 export const useLimited = (): boolean => usePlus()?.state.kind === 'free';
@@ -52,7 +52,9 @@ export function useUnlocks(): {
   const { plus } = useApp().api;
   const limited = useLimited();
   /** Undefined until the store has answered. */
-  const [offer, setOffer] = useState<string | null | undefined>(undefined);
+  const [offer, setOffer] = useState<string | null | undefined>(
+    plus?.view().toCome ? null : undefined,
+  );
   useEffect(() => {
     if (!limited || !plus) return;
     let live = true;

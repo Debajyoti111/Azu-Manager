@@ -4,6 +4,10 @@ On Windows, an assistant such as Claude can read and change your Questline data 
 is open: "add a task to buy milk", "create a project for the garden", "what is due today?".
 It is off until you turn it on, separately for each profile.
 
+**Paused from 0.1.0-beta.16 on.** Assistant access is a Plus benefit, and Plus is still to come on
+Windows. Until then the app refuses every request and adds no new connections. Connections made
+earlier are kept. The rest of this page describes how it works when it is on.
+
 ## How it works
 
 ```

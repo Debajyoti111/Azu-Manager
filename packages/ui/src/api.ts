@@ -536,7 +536,7 @@ export interface HandwritingApi {
 }
 
 export interface PlusView {
-  /** False until Plus is on sale in this app: then nothing is limited or advertised. */
+  /** False where nothing is limited or advertised, as in a beta for Android. */
   readonly selling: boolean;
   readonly state: PlusState;
   readonly limits: PlanLimits;
@@ -544,6 +544,8 @@ export interface PlusView {
   readonly pending: boolean;
   /** Pretend purchases: no money moves. */
   readonly pretend: boolean;
+  /** The limits hold, but Plus can't be bought here yet (Windows). */
+  readonly toCome: boolean;
 }
 
 /** What Plus costs, as the store shows it to this person; never written in the app. */
@@ -746,7 +748,7 @@ export interface AzuApi {
   readonly cloud?: CloudSyncApi | undefined;
   /** Windows app only. */
   readonly agents?: AgentsApi | undefined;
-  /** Absent where Plus cannot be bought; nothing is limited there. */
+  /** Absent where nothing is limited. */
   readonly plus?: PlusApi | undefined;
 }
 

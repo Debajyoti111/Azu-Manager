@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { FREE_LIMITS, parseCivilDate, unwrap, xpForLevel } from '@azu/core';
 import {
@@ -7,8 +7,11 @@ import {
   createPlus,
   limitProfiles,
   memoryPrefs,
+  plusToCome,
   runSyncSession,
+  type AgentNative,
   type LanWire,
+  type Plus,
   type PlusStore,
 } from '@azu/app-shell';
 import { AccountGate, AzuApp, type AccountsApi, type PlusBought } from '@azu/ui';
@@ -322,6 +325,90 @@ describe('Questline Plus', () => {
     expect((await pc.api.projects()).map((p) => p.project.title)).toContain('Renamed');
     expect((await pc.api.notes()).map((n) => n.title)).toContain('Rewritten');
     expect(await pc.api.projects()).toHaveLength(7);
+  });
+
+  it('holds the free limits on Windows, but keeps what is there and syncs online', async () => {
+    // Beta 15 had no limits on Windows.
+    const { store } = shop();
+    const beta15 = createPlus({ store, selling: false, prefs: memoryPrefs(), nowUtc: () => NOW });
+    let app: Plus = beta15;
+    const plus: Plus = { ...plusToCome(), view: () => app.view() };
+    const { api } = await testApi(NOW, { plus });
+    for (let i = 0; i < 6; i++) unwrap(await api.createProject(project(`P${String(i)}`)));
+    for (const title of ['Days', 'Dreams']) unwrap(await api.saveNote({ title, kind: 'diary' }));
+    const photo = { kind: 'image', dataUrl: 'data:image/png;base64,AAAA', frame: 'pulse' } as const;
+    expect((await api.updateProfile({ avatar: photo, style: 'minimal' })).ok).toBe(true);
+
+    app = plusToCome();
+    expect(plus.view()).toMatchObject({ state: { kind: 'free' }, limits: { cloudSync: true } });
+    const projects = await api.projects();
+    expect(projects).toHaveLength(6);
+    for (const p of projects)
+      unwrap(await api.updateProject(p.project.id, { title: `${p.project.title} again` }));
+    expect((await api.createProject(project('P6'))).ok).toBe(false);
+    expect((await api.saveNote({ title: 'Trips', kind: 'diary' })).ok).toBe(false);
+    expect((await api.updateProfile({ nickname: 'Neo' })).ok).toBe(true);
+    expect(api.profile()).toMatchObject({ avatar: photo, style: 'minimal' });
+    expect((await api.updateProfile({ avatar: { kind: 'preset', id: 'nova' } })).ok).toBe(false);
+    expect(await plus.buy(false)).toMatchObject({ ok: false, code: 'not_on_sale' });
+  });
+
+  it('says on Windows that Plus is coming, and offers nothing to buy', async () => {
+    const { api } = await testApi(NOW, { plus: plusToCome() });
+    for (let i = 0; i < 2; i++) unwrap(await api.createProject(project(`P${String(i)}`)));
+    render(<AzuApp api={api} appVersion="test" />);
+    const soon = 'Plus benefits will be coming to Windows soon.';
+    fireEvent.click(await screen.findByRole('button', { name: 'Projects' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add project' }));
+    expect(await screen.findByText('Both your projects are in use')).toBeTruthy();
+    expect(screen.getByText(soon)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'See Questline Plus' })).toBeNull();
+    cleanup();
+
+    render(<AzuApp api={api} appVersion="test" />);
+    const open = async (item: string) => {
+      const [menu] = await screen.findAllByRole('button', { name: /profiles and settings/i });
+      if (!menu) throw new Error('no menu');
+      fireEvent.click(menu);
+      fireEvent.click(await screen.findByRole('menuitem', { name: item }));
+    };
+    await open('Levels and rewards');
+    expect(await screen.findByText('Rewards')).toBeTruthy();
+    expect(screen.queryByText(/% off/)).toBeNull();
+    cleanup();
+
+    render(<AzuApp api={api} appVersion="test" />);
+    await open('Settings');
+    fireEvent.click(await screen.findByRole('button', { name: /^Questline Plus/ }));
+    expect(await screen.findByText('Several profiles')).toBeTruthy();
+    // On the Plus screen and on the profile's card behind it.
+    expect(screen.getAllByText(soon)).toHaveLength(2);
+    // Online sync is free there, so it is not listed as something Plus adds.
+    expect(screen.queryByText('Online sync')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Get Plus|gift code|Restore/i })).toBeNull();
+  });
+
+  it('refuses assistants on Windows and keeps their connections', async () => {
+    const native = {
+      serve: vi.fn<AgentNative['serve']>(() => Promise.resolve()),
+      revoke: vi.fn(),
+      setEnabled: vi.fn(),
+    } satisfies Partial<AgentNative>;
+    const { api } = await testApi(NOW, {
+      plus: plusToCome(),
+      agents: native as unknown as AgentNative,
+    });
+    await vi.waitFor(() => {
+      expect(native.serve).toHaveBeenCalled();
+    });
+    const run = native.serve.mock.calls[0]?.[0];
+    expect(await run?.('create_project', { title: 'Garden' }, 'full')).toMatchObject({
+      ok: false,
+      code: 'plus_needed',
+    });
+    expect(await api.projects()).toHaveLength(0);
+    expect(native.revoke).not.toHaveBeenCalled();
+    expect(native.setEnabled).not.toHaveBeenCalled();
   });
 
   it('lets people wear what their level unlocked, and everything with Plus', async () => {

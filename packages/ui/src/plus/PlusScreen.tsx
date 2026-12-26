@@ -19,7 +19,7 @@ import { fileSize } from '../dates.js';
 import { useNav } from '../navigation.js';
 import { SITE } from '../site.js';
 import { PlusRoad } from './PlusRoad.js';
-import { usePlus } from './use-plus.js';
+import { PLUS_TO_COME, usePlus } from './use-plus.js';
 
 const REWARD_MS = 2600;
 
@@ -31,7 +31,14 @@ const PLUS_FRAMES = FRAMES.filter((f) => f.level === null);
  * What Plus adds in the app that sells it, and what the free version has in its place. AI
  * assistants are left out: they need Windows.
  */
-const PERKS: readonly { icon: IconName; title: string; text: string; free?: string }[] = [
+const PERKS: readonly {
+  icon: IconName;
+  title: string;
+  text: string;
+  free?: string;
+  /** Left out where it is free. */
+  limit?: 'cloudSync';
+}[] = [
   {
     icon: 'projects',
     title: 'Projects without a limit',
@@ -64,6 +71,7 @@ const PERKS: readonly { icon: IconName; title: string; text: string; free?: stri
     icon: 'repeat',
     title: 'Online sync',
     text: 'Encrypted, through your own Google Drive, Supabase or Firebase.',
+    limit: 'cloudSync',
   },
   {
     icon: 'pen',
@@ -130,6 +138,7 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
       <div className="azu-plus-head">
         <h2>{member ? 'The road is open' : 'Go as far as you like'}</h2>
         <p className="azu-muted">{lead(state)}</p>
+        {view.toCome && <p>{PLUS_TO_COME}</p>}
       </div>
       {view.pretend && (
         <p className="azu-callout" role="note">
@@ -170,7 +179,7 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
         )}
       </section>
       <ul className={`azu-plus-perks${member ? ' is-mine' : ''}`}>
-        {PERKS.map((p) => (
+        {PERKS.filter((p) => member || !p.limit || !view.limits[p.limit]).map((p) => (
           <li key={p.title}>
             <span className="azu-plus-perk-icon">
               <Icon name={p.icon} />
@@ -190,8 +199,8 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
           {message}
         </p>
       )}
-      <Extras plus={plus} member={member} onMessage={setMessage} />
-      {!member && <Buy plus={plus} onMessage={setMessage} onBought={thank} />}
+      {!view.toCome && <Extras plus={plus} member={member} onMessage={setMessage} />}
+      {!member && !view.toCome && <Buy plus={plus} onMessage={setMessage} onBought={thank} />}
       <Celebration reward={reward} />
     </div>
   );

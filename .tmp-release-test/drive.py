@@ -42,7 +42,7 @@ def seed(total):
     root=shell(f"find /data/data/{PKG} /data/user/0/{PKG} -name azu.sqlite 2>/dev/null").split()[0]
     print('db',root)
     for s in ('','-wal','-shm'): sh('pull',root+s,'t.sqlite'+s)
-    db=sqlite3.connect('t.sqlite'); db.execute('DELETE FROM xp_awards')
+    db=sqlite3.connect('t.sqlite'); db.execute('DELETE FROM xp_awards'); db.execute('DELETE FROM task_occurrences')
     db.execute("INSERT INTO xp_awards (source_key,event_type,award_date,xp,awarded_at_utc,hlc) VALUES ('task:x','task','2026-12-01',?,0,'0')",(total,))
     db.commit(); db.execute('PRAGMA wal_checkpoint(TRUNCATE)'); db.execute('PRAGMA journal_mode=DELETE'); db.close()
     sh('push','t.sqlite','/data/local/tmp/t.sqlite'); shell(f'cat /data/local/tmp/t.sqlite > {root}; rm -f {root}-wal {root}-shm')
@@ -71,7 +71,7 @@ for level in (10,30,50):
     sh('pull',f'/sdcard/level-{level}.mp4',f'{OUT}/level-{level}.mp4'); alive()
     time.sleep(1); shot(f'after-{level}')
     for _ in range(4):
-        if not tap('^(Continue|Later|Keep going|Not now)$',wait=5,need=False): break
+        if not tap('^(Collect|Continue|Later|Keep going|Not now)$',wait=5,need=False): break
         shot(f'next-{level}'); alive()
     if find('Mark Drink a glass of water'): tap('Mark Drink a glass of water',need=False)
 def menu(item): tap('(?i)profiles and settings'); tap('^'+item)

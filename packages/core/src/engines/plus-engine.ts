@@ -21,7 +21,7 @@ export interface PlanLimits {
   readonly allStyles: boolean;
   /** Every avatar and frame at any level, and a picture of one's own (looks-engine.ts). */
   readonly allLooks: boolean;
-  /** AI assistants using the app. Only the Windows app has them, and Plus is not sold there yet. */
+  /** AI assistants using the app. Only the Windows app has them. */
   readonly agentAccess: boolean;
 }
 
@@ -51,6 +51,9 @@ export const PLUS_LIMITS: PlanLimits = {
   allLooks: true,
   agentAccess: true,
 };
+
+/** Where Plus is still to come (Windows): the free version, with online sync left on. */
+export const TO_COME_LIMITS: PlanLimits = { ...FREE_LIMITS, cloudSync: true };
 
 /** Each of these levels adds one project and one diary to the free version. */
 export const REWARD_LEVELS = [10, 20, 30] as const;

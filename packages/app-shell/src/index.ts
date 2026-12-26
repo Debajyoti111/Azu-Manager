@@ -28,4 +28,4 @@ export {
   type Timers,
 } from './cloud-sync.js';
 export { AGENT_TOOLS, runAgentTool, type AgentOutcome } from './agent-handler.js';
-export { createPlus, limitProfiles, type Plus, type PlusStore } from './plus.js';
+export { createPlus, limitProfiles, plusToCome, type Plus, type PlusStore } from './plus.js';

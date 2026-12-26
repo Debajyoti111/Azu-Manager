@@ -1,6 +1,6 @@
 # Questline Plus
 
-One paid tier, bought once for life ($9.99, no subscription), sold through Google Play in the Android app. There is no Questline server: Google Play knows which Google account bought it, signs that answer, and the app checks the signature. Windows and the web have nothing to buy and no limits.
+One paid tier, bought once for life ($9.99, no subscription), sold through Google Play in the Android app. There is no Questline server: Google Play knows which Google account bought it, signs that answer, and the app checks the signature. The Windows app has the free version's limits and nothing to buy: where a limit stops someone, it says that Plus benefits will be coming to Windows soon. The web and the GitHub betas for Android have no limits.
 
 ## What is in it
 
@@ -14,17 +14,18 @@ One paid tier, bought once for life ($9.99, no subscription), sold through Googl
 | Avatars | 3, and 12 more by level 50 | All 22 at once, 7 of them only in Plus |
 | Picture frames | 9 by level 50 | All 14 at once, 5 of them only in Plus |
 | Your own profile picture | No | Yes |
-| Online sync (Drive, Supabase, Firebase) | No | Yes |
+| Online sync (Drive, Supabase, Firebase) | No on Android, yes on Windows | Yes |
 | Handwriting into text | No | Yes |
 | Styles | Neon, light and dark | Neon and Minimal, light and dark |
 | Activity history | 14 weeks | A year, longest run, best day |
 | Files and pictures | 20 MB | 60 MB |
-| AI assistants (Windows app) | No, once Plus is sold on Windows | Yes |
+| AI assistants (Windows app) | No | Not sold on Windows yet |
 | Tasks, habits, notes, reminders, Wi-Fi sync, backups, export | Yes | Yes |
 
 - **What is over a limit stays.** Someone with 8 projects and no Plus keeps and edits all 8, but cannot add a ninth. Extra profiles stay open, and a picture, avatar or frame someone already wears stays until they change it. Restoring from Trash, a backup or a sync is never refused. The same goes for files over 20 MB, and a profile that has the Minimal style keeps it until its owner switches away.
 - **When Plus goes away**, by a refund or because the phone uses another Google account, everything works for 7 more days, and each start uploads what is waiting. Then online sync pauses. Nothing is deleted, here or online, and it goes on where it stopped when Plus is back.
-- **AI assistants** connect only to the Windows app, which does not sell Plus, so they are free there today. The Plus screen on Android does not mention them. The check (`agentAccess`) is in place for when Windows sells Plus.
+- **On Windows** Plus cannot be bought or used yet, also not by someone who has it on Android. `TO_COME_LIMITS` in the same file holds what Windows allows, one entry per feature: the free limits, with online sync left on. Projects and diaries that arrive by sync or from a backup stay and can be edited; only adding more is refused.
+- **AI assistants** connect only to the Windows app, so they are paused there from beta 16 on. Every request is refused. The connections people made are kept, and they can still remove them or turn access off. The Plus screen on Android does not mention assistants.
 - **Offline** the last answer from Google Play counts, for as long as the phone is offline.
 - **A free phone and a Windows PC** can still sync over Wi-Fi. The phone does not take part in online sync.
 
@@ -39,7 +40,7 @@ A day counts for 100 XP at most. Someone who reaches that every day gets to leve
 | 2 to 50 | Avatars and frames at uneven levels. The list is in `packages/core/src/engines/looks-engine.ts`; it is the same for everyone, so synced devices agree |
 | 50 | Ember and Orbit, the only animated avatar and frame without Plus |
 
-Where nothing is limited (GitHub betas, Windows, the web), every avatar and frame is open and levels earn ranks only.
+Where nothing is limited (GitHub betas for Android, the web), every avatar and frame is open and levels earn ranks only.
 
 The same art as separate files is in `brand/avatars/`. After changing a drawing, run `node scripts/export-avatars.mjs`.
 

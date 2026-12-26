@@ -30,7 +30,7 @@ The current version is in [package.json](package.json).
 - **Phones, tablets and PCs:** the layout adapts to the screen.
 - **Wi-Fi sync:** scan a QR code to sync two devices directly, with no server.
 - **Online sync:** end-to-end encrypted, through the user's own Google Drive, Supabase or Firebase ([setup](docs/BYO_STORAGE.md)).
-- **AI assistants, Windows only:** a local MCP server that is off until the user turns it on ([details](docs/AGENT_ACCESS.md)).
+- **AI assistants, Windows only, paused until Plus comes to Windows:** a local MCP server that is off until the user turns it on ([details](docs/AGENT_ACCESS.md)).
 
 Data is stored on the device in SQLite. There is no Questline server.
 
