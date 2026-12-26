@@ -7783,7 +7783,7 @@ body {
 @media (min-height: 640px) {
   .azu-looks-stage {
     position: sticky;
-    top: 4.75rem;
+    top: 4.5rem;
     z-index: 2;
   }
 }
