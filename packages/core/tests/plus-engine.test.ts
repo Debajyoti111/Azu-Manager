@@ -101,7 +101,7 @@ describe('avatars and frames', () => {
   it('opens everything with Plus at any level, and Plus alone has its own', () => {
     expect(all.every((l) => mayWear(l, 1, PLUS_LIMITS))).toBe(true);
     const never = all.filter((l) => !mayWear(l, 100, FREE_LIMITS));
-    expect(never).toHaveLength(10);
+    expect(never).toHaveLength(12);
     expect(never.every((l) => l.moves)).toBe(true);
   });
 
