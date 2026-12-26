@@ -1,4 +1,4 @@
-import { FREE_WINDOWS_LIMITS, PLUS_LIMITS, plusState, recordPlus } from '@azu/core';
+import { limitsOf, PLUS_LIMITS, plusState, recordPlus } from '@azu/core';
 import type { PlusView, ValueResult } from '@azu/ui';
 import { linkFailure, type PlusAccount, type PlusReceipts } from './plus-account.js';
 import { isGenuine, isTest } from './plus-receipt.js';
@@ -41,7 +41,7 @@ export function createPlusFromPhone(deps: {
     return {
       selling: active(),
       state,
-      limits: active() && state.kind === 'free' ? FREE_WINDOWS_LIMITS : PLUS_LIMITS,
+      limits: active() ? limitsOf(state) : PLUS_LIMITS,
       pending: false,
       pretend,
       fromPhone: true,

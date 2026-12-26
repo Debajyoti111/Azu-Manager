@@ -798,6 +798,8 @@ export function createCloudSync(deps: {
       }
     },
     async sendCode(project, email) {
+      const no = locked();
+      if (no) return no;
       try {
         await wire.sendCode(project, email);
         return { ok: true };

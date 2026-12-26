@@ -33,8 +33,6 @@ const PERKS: readonly {
   title: string;
   text: string;
   free?: string;
-  /** Left out where it is free. */
-  limit?: 'cloudSync';
   /** Left out on the phone, where it does not work. */
   windows?: boolean;
 }[] = [
@@ -70,7 +68,6 @@ const PERKS: readonly {
     icon: 'repeat',
     title: 'Online sync',
     text: 'Encrypted, through your own Google Drive, Supabase or Firebase.',
-    limit: 'cloudSync',
   },
   {
     icon: 'link',
@@ -186,9 +183,7 @@ function Plus({ plus, view }: { readonly plus: PlusApi; readonly view: PlusView 
         )}
       </section>
       <ul className={`azu-plus-perks${member ? ' is-mine' : ''}`}>
-        {PERKS.filter(
-          (p) => (!p.windows || view.fromPhone) && (member || !p.limit || !view.limits[p.limit]),
-        ).map((p) => (
+        {PERKS.filter((p) => !p.windows || view.fromPhone).map((p) => (
           <li key={p.title}>
             <span className="azu-plus-perk-icon">
               <Icon name={p.icon} />
@@ -223,7 +218,7 @@ function lead({ state, fromPhone, pretend }: PlusView): string {
       return 'You have Plus for life. Thank you for backing Questline.';
     case 'grace':
       return fromPhone
-        ? `Plus is no longer in your Google account, for example after a refund. Everything keeps working until ${dayText(state.untilUtc)}. Nothing is deleted after that.`
+        ? `Plus is no longer in your Google account, for example after a refund. Everything keeps working until ${dayText(state.untilUtc)}. After that online sync pauses, and nothing is deleted.`
         : `Google Play no longer shows your purchase, for example after a refund. Everything keeps working until ${dayText(state.untilUtc)}. After that online sync pauses, and nothing is deleted.`;
     case 'free':
       if (fromPhone)

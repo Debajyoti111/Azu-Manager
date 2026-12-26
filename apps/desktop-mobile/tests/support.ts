@@ -19,6 +19,7 @@ import {
   createPlusFromPhone,
   memoryPrefs,
   type AgentNative,
+  type CloudWire,
   type Plus,
 } from '@azu/app-shell';
 
@@ -69,7 +70,14 @@ export async function testApi(
     seed = 7,
     plus,
     agents,
-  }: { onboarded?: boolean; seed?: number; plus?: Plus; agents?: AgentNative } = {},
+    cloud,
+  }: {
+    onboarded?: boolean;
+    seed?: number;
+    plus?: Plus;
+    agents?: AgentNative;
+    cloud?: CloudWire;
+  } = {},
 ) {
   const raw = new DatabaseSync(':memory:');
   raw.exec('PRAGMA foreign_keys = ON;');
@@ -131,6 +139,7 @@ export async function testApi(
     prefs: memoryPrefs(onboarded ? { 'azu.onboarded': '1' } : {}),
     ...(plus ? { plus } : {}),
     ...(agents ? { agents } : {}),
+    ...(cloud ? { cloud } : {}),
   });
   return { api, raw, db, clock, reminderChanges };
 }

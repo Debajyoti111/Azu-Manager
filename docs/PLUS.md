@@ -14,7 +14,7 @@ One paid tier, bought once for life ($9.99, no subscription), sold through Googl
 | Avatars | 3, and 12 more by level 50 | All 22 at once, 7 of them only in Plus |
 | Picture frames | 9 by level 50 | All 14 at once, 5 of them only in Plus |
 | Your own profile picture | No | Yes |
-| Online sync (Drive, Supabase, Firebase) | No on Android, yes on Windows | Yes |
+| Online sync (Drive, Supabase, Firebase) | No | Yes |
 | Handwriting into text | No | Yes |
 | Styles | Neon, light and dark | Neon and Minimal, light and dark |
 | Activity history | 14 weeks | A year, longest run, best day |
@@ -24,7 +24,7 @@ One paid tier, bought once for life ($9.99, no subscription), sold through Googl
 
 - **What is over a limit stays.** Someone with 8 projects and no Plus keeps and edits all 8, but cannot add a ninth. Extra profiles stay open, and a picture, avatar or frame someone already wears stays until they change it. Restoring from Trash, a backup or a sync is never refused. The same goes for files over 20 MB, and a profile that has the Minimal style keeps it until its owner switches away.
 - **When Plus goes away**, by a refund or because the phone uses another Google account, everything works for 7 more days, and each start uploads what is waiting. Then online sync pauses. Nothing is deleted, here or online, and it goes on where it stopped when Plus is back.
-- **In a store version for Windows** the free version keeps online sync on. `FREE_WINDOWS_LIMITS` in the same file holds what it allows. Projects and diaries that arrive by sync or from a backup stay and can be edited; only adding more is refused.
+- **Every version with limits has the same ones**, on Android and on Windows. Projects and diaries that arrive by sync or from a backup stay and can be edited; only adding more is refused.
 - **AI assistants** connect only to the Windows app, so a store version for Windows needs Plus for them. Without it every request is refused. The connections people made are kept, and they can still remove them or turn access off. The Plus screen on Android does not mention assistants.
 - **Offline** the last answer from Google Play counts, for as long as the phone is offline.
 - **A free phone and a Windows PC** can still sync over Wi-Fi. The phone does not take part in online sync.
@@ -39,7 +39,7 @@ One purchase on Android covers any number of the buyer's PCs, without a server.
 2. **On Windows**, they open **Already have Plus?** in the same places and sign in with that account. The app finds the receipt, checks Google's signature with the public licence key, and turns Plus on. The answer is kept, so Plus also works offline.
 3. **After a refund** the phone removes the receipt the next time it is opened. The PC looks again when it is started or returned to, at most every 6 hours, and Plus ends 7 days after it finds the receipt gone. Signing out on the PC ends Plus there at once.
 
-- This sign-in is optional and has nothing to do with online sync. People can sync with any other account or service.
+- This sign-in is optional and has nothing to do with online sync. People can sync with any other account or service. The sign-in works without Plus and never turns sync on.
 - Google Play never tells an app which address bought something, so the app cannot refuse a wrong choice on the phone. What counts is that the phone and the PC use the same account.
 - The licence key is the switch, as on Android. Built with `AZU_PLAY_LICENSE_KEY`, the Windows app has the free limits and accepts real receipts. Without it, everything is open. The release run builds the website's installer without the key, and builds the program again with the key for the Store package, once the Partner Center variables exist.
 - The sign-in is sealed by Windows (DPAPI) or the Android Keystore, once for the device, not for each profile.

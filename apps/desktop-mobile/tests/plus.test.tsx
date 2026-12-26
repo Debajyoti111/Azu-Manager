@@ -326,7 +326,7 @@ describe('Questline Plus', () => {
     expect(await pc.api.projects()).toHaveLength(7);
   });
 
-  it('holds the free limits on Windows, but keeps what is there and syncs online', async () => {
+  it('holds the free limits on Windows, but keeps what is there', async () => {
     // Beta 15 had no limits on Windows.
     const { store } = shop();
     const beta15 = createPlus({ store, selling: false, prefs: memoryPrefs(), nowUtc: () => NOW });
@@ -339,7 +339,7 @@ describe('Questline Plus', () => {
     expect((await api.updateProfile({ avatar: photo, style: 'minimal' })).ok).toBe(true);
 
     app = freeWindows();
-    expect(plus.view()).toMatchObject({ state: { kind: 'free' }, limits: { cloudSync: true } });
+    expect(plus.view()).toMatchObject({ state: { kind: 'free' }, limits: { cloudSync: false } });
     const projects = await api.projects();
     expect(projects).toHaveLength(6);
     for (const p of projects)
@@ -380,8 +380,7 @@ describe('Questline Plus', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Questline Plus/ }));
     expect(await screen.findByText('Several profiles')).toBeTruthy();
     expect(screen.getByText('AI assistants')).toBeTruthy();
-    // Online sync is free there, so it is not listed as something Plus adds.
-    expect(screen.queryByText('Online sync')).toBeNull();
+    expect(screen.getAllByText('Online sync').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /Get Plus|gift code|Restore/i })).toBeNull();
   });
 

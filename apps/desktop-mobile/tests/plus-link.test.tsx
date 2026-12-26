@@ -7,6 +7,7 @@ import {
   createPlus,
   createPlusFromPhone,
   memoryPrefs,
+  type CloudWire,
   type Plus,
   type PlusAccount,
   type PlusStore,
@@ -273,6 +274,82 @@ describe('Windows from the website', () => {
       const dates = { start: unwrap(parseCivilDate('2026-12-09')), end: null };
       expect((await api.createProject({ title: `P${String(i)}`, dates })).ok).toBe(true);
     }
+  });
+});
+
+describe('Online sync without Plus', () => {
+  /** Only looks and signing out are allowed; every other call is written down. */
+  function storage(state: 'disconnected' | 'ready') {
+    const calls: string[] = [];
+    const wire = new Proxy({} as CloudWire, {
+      get: (_, name: string) => () => {
+        if (name === 'status')
+          return Promise.resolve({ state, account: 'me@example.com', deviceId: 'd1' });
+        calls.push(name);
+        return Promise.reject(new Error(name));
+      },
+    });
+    return { wire, calls };
+  }
+  const supabase = { provider: 'supabase', url: 'https://x.supabase.co', key: 'k' } as never;
+  const settings = async (api: Awaited<ReturnType<typeof testApi>>['api']) => {
+    render(<AzuApp api={api} appVersion="test" />);
+    const [menu] = await screen.findAllByRole('button', { name: /profiles and settings/i });
+    if (!menu) throw new Error('no menu');
+    fireEvent.click(menu);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+  };
+
+  it.each(['Windows', 'Android', 'Windows preview', 'Android preview'])(
+    'cannot be connected on %s, and Plus needs no sync',
+    async (where) => {
+      const { pc, phone, pcDevice } = world({ website: where === 'Windows preview' });
+      const plus = where.startsWith('Windows') ? pc : phone(where === 'Android').plus;
+      plus.tryOut?.set(true);
+      await plus.refresh();
+      const { wire, calls } = storage('disconnected');
+      const { api } = await testApi(START, { plus, cloud: wire });
+      const cloud = api.cloud;
+      if (!cloud) throw new Error('no cloud');
+      api.setDeveloperOptions(true);
+      for (const refused of [
+        await cloud.connect(),
+        await cloud.connectProject(supabase, 'me@example.com', 'x', false),
+        await cloud.sendCode(supabase, 'me@example.com'),
+        await cloud.finish('merge'),
+        await cloud.unlock('code'),
+      ])
+        expect(refused).toMatchObject({ ok: false, code: 'plus_needed' });
+      expect((await cloud.syncNow()).ok).toBe(false);
+      await settings(api);
+      expect(await screen.findByText('Online sync comes with Plus')).toBeTruthy();
+      expect(
+        screen.getByText('Syncing with your own storage comes with Questline Plus.'),
+      ).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Connect|Supabase|Firebase/ })).toBeNull();
+      if (where.startsWith('Windows')) {
+        await linkOf(pc).connect();
+        expect(pcDevice.state.signedIn).toBe('me@example.com');
+      }
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it('pauses on Windows for someone already connected, and can be disconnected', async () => {
+    const { pc } = world();
+    const { wire, calls } = storage('ready');
+    const { api } = await testApi(START, { plus: pc, cloud: wire });
+    await settings(api);
+    expect(await screen.findByText('Online sync is paused')).toBeTruthy();
+    await api.cloud?.check();
+    expect(calls).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }),
+    );
+    await waitFor(() => {
+      expect(calls).toEqual(['disconnect']);
+    });
   });
 });
 
