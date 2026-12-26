@@ -7,6 +7,8 @@ import {
   createPlus,
   limitProfiles,
   memoryPrefs,
+  runSyncSession,
+  type LanWire,
   type PlusStore,
 } from '@azu/app-shell';
 import { AccountGate, AzuApp, type AccountsApi, type PlusBought } from '@azu/ui';
@@ -34,6 +36,34 @@ function shop(over: Partial<PlusStore> = {}) {
     ...over,
   };
   return { store, has, calls };
+}
+
+/** Two ends of a Wi-Fi channel that only merges. */
+function channel(): readonly [LanWire, LanWire] {
+  const queues: [string[], string[]] = [[], []];
+  const waiting: [((m: string) => void) | null, ((m: string) => void) | null] = [null, null];
+  const end = (me: 0 | 1): LanWire => {
+    const other = me === 0 ? 1 : 0;
+    return {
+      approve: () => Promise.resolve(),
+      send(m) {
+        const waiter = waiting[other];
+        waiting[other] = null;
+        if (waiter) waiter(m);
+        else queues[other].push(m);
+        return Promise.resolve();
+      },
+      recv() {
+        const m = queues[me].shift();
+        return m === undefined
+          ? new Promise((resolve) => (waiting[me] = resolve))
+          : Promise.resolve(m);
+      },
+      sendCopy: () => Promise.reject(new Error('no copy in a merge')),
+      receiveCopy: () => Promise.reject(new Error('no copy in a merge')),
+    };
+  };
+  return [end(0), end(1)];
 }
 
 const project = (title: string) => ({
@@ -239,7 +269,7 @@ describe('Questline Plus', () => {
   const seller = async (level: number, more = 0) => {
     const { store, has, calls } = shop();
     const plus = createPlus({ store, selling: true, prefs: memoryPrefs(), nowUtc: () => NOW });
-    const { api, raw } = await testApi(NOW, { plus });
+    const { api, raw, db } = await testApi(NOW, { plus });
     // Earned before the daily cap began, so one row stands for all of it.
     raw
       .prepare(
@@ -247,7 +277,7 @@ describe('Questline Plus', () => {
          VALUES ('task:x', 'task', '2026-12-01', ?, 0, '0')`,
       )
       .run(xpForLevel(level) + more);
-    return { plus, api, has, calls };
+    return { plus, api, db, has, calls };
   };
 
   it('has room for one more project and diary at level 10', async () => {
@@ -256,6 +286,42 @@ describe('Questline Plus', () => {
     expect((await api.createProject(project('P3'))).ok).toBe(false);
     for (const title of ['Days', 'Dreams']) unwrap(await api.saveNote({ title, kind: 'diary' }));
     expect((await api.saveNote({ title: 'Trips', kind: 'diary' })).ok).toBe(false);
+  });
+
+  it('takes in everything a device without limits sends over Wi-Fi', async () => {
+    const pc = await testApi(NOW, { seed: 2 });
+    const phone = await seller(1);
+    for (let i = 0; i < 6; i++) unwrap(await pc.api.createProject(project(`PC ${String(i)}`)));
+    for (const title of ['Days', 'Dreams', 'Trips'])
+      unwrap(await pc.api.saveNote({ title, kind: 'diary' }));
+    const own = unwrap(await phone.api.createProject(project('Phone')));
+
+    const sync = async () => {
+      const [a, b] = channel();
+      const yes = () => Promise.resolve(true);
+      await Promise.all([
+        runSyncSession(a, phone.db, true, () => Promise.resolve('merge'), yes),
+        runSyncSession(b, pc.db, false, () => Promise.reject(new Error('not asked')), yes),
+      ]);
+    };
+    await sync();
+    const projects = await phone.api.projects();
+    expect(projects).toHaveLength(7);
+    const diaries = (await phone.api.notes()).filter((n) => n.kind === 'diary');
+    expect(diaries).toHaveLength(3);
+
+    // Only adding stops. What arrived can be changed, and the change goes back.
+    expect((await phone.api.createProject(project('One more'))).ok).toBe(false);
+    expect((await phone.api.saveNote({ title: 'More', kind: 'diary' })).ok).toBe(false);
+    const sent = projects.find((p) => p.project.id !== own.id);
+    const diary = diaries[0];
+    if (!sent || !diary) throw new Error('nothing arrived');
+    unwrap(await phone.api.updateProject(sent.project.id, { title: 'Renamed' }));
+    unwrap(await phone.api.saveNote({ title: 'Rewritten' }, diary.id));
+    await sync();
+    expect((await pc.api.projects()).map((p) => p.project.title)).toContain('Renamed');
+    expect((await pc.api.notes()).map((n) => n.title)).toContain('Rewritten');
+    expect(await pc.api.projects()).toHaveLength(7);
   });
 
   it('lets people wear what their level unlocked, and everything with Plus', async () => {
