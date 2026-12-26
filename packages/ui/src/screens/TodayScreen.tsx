@@ -6,10 +6,12 @@ import {
   type CivilDate,
   type Task,
   type TodayItem,
+  XP,
 } from '@azu/core';
 import { useApp, useData } from '../context.js';
 import { useCountUp, useWide } from '../effects.js';
 import { tick } from '../haptics.js';
+import { levelShare } from '../levels/ranks.js';
 import { useNav } from '../navigation.js';
 import { Dial } from '../components/Dial.js';
 import { Heatmap } from '../components/Heatmap.js';
@@ -267,12 +269,21 @@ export function TodayScreen() {
               </p>
               {isToday && (
                 <>
-                  <p className="azu-day-hero-xp azu-muted">
+                  <button
+                    type="button"
+                    className="azu-day-hero-xp azu-muted"
+                    aria-label={`Level ${String(stats.level)}, ${String(xpToday)} of ${String(XP.dailyCap)} XP today. Levels and rewards`}
+                    onClick={() => {
+                      nav.open({ kind: 'levels' });
+                    }}
+                  >
                     <span>Level {stats.level}</span>
-                    <span>+{xpToday} XP today</span>
-                  </p>
+                    <span>
+                      {xpToday} / {XP.dailyCap} XP today
+                    </span>
+                  </button>
                   <ProgressBar
-                    value={stats.xpIntoLevel / stats.xpForNextLevel}
+                    value={levelShare(stats)}
                     label={`Level ${String(stats.level)} progress`}
                   />
                 </>

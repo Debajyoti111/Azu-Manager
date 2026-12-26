@@ -1,4 +1,4 @@
-/** The five free projects are stops on the road; Plus opens the gate and lights the rest. */
+/** The free version is the road up to the gate, with its projects as stops; Plus opens the rest. */
 const STOPS = [
   [28, 136],
   [68, 114],

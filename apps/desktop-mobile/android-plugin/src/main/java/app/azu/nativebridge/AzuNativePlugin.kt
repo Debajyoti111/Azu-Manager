@@ -92,6 +92,9 @@ class HandwritingArgs {
 class PlusArgs {
   /** A gift code to redeem. */
   var code: String? = null
+
+  /** Buy at the price of the level reward. */
+  var levelReward: Boolean = false
 }
 
 @InvokeArg
@@ -356,7 +359,10 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun plusPrice(invoke: Invoke) = billing.price { found ->
-    found.fold({ price -> invoke.resolve(JSObject().put("price", price)) }, { e -> rejectBilling(invoke, e) })
+    found.fold(
+      { p -> invoke.resolve(JSObject().put("price", p.full).apply { p.levelReward?.let { put("levelReward", it) } }) },
+      { e -> rejectBilling(invoke, e) },
+    )
   }
 
   @Command
@@ -368,7 +374,7 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
-  fun plusBuy(invoke: Invoke) = billing.buy(activity) { r ->
+  fun plusBuy(invoke: Invoke) = billing.buy(activity, invoke.parseArgs(PlusArgs::class.java).levelReward) { r ->
     r.fold({ outcome -> invoke.resolve(JSObject().put("outcome", outcome)) }, { e -> rejectBilling(invoke, e) })
   }
 

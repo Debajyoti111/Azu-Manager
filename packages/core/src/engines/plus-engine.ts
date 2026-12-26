@@ -6,6 +6,8 @@ import type { PlusNeededError } from '../errors.js';
  * says what is free; the screens and the checks both read it.
  */
 export interface PlanLimits {
+  /** On one device. */
+  readonly profiles: number;
   readonly projects: number;
   readonly diaries: number;
   /** Google Drive, Supabase and Firebase. Wi-Fi sync and backups are free for everyone. */
@@ -17,22 +19,28 @@ export interface PlanLimits {
   readonly historyDays: number;
   /** Every style of the app; without it Neon, and the one a profile already has. */
   readonly allStyles: boolean;
-  /** AI assistants using the app. Only the Windows app has them, and Plus is not sold there yet. */
+  /** Every avatar and frame at any level, and a picture of one's own (looks-engine.ts). */
+  readonly allLooks: boolean;
+  /** AI assistants using the app. Only the Windows app has them. */
   readonly agentAccess: boolean;
 }
 
+/** At level 1; levels add to it, see `atLevel`. */
 export const FREE_LIMITS: PlanLimits = {
-  projects: 5,
+  profiles: 1,
+  projects: 2,
   diaries: 1,
   cloudSync: false,
   handwritingToText: false,
   fileBytes: 20 * 1024 * 1024,
   historyDays: 14 * 7,
   allStyles: false,
+  allLooks: false,
   agentAccess: false,
 };
 
 export const PLUS_LIMITS: PlanLimits = {
+  profiles: Infinity,
   projects: Infinity,
   diaries: Infinity,
   cloudSync: true,
@@ -40,8 +48,27 @@ export const PLUS_LIMITS: PlanLimits = {
   fileBytes: ATTACHMENT.maxTotal,
   historyDays: 53 * 7,
   allStyles: true,
+  allLooks: true,
   agentAccess: true,
 };
+
+/** Where Plus is still to come (Windows): the free version, with online sync left on. */
+export const TO_COME_LIMITS: PlanLimits = { ...FREE_LIMITS, cloudSync: true };
+
+/** Each of these levels adds one project and one diary to the free version. */
+export const REWARD_LEVELS = [10, 20, 30] as const;
+
+/** From this level on, Plus costs less, where the store has the offer (docs/PLUS.md). */
+export const PLUS_DISCOUNT = { level: 30, percent: 30 } as const;
+
+export const rewardsAt = (level: number): number => REWARD_LEVELS.filter((l) => l <= level).length;
+
+/** A plan's limits with what this level has unlocked. */
+export const atLevel = (limits: PlanLimits, level: number): PlanLimits => ({
+  ...limits,
+  projects: limits.projects + rewardsAt(level),
+  diaries: limits.diaries + rewardsAt(level),
+});
 
 /** After Plus ends, such as by a refund, everything keeps working this long. */
 export const GRACE_DAYS = 7;

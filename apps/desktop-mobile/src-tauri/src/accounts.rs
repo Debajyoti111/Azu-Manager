@@ -186,19 +186,22 @@ fn checked_nickname(raw: &str) -> Result<String, AccountError> {
 
 fn checked_avatar(v: &Value) -> Result<Value, AccountError> {
     let bad = || AccountError::new("invalid", "That picture cannot be used.");
-    match v.get("kind").and_then(Value::as_str) {
-        Some("none") => Ok(serde_json::json!({ "kind": "none" })),
+    let look_id = |v: &Value| {
+        v.as_str()
+            .filter(|id| {
+                (1..=32).contains(&id.len())
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            })
+            .map(str::to_owned)
+            .ok_or_else(bad)
+    };
+    let mut avatar = match v.get("kind").and_then(Value::as_str) {
+        Some("none") => serde_json::json!({ "kind": "none" }),
         Some("preset") => {
-            let id = v.get("id").and_then(Value::as_str).ok_or_else(bad)?;
-            let ok = (1..=32).contains(&id.len())
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-            if ok {
-                Ok(serde_json::json!({ "kind": "preset", "id": id }))
-            } else {
-                Err(bad())
-            }
+            let id = look_id(v.get("id").ok_or_else(bad)?)?;
+            serde_json::json!({ "kind": "preset", "id": id })
         }
         Some("image") => {
             let url = v.get("dataUrl").and_then(Value::as_str).ok_or_else(bad)?;
@@ -211,14 +214,17 @@ fn checked_avatar(v: &Value) -> Result<Value, AccountError> {
                 && body
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='));
-            if ok {
-                Ok(serde_json::json!({ "kind": "image", "dataUrl": url }))
-            } else {
-                Err(bad())
+            if !ok {
+                return Err(bad());
             }
+            serde_json::json!({ "kind": "image", "dataUrl": url })
         }
-        _ => Err(bad()),
+        _ => return Err(bad()),
+    };
+    if let Some(frame) = v.get("frame") {
+        avatar["frame"] = look_id(frame)?.into();
     }
+    Ok(avatar)
 }
 
 fn checked_password(p: &str) -> Result<&str, AccountError> {
@@ -1278,6 +1284,9 @@ mod tests {
         assert!(checked_avatar(&script).is_err());
         let svg = serde_json::json!({"kind": "image", "dataUrl": "data:image/svg+xml;base64,AA"});
         assert!(checked_avatar(&svg).is_err());
+        let framed = serde_json::json!({"kind": "none", "frame": "orbit"});
+        assert_eq!(checked_avatar(&framed).unwrap(), framed);
+        assert!(checked_avatar(&serde_json::json!({"kind": "none", "frame": "a b"})).is_err());
     }
 
     #[test]

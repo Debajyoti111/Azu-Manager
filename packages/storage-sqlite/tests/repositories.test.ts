@@ -28,7 +28,7 @@ async function setup() {
   });
   const count = (sql: string, ...p: (string | number)[]) =>
     (env.raw.prepare(sql).get(...p) as { n: number }).n;
-  const totalXp = () => count('SELECT total_xp AS n FROM user_stats WHERE id = 1');
+  const totalXp = () => count('SELECT COALESCE(SUM(xp), 0) AS n FROM xp_awards WHERE revoked = 0');
   return { ...env, service, count, totalXp };
 }
 

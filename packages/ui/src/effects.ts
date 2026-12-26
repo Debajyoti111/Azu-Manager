@@ -43,7 +43,50 @@ export function useXpFloat(totalXp: number | null): void {
     rise.onfinish = rise.oncancel = () => {
       label.remove();
     };
+    xpOrbs(from, totalXp - was);
   }, [totalXp]);
+}
+
+const ORB_MS = 720;
+
+/** The XP itself: orbs of light that arc from the check into the level's ring, which swells. */
+function xpOrbs(from: { readonly x: number; readonly y: number }, xp: number): void {
+  // The header's badge on phones, the sidebar's on wide screens: whichever is on show.
+  const ring = [...document.querySelectorAll('.azu-level .azu-dial, .azu-tab-me .azu-dial')].find(
+    (el) => el.getClientRects().length > 0,
+  );
+  if (!ring) return;
+  const box = ring.getBoundingClientRect();
+  const to = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  const count = Math.max(4, Math.min(12, Math.round(xp / 3)));
+  for (let i = 0; i < count; i++) {
+    const orb = document.createElement('span');
+    orb.className = 'azu-xp-orb';
+    orb.setAttribute('aria-hidden', 'true');
+    orb.style.left = `${String(from.x)}px`;
+    orb.style.top = `${String(from.y)}px`;
+    document.body.append(orb);
+    const angle = (i / count) * 2 * Math.PI;
+    const out = `${String(Math.cos(angle) * 48)}px, ${String(Math.sin(angle) * 48)}px`;
+    const flight = orb.animate(
+      [
+        { transform: 'translate(0, 0) scale(0)', easing: 'ease-out' },
+        { transform: `translate(${out}) scale(1)`, offset: 0.35, easing: 'ease-in' },
+        {
+          transform: `translate(${String(to.x - from.x)}px, ${String(to.y - from.y)}px) scale(0.5)`,
+        },
+      ],
+      { duration: ORB_MS, delay: i * 35, fill: 'both' },
+    );
+    flight.onfinish = flight.oncancel = () => {
+      orb.remove();
+    };
+  }
+  ring.animate([{ transform: 'none' }, { transform: 'scale(1.35)' }, { transform: 'none' }], {
+    duration: 480,
+    delay: ORB_MS + 60,
+    easing: 'ease-out',
+  });
 }
 
 /** True from `minWidth` CSS pixels up. Pass the width that azu.css uses for the same layout. */

@@ -187,5 +187,5 @@ jobs:
           # use releases/latest, which skips pre-releases. Fixed notes: generated ones would list
           # the website's commits, not the app's changes. Edit them on GitHub after publishing.
           gh release create "$TAG" --repo "$PUBLIC_REPO" --target main --title "Questline $TAG" \
-            --notes "The privacy policy and terms are now in Profile, under About. Questline Plus will be one payment, with no subscription, and the preview in Profile shows it at an example price of \$9.99. Everything stays free in this beta. To update, install this over your current version. Your data stays. Make a backup first." \
+            --notes "New: a daily goal of 100 XP, a new level curve, ranks, a screen for your levels, and 22 avatars and 14 picture frames, some of them animated. On Android everything is open and free in this beta. The Windows app now has the free limits: 2 projects, 1 diary and 1 profile to start with, and more projects and diaries as you level up. Everything you already have stays, and sync keeps working. AI assistants are paused on Windows. Plus benefits will be coming to Windows soon. To update, install this over your current version. Your data stays. Make a backup first." \
             --latest out/Questline-Setup.exe out/Questline.apk

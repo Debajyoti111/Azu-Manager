@@ -2,8 +2,8 @@ import { useState, type SyntheticEvent } from 'react';
 import { parseCivilDate } from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
-import { PlusAsk } from '../plus/PlusAsk.js';
-import { useLimits } from '../plus/use-plus.js';
+import { useRoom } from '../levels/use-unlocks.js';
+import { RoomAsk } from '../plus/PlusAsk.js';
 import { Sheet } from '../components/Sheet.js';
 
 export function NewProjectSheet({
@@ -14,7 +14,7 @@ export function NewProjectSheet({
   readonly onCreated: () => void;
 }) {
   const { api } = useApp();
-  const limits = useLimits();
+  const room = useRoom();
   const have = useData((a) => a.projects(), 'projects');
   const today = api.quickAddContext().today;
   const [title, setTitle] = useState('');
@@ -42,12 +42,12 @@ export function NewProjectSheet({
       });
   };
 
-  if (have.state === 'loading')
+  if (have.state === 'loading' || !room)
     return <Sheet title="New project" onClose={onClose} children={null} />;
-  if (have.state === 'ready' && have.data.length >= limits.projects)
+  if (have.state === 'ready' && have.data.length >= room.limits.projects)
     return (
       <Sheet title="New project" onClose={onClose}>
-        <PlusAsk what="projects" />
+        <RoomAsk what="projects" level={room.level} />
       </Sheet>
     );
   return (

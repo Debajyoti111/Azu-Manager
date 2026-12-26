@@ -25,6 +25,8 @@ import java.security.spec.X509EncodedKeySpec
  * account owns, and signs it with the app's licence key, which is checked here.
  */
 class Billing(private val ctx: Context) {
+  class Price(val full: String, val levelReward: String?)
+
   class Owned(val owned: Boolean, val pending: Boolean)
 
   /** `code` is stable: offline, unavailable, not_on_sale or store. */
@@ -43,8 +45,8 @@ class Billing(private val ctx: Context) {
     .build()
 
   /** What Plus costs, as Play shows it to this person. */
-  fun price(done: (Result<String>) -> Unit) = connected(done) {
-    onSale(done) { _, offer -> done(Result.success(offer.formattedPrice)) }
+  fun price(done: (Result<Price>) -> Unit) = connected(done) {
+    onSale(done) { _, full, reward -> done(Result.success(Price(full.formattedPrice, reward?.formattedPrice))) }
   }
 
   fun owned(done: (Result<Owned>) -> Unit) = connected(done) {
@@ -65,9 +67,14 @@ class Billing(private val ctx: Context) {
     }
   }
 
-  /** Resolves "bought", "pending" or "cancelled" when the person is done with the sheet. */
-  fun buy(activity: Activity, done: (Result<String>) -> Unit) = connected(done) {
-    onSale(done) { details, offer ->
+  /**
+   * Resolves "bought", "pending" or "cancelled" when the person is done with the sheet. Someone who
+   * was shown the level reward's price is never charged the full one instead.
+   */
+  fun buy(activity: Activity, levelReward: Boolean, done: (Result<String>) -> Unit) = connected(done) {
+    onSale(done) { details, full, reward ->
+      val offer = (if (levelReward) reward else full)
+        ?: return@onSale done(Result.failure(Failure("not_on_sale", "the level reward is not on offer")))
       val product = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details)
       offer.offerToken?.let(product::setOfferToken)
       val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(product.build())).build()
@@ -137,18 +144,24 @@ class Billing(private val ctx: Context) {
 
   private fun <T> onSale(
     done: (Result<T>) -> Unit,
-    then: (ProductDetails, ProductDetails.OneTimePurchaseOfferDetails) -> Unit,
+    then: (
+      ProductDetails,
+      full: ProductDetails.OneTimePurchaseOfferDetails,
+      levelReward: ProductDetails.OneTimePurchaseOfferDetails?,
+    ) -> Unit,
   ) {
     val product = QueryProductDetailsParams.Product.newBuilder()
       .setProductId(PRODUCT).setProductType(ProductType.INAPP).build()
     val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(product)).build()
     client.queryProductDetailsAsync(params) { r, found ->
       val details = found.productDetailsList.firstOrNull()
-      val offer = details?.oneTimePurchaseOfferDetails
+      // Play lists every offer to everyone; an offer without an id is the plain price.
+      val offers = details?.oneTimePurchaseOfferDetailsList.orEmpty()
+      val full = offers.firstOrNull { it.offerId.isNullOrEmpty() } ?: details?.oneTimePurchaseOfferDetails
       when {
         r.responseCode != BillingResponseCode.OK -> done(Result.failure(failure(r)))
-        details == null || offer == null -> done(Result.failure(Failure("not_on_sale", "Plus is not on sale")))
-        else -> then(details, offer)
+        details == null || full == null -> done(Result.failure(Failure("not_on_sale", "Plus is not on sale")))
+        else -> then(details, full, offers.firstOrNull { it.offerId == LEVEL_REWARD })
       }
     }
   }
@@ -192,5 +205,8 @@ class Billing(private val ctx: Context) {
 
     // Set in Play Console, where it can never change (docs/PLUS.md).
     private const val PRODUCT = "questline_plus_lifetime"
+
+    // The discount offer on it for people who reached level 30.
+    private const val LEVEL_REWARD = "level-30"
   }
 }

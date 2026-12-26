@@ -85,11 +85,15 @@ export interface ThemePref {
 }
 
 /** The profile picture: one of Azu's characters or a small photo the user picked. */
-export type AvatarPref =
+export type AvatarPref = (
   | { readonly kind: 'none' }
   | { readonly kind: 'preset'; readonly id: string }
   /** A downscaled `data:image/jpeg` URL. */
-  | { readonly kind: 'image'; readonly dataUrl: string };
+  | { readonly kind: 'image'; readonly dataUrl: string }
+) & {
+  /** The id of the frame around it. */
+  readonly frame?: string;
+};
 
 /** The two looks (§11.2): Neon (cut corners, glow) and Minimal (rounded, plain). */
 export type UiStyle = 'neon' | 'minimal';
@@ -139,6 +143,8 @@ export interface AccountsState {
 /** The device's accounts (§10.2): the Rust side on Android and Windows, the page on the web. */
 export interface AccountsApi {
   state(): Promise<AccountsState>;
+  /** How many profiles the plan holds on this device; absent where there is no limit. */
+  profileLimit?(): number;
   /** Creates the account and opens it. */
   create(input: NewAccount): Promise<AccountResult>;
   open(id: string, password: string | null): Promise<AccountResult>;
@@ -530,7 +536,7 @@ export interface HandwritingApi {
 }
 
 export interface PlusView {
-  /** False until Plus is on sale in this app: then nothing is limited or advertised. */
+  /** False where nothing is limited or advertised, as in a beta for Android. */
   readonly selling: boolean;
   readonly state: PlusState;
   readonly limits: PlanLimits;
@@ -538,6 +544,15 @@ export interface PlusView {
   readonly pending: boolean;
   /** Pretend purchases: no money moves. */
   readonly pretend: boolean;
+  /** The limits hold, but Plus can't be bought here yet (Windows). */
+  readonly toCome: boolean;
+}
+
+/** What Plus costs, as the store shows it to this person; never written in the app. */
+export interface PlusPrice {
+  readonly full: string;
+  /** The price from `PLUS_DISCOUNT.level` on; null where the store has no such offer. */
+  readonly levelReward: string | null;
 }
 
 export type PlusBought = 'bought' | 'pending' | 'cancelled';
@@ -546,10 +561,12 @@ export type PlusBought = 'bought' | 'pending' | 'cancelled';
 export interface PlusApi {
   view(): PlusView;
   subscribe(listener: () => void): () => void;
-  /** What Plus costs, as the store shows it to this person; never written in the app. */
-  price(): Promise<ValueResult<string>>;
-  /** Opens the store's payment sheet. Plus is paid once and kept for life. */
-  buy(): Promise<ValueResult<PlusBought>>;
+  price(): Promise<ValueResult<PlusPrice>>;
+  /**
+   * Opens the store's payment sheet. Plus is paid once and kept for life. `levelReward` asks for
+   * the lower price of `PLUS_DISCOUNT`; the caller checks the level.
+   */
+  buy(levelReward: boolean): Promise<ValueResult<PlusBought>>;
   /** Asks the store again what this person has. True when that is Plus. */
   restore(): Promise<ValueResult<boolean>>;
   /** Opens the store with a gift code filled in. */
@@ -731,7 +748,7 @@ export interface AzuApi {
   readonly cloud?: CloudSyncApi | undefined;
   /** Windows app only. */
   readonly agents?: AgentsApi | undefined;
-  /** Absent where Plus cannot be bought; nothing is limited there. */
+  /** Absent where nothing is limited. */
   readonly plus?: PlusApi | undefined;
 }
 
@@ -747,7 +764,7 @@ export function errorText(e: DomainError): string {
       if (e.what === 'fileBytes')
         return `The free version holds ${fileSize(e.limit)} of files, and this does not fit. Questline Plus holds ${fileSize(PLUS_LIMITS.fileBytes)}.`;
       const what = e.limit === 1 ? { projects: 'project', diaries: 'diary' }[e.what] : e.what;
-      return `The free version holds ${String(e.limit)} ${what}. Questline Plus has no limit.`;
+      return `The free version holds ${String(e.limit)} ${what} at your level. Questline Plus has no limit.`;
     }
     case 'open_subtasks':
       return 'Finish its open steps first.';

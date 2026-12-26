@@ -36,7 +36,7 @@ describe('Phase 1 screens on the real api', () => {
 
     fireEvent.click(done);
     await screen.findByText('1 of 1 done');
-    expect(screen.getByText(/\+\d+ XP today/).textContent).not.toBe('+0 XP today');
+    expect(screen.getByText('20 / 100 XP today')).toBeTruthy();
   });
 
   it('keeps a finished task in its place and announces the daily sweep', async () => {
