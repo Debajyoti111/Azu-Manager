@@ -91,8 +91,11 @@ async function evaluate(app, expression) {
         );
       socket.onmessage = ({ data }) => {
         clearTimeout(late);
-        const { result } = JSON.parse(data);
-        if (result.exceptionDetails) reject(new Error(JSON.stringify(result.exceptionDetails)));
+        const { result, error } = JSON.parse(data);
+        // The page went away meanwhile, for example.
+        if (error) reject(new Error(error.message));
+        else if (result.exceptionDetails)
+          reject(new Error(JSON.stringify(result.exceptionDetails)));
         else resolve(result.result.value);
       };
     });
@@ -116,7 +119,12 @@ const ready = (app) => until('the app is up', () => call(app, 'accounts_state'))
 /** Opens a profile the way a switch does: the app restarts its page with the id. A new profile
  *  shows its first steps before the app, which are passed by. */
 async function open(app, id) {
-  await evaluate(app, `sessionStorage.setItem('azu.pick-account', '${id}'); location.reload()`);
+  await until('the app starts again', () =>
+    evaluate(
+      app,
+      `sessionStorage.setItem('azu.pick-account', '${id}'); setTimeout(() => location.reload()); true`,
+    ),
+  );
   await until('the profile is open', async () => {
     const state = await call(app, 'accounts_state');
     if (state.current !== id) return false;
@@ -215,8 +223,7 @@ await until('the profiles arrive', () => {
   return false;
 });
 answerBox(2);
-await ready(store);
-let state = await call(store, 'accounts_state');
+let state = await ready(store);
 assert.deepEqual(
   state.accounts.map((a) => a.username),
   ['mover'],
@@ -293,7 +300,9 @@ step('Wi-Fi sync shows a code and can be reached');
 
 const cloud = await call(store, 'cloud_status');
 console.log(`Google Drive in this build: ${JSON.stringify(cloud)}`);
-evaluate(store, `void window.__TAURI_INTERNALS__.invoke('cloud_connect').catch(() => {})`);
+evaluate(store, `void window.__TAURI_INTERNALS__.invoke('cloud_connect').catch(() => {})`).catch(
+  () => {},
+);
 const back = await until(
   'the sign-in listens',
   () => listening().find((l) => l.LocalAddress === '127.0.0.1'),
