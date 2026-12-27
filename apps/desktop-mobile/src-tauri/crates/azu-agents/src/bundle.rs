@@ -17,7 +17,7 @@ const path = require('node:path');
 
 const app = process.env.QUESTLINE_APP || '';
 if (!path.isAbsolute(app) || path.extname(app).toLowerCase() !== '.exe') {
-  process.stderr.write('Choose the Questline app file (azu-manager.exe) in the extension settings.\n');
+  process.stderr.write('Choose the Questline app file in the extension settings.\n');
   process.exit(1);
 }
 const child = spawn(app, ['mcp'], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
@@ -83,7 +83,7 @@ pub fn manifest(app_path: &str, version: &str) -> Value {
             "app_path": {
                 "type": "file",
                 "title": "Questline app file",
-                "description": "azu-manager.exe of the installed app. Leave as it is unless you moved the app.",
+                "description": "The installed Questline program. Leave as it is unless you moved the app.",
                 "default": app_path,
                 "required": true
             }

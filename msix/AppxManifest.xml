@@ -1,14 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Double-brace tokens are filled by scripts/make-msix.ps1. Identity values come
-     from Partner Center (Product identity) and must match it exactly. -->
+<!-- The Microsoft Store package (docs/MICROSOFT_STORE.md). Identity Name, Publisher and
+     PublisherDisplayName are copied from Partner Center (Product management, Product identity)
+     and must match it to the letter. scripts/make-msix.ps1 fills in {{VERSION}}. -->
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-         IgnorableNamespaces="uap rescap">
-  <Identity Name="{{IDENTITY_NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="x64" />
+         IgnorableNamespaces="uap uap3 desktop desktop2 rescap">
+  <Identity Name="azulul.Questline"
+            Publisher="CN=13841973-2CF8-4908-9D73-602D3941BEE9"
+            Version="{{VERSION}}"
+            ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>Questline</DisplayName>
-    <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
+    <PublisherDisplayName>AzuBlazeStudios</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>
@@ -20,13 +27,33 @@
   <Applications>
     <Application Id="Questline" Executable="Questline.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="Questline"
-                          Description="Tasks, habits and notes with a game-like twist."
+                          Description="Tasks, habits, projects and notes, with XP for getting things done."
                           BackgroundColor="transparent"
                           Square150x150Logo="Assets\Square150x150Logo.png"
                           Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- AI assistants start `questline.exe mcp`; other programs may not start the exe itself. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="Questline.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="questline.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
   </Capabilities>
+  <Extensions>
+    <!-- Wi-Fi sync: the phone connects to this PC. Windows would otherwise ask again after every
+         update, because the program's folder is renamed. Public is needed too: Windows 11 treats
+         a home Wi-Fi as public until told otherwise. The app listens only while a sync code is on
+         screen, and answers only a device that has that code. -->
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="Questline.exe">
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="private" />
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="public" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
 </Package>

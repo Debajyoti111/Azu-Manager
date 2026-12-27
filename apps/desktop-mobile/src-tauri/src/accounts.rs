@@ -334,6 +334,98 @@ fn save(dir: &Path, reg: &Registry) -> Result<(), AccountError> {
     std::fs::rename(&tmp, dir.join(REGISTRY)).map_err(io)
 }
 
+// ---- moving from the website version to the Microsoft Store version ----
+
+#[cfg(any(windows, test))]
+#[derive(Debug)]
+pub enum CopyError {
+    /// The other version has a profile open.
+    InUse,
+    Failed(String),
+}
+
+#[cfg(any(windows, test))]
+impl From<std::io::Error> for CopyError {
+    fn from(e: std::io::Error) -> Self {
+        // ERROR_SHARING_VIOLATION
+        if cfg!(windows) && e.raw_os_error() == Some(32) {
+            CopyError::InUse
+        } else {
+            CopyError::Failed(e.to_string())
+        }
+    }
+}
+
+/// Opens a file so that nobody can write to it meanwhile, or fails when somebody can already.
+#[cfg(any(windows, test))]
+fn open_still(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(1); // FILE_SHARE_READ
+    }
+    options.open(path)
+}
+
+/// Copies one profile's database, and the choice of backup folder. Sign-ins, sync keys and
+/// assistant access stay behind: two apps acting as one device would overwrite each other
+/// online. A database without them is the same as one whose sync was disconnected.
+#[cfg(any(windows, test))]
+fn copy_profile(from: &Path, to: &Path) -> Result<(), CopyError> {
+    let not_there = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+    let copy = |name: &str| match open_still(&from.join(name)) {
+        Ok(mut source) => {
+            let mut target = std::fs::File::create(to.join(name))?;
+            std::io::copy(&mut source, &mut target)?;
+            target.sync_all()?;
+            Ok(Some(source))
+        }
+        // Left by a try that was cut off, it would not belong to this copy.
+        Err(e) if not_there(&e) => match std::fs::remove_file(to.join(name)) {
+            Err(e) if !not_there(&e) => Err(CopyError::from(e)),
+            _ => Ok(None),
+        },
+        Err(e) => Err(CopyError::from(e)),
+    };
+    std::fs::create_dir_all(to)?;
+    // Held until the write-ahead log is copied as well, so the two belong together.
+    let _database = copy("azu.sqlite")?;
+    copy("azu.sqlite-wal")?;
+    copy(crate::backup::FOLDER_MARK)?;
+    Ok(())
+}
+
+/// Copies the profiles in `from` to `to`, which must have none. False: nothing to copy, or `to`
+/// is in use already. `from` is only read. The account list is written last, so a copy that was
+/// cut off starts over.
+#[cfg(any(windows, test))]
+pub fn copy_profiles(from: &Path, to: &Path) -> Result<bool, CopyError> {
+    if to.join(REGISTRY).exists() {
+        return Ok(false);
+    }
+    let bytes = match std::fs::read(from.join(REGISTRY)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e.into()),
+    };
+    let failed = |e: AccountError| CopyError::Failed(e.message);
+    let mut reg: Registry = serde_json::from_slice(&bytes)
+        .map_err(|_| CopyError::Failed("The account list is damaged.".into()))?;
+    migrate(&mut reg).map_err(failed)?;
+    reg.accounts.retain(|a| !a.importing);
+    if reg.accounts.is_empty() {
+        return Ok(false);
+    }
+    for a in &reg.accounts {
+        let dir = checked_dir(a).map_err(failed)?;
+        copy_profile(&from.join(dir), &to.join(dir))?;
+    }
+    save(to, &reg).map_err(failed)?;
+    Ok(true)
+}
+
 fn open_session(
     root: &Path,
     a: &Account,
@@ -1371,6 +1463,52 @@ mod tests {
         assert!(checked_dir(&a).is_ok());
         a.dir = "../../elsewhere".into();
         assert!(checked_dir(&a).is_err());
+    }
+
+    #[test]
+    fn website_profiles_are_copied_once_without_their_sign_ins() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (from, to) = (tmp.path().join("website"), tmp.path().join("store"));
+        assert!(!copy_profiles(&from, &to).unwrap());
+
+        let mut second = account(Some("secret1"));
+        second.id = "00000000000000000000000000000002".into();
+        second.dir = format!("accounts/{}", second.id);
+        let mut cut_off = account(None);
+        cut_off.id = "00000000000000000000000000000003".into();
+        cut_off.dir = format!("accounts/{}", cut_off.id);
+        cut_off.importing = true;
+        let dir = second.dir.clone();
+        std::fs::create_dir_all(from.join(&dir)).unwrap();
+        std::fs::write(from.join("azu.sqlite"), b"first").unwrap();
+        std::fs::write(from.join("azu.sqlite-wal"), b"log").unwrap();
+        std::fs::write(from.join("cloud-sync.sealed"), b"key").unwrap();
+        std::fs::write(from.join(&dir).join("azu.sqlite"), b"second").unwrap();
+        let reg = Registry {
+            version: REGISTRY_VERSION,
+            last_used: Some(second.id.clone()),
+            accounts: vec![account(None), second, cut_off],
+        };
+        save(&from, &reg).unwrap();
+        // What a copy that was cut off may have left.
+        std::fs::create_dir_all(to.join(&dir)).unwrap();
+        std::fs::write(to.join(&dir).join("azu.sqlite-wal"), b"old").unwrap();
+
+        assert!(copy_profiles(&from, &to).unwrap());
+        assert_eq!(std::fs::read(to.join("azu.sqlite")).unwrap(), b"first");
+        assert_eq!(std::fs::read(to.join("azu.sqlite-wal")).unwrap(), b"log");
+        assert!(!to.join("cloud-sync.sealed").exists());
+        let copied = to.join(&dir);
+        assert_eq!(std::fs::read(copied.join("azu.sqlite")).unwrap(), b"second");
+        assert!(!copied.join("azu.sqlite-wal").exists());
+        let got = load(&to).unwrap();
+        assert_eq!(got.accounts.len(), 2);
+        assert_eq!(got.last_used, reg.last_used);
+
+        // From now on the two are apart.
+        std::fs::write(from.join("azu.sqlite"), b"later").unwrap();
+        assert!(!copy_profiles(&from, &to).unwrap());
+        assert_eq!(std::fs::read(to.join("azu.sqlite")).unwrap(), b"first");
     }
 
     #[test]

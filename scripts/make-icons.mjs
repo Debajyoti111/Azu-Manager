@@ -297,6 +297,22 @@ try {
   });
   writeFileSync(join(icons, 'icon.ico'), Buffer.concat([head, ...frames.map((f) => f.data)]));
 
+  // The Microsoft Store package. Windows picks a size, and `unplated` puts no square behind it.
+  const msix = at('msix/Assets');
+  mkdirSync(msix, { recursive: true });
+  writeFileSync(join(msix, 'StoreLogo.png'), png('logo.svg', 50));
+  writeFileSync(join(msix, 'StoreLogo.scale-200.png'), png('logo.svg', 100));
+  writeFileSync(join(msix, 'Square150x150Logo.png'), png('logo.svg', 150));
+  writeFileSync(join(msix, 'Square150x150Logo.scale-200.png'), png('logo.svg', 300));
+  writeFileSync(join(msix, 'Square44x44Logo.png'), png('logo.svg', 44));
+  writeFileSync(join(msix, 'Square44x44Logo.scale-200.png'), png('logo.svg', 88));
+  for (const size of [16, 24, 32, 48, 256])
+    for (const form of ['', '_altform-unplated', '_altform-lightunplated'])
+      writeFileSync(
+        join(msix, `Square44x44Logo.targetsize-${size}${form}.png`),
+        png(size <= 32 ? 'logo-small.svg' : 'logo.svg', size),
+      );
+
   // Beside the name in the app, at 36 px on screens up to four times as dense.
   writeFileSync(at('packages/ui/src/logo.png'), png('logo.svg', 144));
 

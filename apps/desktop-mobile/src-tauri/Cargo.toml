@@ -46,6 +46,8 @@ tauri-plugin-dialog = "2"
 [target.'cfg(windows)'.dependencies]
 # Assistant access (docs/AGENT_ACCESS.md) is a Windows feature.
 azu-agents = { path = "crates/azu-agents" }
+# Only the Microsoft Store version turns it on (src/store_edition.rs).
+tauri-plugin-single-instance = "2"
 # Scheduled toasts for reminders (DESIGN.md §8.1, Phase 2) and the AUMID registration they need.
 windows = { version = "0.62", features = [
   "Data_Xml_Dom",
@@ -53,7 +55,9 @@ windows = { version = "0.62", features = [
   "Foundation_Collections",
   "Win32_Foundation",
   "Win32_Security_Cryptography",
+  "Win32_Storage_Packaging_Appx",
   "UI_Notifications",
+  "Win32_System_Com",
   "Win32_System_Registry",
   # The system browser for the Google sign-in.
   "Win32_UI_Shell",

@@ -4,7 +4,8 @@
 //! COM activator or background process is needed.
 //!
 //! An unpackaged app may raise toasts only under an app user model ID that is registered in
-//! HKCU\Software\Classes\AppUserModelId; `register_aumid` writes that key at start-up.
+//! HKCU\Software\Classes\AppUserModelId; `register_aumid` writes that key at start-up. The
+//! Microsoft Store version is a package, which has an ID of its own and may use no other.
 
 use serde::Deserialize;
 
@@ -136,7 +137,28 @@ mod imp {
     }
 
     fn notifier() -> Result<ToastNotifier, ToastError> {
+        if crate::store_edition::family_name().is_some() {
+            return ToastNotificationManager::CreateToastNotifier().map_err(err);
+        }
+        website_notifier()
+    }
+
+    fn website_notifier() -> Result<ToastNotifier, ToastError> {
         ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID)).map_err(err)
+    }
+
+    fn clear(notifier: &ToastNotifier) -> Result<(), ToastError> {
+        for old in notifier.GetScheduledToastNotifications().map_err(err)? {
+            notifier.RemoveFromSchedule(&old).map_err(err)?;
+        }
+        Ok(())
+    }
+
+    /// After its profiles moved here, the website version's waiting reminders would ring too.
+    pub fn clear_website_reminders() {
+        if let Err(e) = website_notifier().and_then(|n| clear(&n)) {
+            eprintln!("the website version's reminders stay: {e:?}");
+        }
     }
 
     /// Unix ms to a WinRT DateTime (100 ns ticks since 1601-01-01).
@@ -153,9 +175,7 @@ mod imp {
     /// Replaces every scheduled toast with the given window.
     pub fn set_window(entries: &[ToastEntry], now_ms: i64) -> Result<(), ToastError> {
         let notifier = notifier()?;
-        for old in notifier.GetScheduledToastNotifications().map_err(err)? {
-            notifier.RemoveFromSchedule(&old).map_err(err)?;
-        }
+        clear(&notifier)?;
         // Windows refuses times in the past; a just-missed entry is left to the next window.
         for e in entries.iter().filter(|e| e.fire_at_utc > now_ms + 1_000) {
             let doc = XmlDocument::new().map_err(err)?;
@@ -191,7 +211,7 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::register_aumid;
+pub use imp::{clear_website_reminders, register_aumid};
 
 #[tauri::command]
 pub async fn win_reminders_set(entries: Vec<ToastEntry>) -> Result<(), ToastError> {

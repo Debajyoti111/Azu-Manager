@@ -169,7 +169,7 @@ fn record_backup<R: Runtime>(app: &AppHandle<R>) -> Result<(), FileError> {
 }
 
 /// Written when a backup folder is set; on desktop it holds the folder's path.
-const FOLDER_MARK: &str = "backup-folder";
+pub(crate) const FOLDER_MARK: &str = "backup-folder";
 
 /// Where backups go: Android's system pickers through the Kotlin plugin.
 #[cfg(mobile)]

@@ -164,6 +164,11 @@ fn same_profile(open: Profile, checked: &str) -> Result<Profile, AgentError> {
 }
 
 fn exe_path() -> Result<String, AgentError> {
+    if let Some(family) = crate::store_edition::family_name() {
+        return crate::store_edition::alias_path(family)
+            .map(|p| p.display().to_string())
+            .map_err(|e| error("io", e.message()));
+    }
     std::env::current_exe()
         .map(|p| p.display().to_string())
         .map_err(|e| error("io", e.to_string()))
