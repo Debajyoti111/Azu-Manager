@@ -843,6 +843,7 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs_wf ON workflow_runs(workflow_id, ra
 **Sync and backup.**
 - The parts of files are immutable. The cloud outbox names them, and their bytes are added when a batch is sent. Downloads come in pages of a few megabytes, and parts go into the database at once instead of into memory. Over Wi-Fi each side asks only for the parts it lacks.
 - **Mixed versions.** A device on beta 9 cannot read the new rows: its download waits until it is updated, then catches up, and its own changes still arrive. Merging over Wi-Fi needs both devices on beta 10. Beta 10 restores older backups; beta 9 refuses a beta 10 backup.
+- **First use.** Since beta 20 the app records since when someone has used it: at every start, `keepFirstUse` takes the earliest time shown by the data, by an earlier record, or by the device (`azu.firstUse`, shared by its profiles). No screen shows it. It is a row of `xp_awards` worth 0 XP, so it is in backups and in both kinds of sync, and versions before beta 20 pass it on unchanged. It is lost when the app or its data is removed and nothing comes back from a backup or a sync. It is not proof: a wrong clock or edited data changes it, but never to before December 2026.
 
 ---
 

@@ -8,6 +8,7 @@ export {
   type MigrationTarget,
 } from './migrate.js';
 export { SqliteStore, ensureDeviceState } from './repositories/sqlite-store.js';
+export { EARLIEST_FIRST_USE, keepFirstUse } from './repositories/first-use.js';
 export { loadToday, TODAY_SQL } from './repositories/today.js';
 export { purgeDeleted, purgeFiles, TRASH_RETENTION_MS } from './repositories/purge.js';
 export {
@@ -56,8 +57,10 @@ export {
   storeChunks,
   syncCounts,
   dataSummary,
+  hasContent,
   applyRemoteChanges,
   markSent,
+  NOT_FIRST_USE,
   pendingChanges,
   syncOnce,
   type SyncChange,

@@ -10,6 +10,7 @@ import {
   cloudPayload,
   cloudPendingCount,
   cloudSnapshot,
+  hasContent,
   nextCloudBatch,
   parseCloudPayload,
   requestCloudFullUpload,
@@ -358,7 +359,7 @@ export function createCloudSync(deps: {
     upTo: number,
   ): Promise<void> {
     const edited = (await changelogTop(db)) > upTo;
-    const empty = !theirs.some((b) => b.changes.length > 0);
+    const empty = !hasContent(theirs);
     const start = edited || empty ? 'merge' : 'use_cloud';
     await startCloudSync(db, deviceId, start, [...theirs, ...own], deps.nowUtc());
   }
@@ -622,7 +623,7 @@ export function createCloudSync(deps: {
     const own = choice === 'keep_this' ? [] : leftovers;
     const upToNow = await changelogTop(db);
     if (takeTheirs) {
-      if (!theirs.some((b) => b.changes.length > 0))
+      if (!hasContent(theirs))
         return {
           ok: false,
           code: 'invalid',
