@@ -122,7 +122,7 @@ async function open(app, id) {
     if (state.current !== id) return false;
     return evaluate(
       app,
-      `[...document.querySelectorAll('button')].find((b) => /^(Skip|Done)$/.test(b.innerText))?.click();
+      `[...document.querySelectorAll('button')].find((b) => /^(Skip|Next|Not now|Done)$/.test(b.innerText))?.click();
        !!document.querySelector('nav')`,
     );
   });
