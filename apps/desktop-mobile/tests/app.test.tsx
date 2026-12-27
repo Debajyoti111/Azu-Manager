@@ -39,12 +39,14 @@ describe('Phase 1 screens on the real api', () => {
     expect(screen.getByText('20 / 100 XP today')).toBeTruthy();
   });
 
-  it('keeps a finished task in its place and announces the daily sweep', async () => {
+  it('keeps a finished task in its place and announces the sweep and the level it brings', async () => {
     await boot();
     await quickAdd('Water plants today');
     fireEvent.click(await screen.findByRole('button', { name: 'Mark Water plants done' }));
-    await screen.findByText('Daily sweep!');
-    expect(screen.getByRole('button', { name: 'Mark Water plants not done' })).toBeTruthy();
+    const unlock = within(await screen.findByRole('dialog', { name: 'Pip' }));
+    expect(unlock.getByText('Daily sweep')).toBeTruthy();
+    fireEvent.click(unlock.getByRole('button', { name: 'Later' }));
+    expect(await screen.findByRole('button', { name: 'Mark Water plants not done' })).toBeTruthy();
   });
 
   it('ticks a habit off from the Habits tab, and back', async () => {
@@ -264,6 +266,8 @@ describe('Phase 1 screens on the real api', () => {
 
     await quickAdd('Water plants today');
     fireEvent.click(await screen.findByRole('button', { name: 'Mark Water plants done' }));
+    // The first cleared day is also the second level.
+    fireEvent.click(await screen.findByRole('button', { name: 'Later' }));
     const banner = await screen.findByRole('note');
     expect(within(banner).getByText('No backup yet')).toBeTruthy();
 

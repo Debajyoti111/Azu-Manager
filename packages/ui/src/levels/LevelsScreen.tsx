@@ -1,10 +1,10 @@
 import type { CSSProperties } from 'react';
 import {
+  AVATARS,
   daysToLevel,
-  FREE_LIMITS,
-  LAST_LOOK_LEVEL,
+  FRAMES,
+  looksBetween,
   MAX_LEVEL,
-  REWARD_LEVELS,
   XP,
   xpForLevel,
   type StatsView,
@@ -16,13 +16,16 @@ import { Loading, ProgressBar, Screen } from '../components/Screen.js';
 import { useData } from '../context.js';
 import { plural } from '../dates.js';
 import { useNav } from '../navigation.js';
-import { usePlus } from '../plus/use-plus.js';
 import { LevelGem } from './LevelGem.js';
 import { levelShare, rankName, RANKS } from './ranks.js';
-import { useLimited, useUnlocks, type Unlocked } from './use-unlocks.js';
 
-const LAST_REWARD = REWARD_LEVELS[2];
 const DAILY = String(XP.dailyCap);
+/** An easy day: two habits, and the sweep they make. */
+const EASY = 2 * XP.occurrence + XP.dailySweep;
+
+const FIRST_MOVING = Math.min(
+  ...[...AVATARS, ...FRAMES].filter((l) => l.moves).map((l) => l.level),
+);
 
 const WAYS: readonly { icon: IconName; text: string; xp: number }[] = [
   { icon: 'today', text: 'Finish a task', xp: XP.onceTask },
@@ -90,7 +93,6 @@ function Now({ stats }: { readonly stats: StatsView }) {
 }
 
 function Today({ stats }: { readonly stats: StatsView }) {
-  const limited = useLimited();
   const { xpToday, totalXp, level } = stats;
   const left = Math.max(0, XP.dailyCap - xpToday);
   return (
@@ -101,25 +103,17 @@ function Today({ stats }: { readonly stats: StatsView }) {
       </Dial>
       <div>
         <h2>{left === 0 ? 'Daily goal reached' : `${String(left)} XP to today’s goal`}</h2>
-        {level < LAST_REWARD ? (
-          <p>
-            Reach {DAILY} XP every day and you go from level 1 to level {LAST_REWARD} in{' '}
-            <strong>{plural(daysToLevel(0, LAST_REWARD), 'day')}</strong>.
-            {totalXp > 0 && ` You are ${plural(daysToLevel(totalXp, LAST_REWARD), 'day')} away.`}
-          </p>
-        ) : level < LAST_LOOK_LEVEL ? (
-          <p>
-            Level {LAST_LOOK_LEVEL} is{' '}
-            <strong>{plural(daysToLevel(totalXp, LAST_LOOK_LEVEL), 'day')}</strong> away
-            {limited && ', with an animated avatar and frame'}.
-          </p>
-        ) : (
-          <p>
-            {level === MAX_LEVEL
-              ? 'You have reached every level.'
-              : `You have earned every reward. Level ${String(MAX_LEVEL)} is the end of the road.`}
-          </p>
-        )}
+        <p>
+          {level === MAX_LEVEL ? (
+            'You have reached every level.'
+          ) : (
+            <>
+              Level {MAX_LEVEL} is <strong>{plural(daysToLevel(totalXp, MAX_LEVEL), 'day')}</strong>{' '}
+              away at {DAILY} XP a day. Two habits a day get you there in{' '}
+              {plural(Math.ceil((xpForLevel(MAX_LEVEL) - totalXp) / EASY), 'day')}.
+            </>
+          )}
+        </p>
       </div>
     </section>
   );
@@ -127,20 +121,14 @@ function Today({ stats }: { readonly stats: StatsView }) {
 
 function Rewards({ stats }: { readonly stats: StatsView }) {
   const nav = useNav();
-  const plus = usePlus();
-  const { limited, between } = useUnlocks();
   const { totalXp, level } = stats;
   const nextStop = RANKS.find((r) => r.level > level)?.level;
   return (
     <section className="azu-levels-road" aria-labelledby="azu-rewards">
-      <h2 id="azu-rewards">{limited ? 'Rewards' : 'Ranks'}</h2>
-      {!limited && (
-        <p className="azu-muted">
-          {plus
-            ? 'With Plus every project, diary, avatar and frame is open already. Your level still earns you each rank.'
-            : 'This version has no limits, so everything is open and your rank is what you earn. In the free Android app from Google Play, levels unlock projects, diaries, avatars and frames. Sync takes your level along.'}
-        </p>
-      )}
+      <h2 id="azu-rewards">Rewards</h2>
+      <p className="azu-muted">
+        A new avatar or frame every two or three levels, animated ones from level {FIRST_MOVING}.
+      </p>
       <ol>
         {RANKS.map((r, i) => {
           const reached = level >= r.level;
@@ -148,9 +136,7 @@ function Rewards({ stats }: { readonly stats: StatsView }) {
           // The stretch of road below this stop, lit as far as the person has come.
           const start = xpForLevel(r.level);
           const lit = after ? (totalXp - start) / (xpForLevel(after.level) - start) : 0;
-          const here = between(r.level - 1, r.level);
-          // Champion's own avatar and frame stand at its stop, the others on the way to it.
-          const onTheWay = after ? between(r.level, after.level - 1) : null;
+          const onTheWay = after ? after.level - 1 : r.level;
           return (
             <li
               key={r.level}
@@ -167,26 +153,7 @@ function Rewards({ stats }: { readonly stats: StatsView }) {
                       ? 'Reached'
                       : `${plural(daysToLevel(totalXp, r.level), 'day')} at ${DAILY} XP a day`}
                 </p>
-                {r.level === 1 && limited && (
-                  <p>
-                    {plural(FREE_LIMITS.projects, 'project')}, {String(FREE_LIMITS.diaries)} diary
-                    and 3 avatars
-                  </p>
-                )}
-                {here.room.length > 0 && (
-                  <ul className="azu-levels-room">
-                    {here.room.map((u) => (
-                      <li key={u.title}>
-                        <Icon name={u.icon} />
-                        <span>
-                          <strong>{u.title}</strong>
-                          <span className="azu-muted">{u.text}</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {r.level > 1 && <LooksRow unlocked={here} level={level} />}
+                <LooksRow from={r.level - 1} to={r.level} level={level} />
                 {reached && r.level > 1 && (
                   <button
                     type="button"
@@ -199,7 +166,7 @@ function Rewards({ stats }: { readonly stats: StatsView }) {
                     See it again
                   </button>
                 )}
-                {onTheWay && <LooksRow unlocked={onTheWay} level={level} />}
+                <LooksRow from={r.level} to={onTheWay} level={level} />
               </div>
             </li>
           );
@@ -209,18 +176,32 @@ function Rewards({ stats }: { readonly stats: StatsView }) {
   );
 }
 
-/** The avatars and frames of a stretch of road, in the order they unlock. */
-function LooksRow({ unlocked, level }: { readonly unlocked: Unlocked; readonly level: number }) {
+/** What the levels above `from`, up to and with `to`, unlock, in that order. */
+function LooksRow({
+  from,
+  to,
+  level,
+}: {
+  readonly from: number;
+  readonly to: number;
+  readonly level: number;
+}) {
   const nav = useNav();
   const looks = [
-    ...unlocked.avatars.map((look) => ({ look, pref: { kind: 'preset', id: look.id } as const })),
-    ...unlocked.frames.map((look) => ({ look, pref: { kind: 'none', frame: look.id } as const })),
-  ].sort((a, b) => (a.look.level ?? 0) - (b.look.level ?? 0));
+    ...looksBetween(AVATARS, from, to).map((look) => ({
+      look,
+      pref: { kind: 'preset', id: look.id } as const,
+    })),
+    ...looksBetween(FRAMES, from, to).map((look) => ({
+      look,
+      pref: { kind: 'none', frame: look.id } as const,
+    })),
+  ].sort((a, b) => a.look.level - b.look.level);
   if (looks.length === 0) return null;
   return (
     <ul className="azu-levels-looks">
       {looks.map(({ look, pref }) => {
-        const has = (look.level ?? 0) <= level;
+        const has = look.level <= level;
         return (
           <li key={look.id}>
             <button

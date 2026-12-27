@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useData } from '../context.js';
 import { levelShare } from '../levels/ranks.js';
 import { useNav } from '../navigation.js';
+import { TipButton } from '../tips/tips.js';
 import { AccountMenu } from './AccountMenu.js';
 import { Avatar, useAvatar } from './Avatar.js';
 import { Dial } from './Dial.js';
@@ -22,6 +23,7 @@ export function TabHeader({
         <h1>{title}</h1>
         {subtitle && <p className="azu-muted">{subtitle}</p>}
       </div>
+      <TipButton place="head" />
       {actions}
       <LevelBadge />
     </header>

@@ -6,6 +6,7 @@ import {
   TaskService,
   unwrap,
   weekdayMaskFromDays,
+  xpForLevel,
   type CivilDate,
   type IanaTimezone,
   type Project,
@@ -163,8 +164,9 @@ describe('loadInbox and loadStats', () => {
     const stats = await loadStats(env.db, today);
     expect(stats.xpToday).toBeGreaterThan(0);
     expect(stats.totalXp).toBe(stats.xpToday);
-    expect(stats.level).toBe(1);
-    expect(stats.xpIntoLevel).toBe(stats.totalXp);
+    // The task and the daily sweep are enough for the second level.
+    expect(stats.level).toBe(2);
+    expect(stats.xpIntoLevel).toBe(stats.totalXp - xpForLevel(2));
   });
 
   it('counts a day up to the cap, whatever order its tasks were done and undone in', async () => {

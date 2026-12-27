@@ -14,7 +14,7 @@ interface Bit {
 }
 
 const GRAVITY = 900;
-const TONES = ['--azu-accent', '--azu-accent-2', '--azu-plus-fill', '--azu-text'];
+const TONES = ['--azu-accent', '--azu-accent-2', '--azu-gold-fill', '--azu-text'];
 
 /**
  * Confetti over the whole screen, on one canvas so that hundreds of pieces cost one layer.

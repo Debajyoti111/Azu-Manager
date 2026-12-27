@@ -430,10 +430,6 @@ export default function RichEditor(props: RichEditorProps) {
     const fits = makeRoom();
     const ink: InkDesk = {
       handwriting: api.handwriting,
-      refusal: () =>
-        (api.plus?.view().limits.handwritingToText ?? true)
-          ? null
-          : 'Turning handwriting into text comes with Questline Plus.',
       tools: () => inkTools.current,
       open: (next) => {
         const last = pad.current;

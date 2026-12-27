@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DeviceInfo, ReminderAccess } from '../api.js';
 import { useApp } from '../context.js';
 import { batteryTipFor, testerReportText } from '../onboarding.js';
-import { SITE } from '../site.js';
+import { legalPage } from '../site.js';
 
 /** "Reminders not arriving?" (§8.1.1 item 6): what the phone allows, and where to fix it. */
 export function RemindersHelp() {
@@ -80,7 +80,7 @@ export function About({ version }: { readonly version: string }) {
   const { api } = useApp();
   const [error, setError] = useState<string | null>(null);
   const page = (name: 'privacy' | 'terms') => () => {
-    void api.openLink(`${SITE}/${name}.html`).then((r) => {
+    void api.openLink(legalPage(name, api.tips)).then((r) => {
       setError(r.ok ? null : r.message);
     });
   };
@@ -92,7 +92,7 @@ export function About({ version }: { readonly version: string }) {
       <p className="azu-muted">
         Questline {version}. What you write stays on this device unless you turn on sync.
       </p>
-      <div className="azu-plus-links">
+      <div className="azu-links">
         <button type="button" className="azu-text-button" onClick={page('privacy')}>
           Privacy policy
         </button>

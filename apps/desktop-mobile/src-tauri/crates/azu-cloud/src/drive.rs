@@ -16,7 +16,6 @@ pub const SCOPE: &str = "https://www.googleapis.com/auth/drive.appdata";
 /// Largest file read back. Our own uploads stay under `cloud_sync::MAX_PLAIN` plus overhead.
 const MAX_BLOB: u64 = 5 << 20;
 const MAX_JSON: u64 = 2 << 20;
-const MAX_RECEIPT: u64 = 16 << 10;
 const MAX_PAGES: usize = 200;
 
 /// Where the access token comes from: a refresh token on Windows, Play services on Android.
@@ -96,23 +95,6 @@ struct FileEntry {
 pub struct Account {
     pub id: String,
     pub email: String,
-}
-
-/// Questline Plus receipts, kept outside every profile (docs/PLUS.md). A pretend one has its own
-/// tag, so an app that only takes real ones never even reads it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Receipt {
-    Play,
-    Test,
-}
-
-impl Receipt {
-    fn as_str(self) -> &'static str {
-        match self {
-            Receipt::Play => "play",
-            Receipt::Test => "test",
-        }
-    }
 }
 
 /// Usernames go into file names and queries; this is the alphabet the app allows for them.
@@ -345,40 +327,6 @@ impl<T: TokenSource> DriveStore<T> {
             Err(CloudError::Protocol(m)) if m == "status 404" => Ok(()),
             other => other.map(|_| ()),
         }
-    }
-
-    /// The newest receipt of this kind that a phone left here.
-    pub fn receipt(&self, kind: Receipt, cancel: &Cancel) -> Result<Option<Vec<u8>>, CloudError> {
-        match self.entries(&has("azuR", kind.as_str()), cancel)?.last() {
-            Some(f) => self.download(&f.id, MAX_RECEIPT, cancel).map(Some),
-            None => Ok(None),
-        }
-    }
-
-    /// Leaves `body` as the only receipt of this kind, or none.
-    pub fn set_receipt(
-        &self,
-        kind: Receipt,
-        body: Option<&[u8]>,
-        cancel: &Cancel,
-    ) -> Result<(), CloudError> {
-        let old = self.entries(&has("azuR", kind.as_str()), cancel)?;
-        // The new one first: a cut-off change must not take Plus away.
-        if let Some(body) = body {
-            if body.len() as u64 > MAX_RECEIPT {
-                return Err(CloudError::Protocol("receipt too large".into()));
-            }
-            let metadata = serde_json::json!({
-                "name": format!("questline-plus.{}", kind.as_str()),
-                "parents": ["appDataFolder"],
-                "appProperties": { "azuR": kind.as_str() },
-            });
-            self.upload_file(&metadata, body, cancel)?;
-        }
-        for f in old {
-            self.delete_file(&f.id, cancel)?;
-        }
-        Ok(())
     }
 
     /// The signed-in person, as Drive knows them.
@@ -758,28 +706,6 @@ mod tests {
         assert!(pulled.problems.is_empty());
         s.wipe().unwrap();
         assert!(state.lock().unwrap().files.is_empty());
-    }
-
-    #[test]
-    fn a_receipt_is_replaced_removed_and_kept_apart_from_sync() {
-        let (origin, state) = fake_drive();
-        let store = DriveStore::at(Tokens::new(&["t"]), &origin);
-        let c = Cancel::default();
-        store.put(&id(1), b"synced", &c).unwrap();
-        assert_eq!(store.receipt(Receipt::Play, &c).unwrap(), None);
-        store.set_receipt(Receipt::Test, Some(b"t"), &c).unwrap();
-        assert_eq!(store.receipt(Receipt::Play, &c).unwrap(), None);
-        store.set_receipt(Receipt::Play, Some(b"one"), &c).unwrap();
-        store.set_receipt(Receipt::Play, Some(b"two"), &c).unwrap();
-        let read = |kind| store.receipt(kind, &c).unwrap();
-        assert_eq!(read(Receipt::Play).as_deref(), Some(&b"two"[..]));
-        assert_eq!(state.lock().unwrap().files.len(), 3);
-        store.set_receipt(Receipt::Play, None, &c).unwrap();
-        assert_eq!(read(Receipt::Play), None);
-        assert_eq!(read(Receipt::Test).as_deref(), Some(&b"t"[..]));
-        assert_eq!(store.devices(P, &c).unwrap(), [A]);
-        let large = vec![0; MAX_RECEIPT as usize + 1];
-        assert!(store.set_receipt(Receipt::Play, Some(&large), &c).is_err());
     }
 
     #[test]

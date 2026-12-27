@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type SyntheticEvent } from 'react';
-import { PLUS_LIMITS, XP } from '@azu/core';
+import { XP } from '@azu/core';
 import type { ProfilePatch } from '../api.js';
 import { nicknameProblem, passwordProblem } from '../account-rules.js';
 import { useApp, useData } from '../context.js';
@@ -15,13 +15,11 @@ import { CloudSection } from '../sync/CloudSection.js';
 import { AgentSection } from '../agents/AgentSection.js';
 import { DeveloperSection } from '../sync/DeveloperSection.js';
 import { SET_PASSWORD_ID } from '../sync/PasswordFirst.js';
-import { useLimits } from '../plus/use-plus.js';
-import { PlusLinkSection } from '../plus/PlusLink.js';
-import { PlusCard, PlusTryOutSection } from '../plus/PlusSection.js';
 import { SyncSection } from '../sync/SyncSection.js';
 import { RecoveryKeySetup } from '../sync/parts.js';
 import { DeleteProfile } from '../components/DeleteProfile.js';
 import { About, RemindersHelp, TesterReport } from './HelpSections.js';
+import { TipCard } from '../tips/tips.js';
 
 /**
  * Profile (§11.2): picture, level, backups, reminders help, tester report, about. A tab in the
@@ -101,7 +99,7 @@ export function ProgressScreen({
           </div>
         </section>
       )}
-      <PlusCard />
+      <TipCard />
       <div className="azu-settings">
         <AccountSection />
       </div>
@@ -126,7 +124,6 @@ export function ProgressScreen({
       <div className="azu-settings">
         <h2 className="azu-settings-heading">Settings</h2>
         <AppearanceSection />
-        <PlusLinkSection />
         <BackupSection />
         <SyncSection />
         <CloudSection />
@@ -134,21 +131,15 @@ export function ProgressScreen({
         <RemindersHelp />
         <TesterReport version={version} />
         <About version={version} />
-        <PlusTryOutSection />
         <DeveloperSection />
       </div>
     </>,
   );
 }
 
-/** The year's records; on the free version, what Plus adds here. */
+/** The year's records. */
 function Records({ days }: { readonly days: Parameters<typeof records>[0] }) {
   const { today } = useApp().api.quickAddContext();
-  const { historyDays } = useLimits();
-  if (historyDays < PLUS_LIMITS.historyDays)
-    return (
-      <p className="azu-muted">Plus shows your whole year, your longest run and your best day.</p>
-    );
   const found = records(days);
   if (!found) return null;
   const { run, best } = found;

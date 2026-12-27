@@ -14,14 +14,8 @@ import {
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
 import { parseWallTime, unwrap, type Attachment } from '@azu/core';
-import {
-  createAzuApi,
-  createPlusFromPhone,
-  memoryPrefs,
-  type AgentNative,
-  type CloudWire,
-  type Plus,
-} from '@azu/app-shell';
+import { createAzuApi, memoryPrefs, type AgentNative, type CloudWire } from '@azu/app-shell';
+import type { AvatarPref, TipWay } from '@azu/ui';
 
 const MIGRATIONS = join(
   import.meta.dirname,
@@ -33,25 +27,6 @@ const MIGRATIONS = join(
   'src',
   'migrations',
 );
-
-/** A store version for Windows, for someone who has not brought Plus from a phone. */
-export function freeWindows(): Plus {
-  const none = () => Promise.resolve({ play: null, test: null });
-  const nothing = () => Promise.resolve();
-  return createPlusFromPhone({
-    account: {
-      status: () => Promise.resolve({ available: true, account: null }),
-      connect: none,
-      read: none,
-      write: nothing,
-      forget: nothing,
-      cancel: nothing,
-    },
-    licenseKey: 'a key',
-    prefs: memoryPrefs(),
-    nowUtc: () => Date.parse('2026-12-09T09:00:00Z'),
-  });
-}
 
 /** The stored bytes of a file, or null while parts of it are missing. */
 export async function storedBytes(
@@ -68,15 +43,20 @@ export async function testApi(
   {
     onboarded = true,
     seed = 7,
-    plus,
     agents,
     cloud,
+    tips,
+    avatar,
+    prefs = {},
   }: {
     onboarded?: boolean;
     seed?: number;
-    plus?: Plus;
     agents?: AgentNative;
     cloud?: CloudWire;
+    tips?: TipWay;
+    /** What the open profile wears. */
+    avatar?: AvatarPref;
+    prefs?: Record<string, string>;
   } = {},
 ) {
   const raw = new DatabaseSync(':memory:');
@@ -136,8 +116,27 @@ export async function testApi(
     dateOrder: 'DMY',
     dayStartsAt: () => unwrap(parseWallTime('00:00')),
     onRemindersMayChange: (taskIds) => reminderChanges.push([...taskIds]),
-    prefs: memoryPrefs(onboarded ? { 'azu.onboarded': '1' } : {}),
-    ...(plus ? { plus } : {}),
+    prefs: memoryPrefs({
+      ...(onboarded ? { 'azu.onboarded': '1', 'azu.onboarded.local': '1' } : {}),
+      ...prefs,
+    }),
+    ...(tips ? { tips } : {}),
+    ...(avatar
+      ? {
+          account: {
+            profile: {
+              id: 'local',
+              username: 'me',
+              nickname: 'Me',
+              avatar,
+              style: 'neon',
+              hasPassword: false,
+              profileId: 'local',
+              hasRecoveryKey: false,
+            },
+          },
+        }
+      : {}),
     ...(agents ? { agents } : {}),
     ...(cloud ? { cloud } : {}),
   });

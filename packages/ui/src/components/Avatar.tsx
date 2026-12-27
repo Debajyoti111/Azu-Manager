@@ -324,17 +324,15 @@ export function PhotoButton({
 /** The first picture, in account set-up. Everything else is on the avatars screen (LooksScreen). */
 export function PictureChooser({
   value,
-  allLooks,
   onChange,
 }: {
   readonly value: AvatarPref;
-  readonly allLooks: boolean;
   readonly onChange: (next: AvatarPref) => void;
 }) {
   return (
     <>
       <ul className="azu-avatar-grid" aria-label="Characters">
-        {AVATARS.filter((a) => mayWear(a, 1, { allLooks })).map((a) => (
+        {AVATARS.filter((a) => mayWear(a, 1)).map((a) => (
           <li key={a.id}>
             <button
               type="button"
@@ -352,12 +350,10 @@ export function PictureChooser({
         ))}
       </ul>
       <div className="azu-inline">
-        {allLooks && (
-          <PhotoButton
-            label={value.kind === 'image' ? 'Change photo' : 'Upload photo'}
-            onChange={onChange}
-          />
-        )}
+        <PhotoButton
+          label={value.kind === 'image' ? 'Change photo' : 'Upload photo'}
+          onChange={onChange}
+        />
         {value.kind === 'image' && <Avatar pref={value} size="md" />}
         {value.kind !== 'none' && (
           <button

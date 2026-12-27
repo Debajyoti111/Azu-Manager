@@ -367,54 +367,6 @@
           "markdownDescription": "Denies the open_notification_settings command without any pre-configured scope."
         },
         {
-          "description": "Enables the plus_buy command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-plus-buy",
-          "markdownDescription": "Enables the plus_buy command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the plus_buy command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-plus-buy",
-          "markdownDescription": "Denies the plus_buy command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the plus_owned command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-plus-owned",
-          "markdownDescription": "Enables the plus_owned command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the plus_owned command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-plus-owned",
-          "markdownDescription": "Denies the plus_owned command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the plus_price command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-plus-price",
-          "markdownDescription": "Enables the plus_price command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the plus_price command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-plus-price",
-          "markdownDescription": "Denies the plus_price command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the plus_redeem command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-plus-redeem",
-          "markdownDescription": "Enables the plus_redeem command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the plus_redeem command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-plus-redeem",
-          "markdownDescription": "Denies the plus_redeem command without any pre-configured scope."
-        },
-        {
           "description": "Enables the prepare_handwriting command without any pre-configured scope.",
           "type": "string",
           "const": "allow-prepare-handwriting",
@@ -499,10 +451,34 @@
           "markdownDescription": "Denies the take_pending_events command without any pre-configured scope."
         },
         {
-          "description": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting and Questline Plus.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-plus-price`\n- `allow-plus-owned`\n- `allow-plus-buy`\n- `allow-plus-redeem`",
+          "description": "Enables the tip_give command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tip-give",
+          "markdownDescription": "Enables the tip_give command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tip_give command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tip-give",
+          "markdownDescription": "Denies the tip_give command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tip_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tip-list",
+          "markdownDescription": "Enables the tip_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tip_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tip-list",
+          "markdownDescription": "Denies the tip_list command without any pre-configured scope."
+        },
+        {
+          "description": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting and tips.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-tip-list`\n- `allow-tip-give`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting and Questline Plus.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-plus-price`\n- `allow-plus-owned`\n- `allow-plus-buy`\n- `allow-plus-redeem`"
+          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting and tips.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-tip-list`\n- `allow-tip-give`"
         }
       ]
     }

@@ -186,7 +186,7 @@ export const FRAMES: Readonly<Record<string, ReactNode>> = {
       <path d="M60 100l9 9-9 10-9-10z" fill="#5ef2ff" stroke="#3a1160" strokeWidth="2.5" />
     </>
   ),
-  // ---- Moving: level 50, then the ones that come with Plus. ----
+  // ---- Moving: the ones of the later levels. ----
   orbit: (
     <>
       {ring(48, '#2a1a6b', 5)}

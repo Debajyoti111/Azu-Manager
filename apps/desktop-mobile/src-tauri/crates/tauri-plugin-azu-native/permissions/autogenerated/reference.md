@@ -1,6 +1,6 @@
 ## Default Permission
 
-Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting and Questline Plus.
+Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting and tips.
 
 #### This default permission set includes the following:
 
@@ -17,10 +17,8 @@ Reminder window, pending events, the permission/settings screens, device info, t
 - `allow-scan-qr`
 - `allow-prepare-handwriting`
 - `allow-read-handwriting`
-- `allow-plus-price`
-- `allow-plus-owned`
-- `allow-plus-buy`
-- `allow-plus-redeem`
+- `allow-tip-list`
+- `allow-tip-give`
 
 ## Permission Table
 
@@ -183,110 +181,6 @@ Enables the open_notification_settings command without any pre-configured scope.
 <td>
 
 Denies the open_notification_settings command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`azu-native:allow-plus-buy`
-
-</td>
-<td>
-
-Enables the plus_buy command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`azu-native:deny-plus-buy`
-
-</td>
-<td>
-
-Denies the plus_buy command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`azu-native:allow-plus-owned`
-
-</td>
-<td>
-
-Enables the plus_owned command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`azu-native:deny-plus-owned`
-
-</td>
-<td>
-
-Denies the plus_owned command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`azu-native:allow-plus-price`
-
-</td>
-<td>
-
-Enables the plus_price command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`azu-native:deny-plus-price`
-
-</td>
-<td>
-
-Denies the plus_price command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`azu-native:allow-plus-redeem`
-
-</td>
-<td>
-
-Enables the plus_redeem command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`azu-native:deny-plus-redeem`
-
-</td>
-<td>
-
-Denies the plus_redeem command without any pre-configured scope.
 
 </td>
 </tr>
@@ -469,6 +363,58 @@ Enables the take_pending_events command without any pre-configured scope.
 <td>
 
 Denies the take_pending_events command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-tip-give`
+
+</td>
+<td>
+
+Enables the tip_give command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-tip-give`
+
+</td>
+<td>
+
+Denies the tip_give command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-tip-list`
+
+</td>
+<td>
+
+Enables the tip_list command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-tip-list`
+
+</td>
+<td>
+
+Denies the tip_list command without any pre-configured scope.
 
 </td>
 </tr>

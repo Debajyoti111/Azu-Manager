@@ -2,7 +2,6 @@ package app.azu.nativebridge
 
 import android.Manifest
 import android.accounts.Account
-import android.accounts.AccountManager
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
@@ -32,7 +31,6 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.common.AccountPicker
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
@@ -91,12 +89,8 @@ class HandwritingArgs {
 }
 
 @InvokeArg
-class PlusArgs {
-  /** A gift code to redeem. */
-  var code: String? = null
-
-  /** Buy at the price of the level reward. */
-  var levelReward: Boolean = false
+class TipArgs {
+  lateinit var id: String
 }
 
 @InvokeArg
@@ -355,49 +349,25 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  // ---- Questline Plus (docs/PLUS.md) ----
+  // ---- Tips (docs/GOOGLE_PLAY.md) ----
 
-  private val billing by lazy { Billing(ctx) }
+  private val tips by lazy { Tips(ctx) }
 
   @Command
-  fun plusPrice(invoke: Invoke) = billing.price { found ->
+  fun tipList(invoke: Invoke) = tips.list { found ->
     found.fold(
-      { p -> invoke.resolve(JSObject().put("price", p.full).apply { p.levelReward?.let { put("levelReward", it) } }) },
-      { e -> rejectBilling(invoke, e) },
+      { all -> invoke.resolve(JSObject().put("tips", JSONArray(all.map { JSObject().put("id", it.id).put("price", it.price) }))) },
+      { e -> rejectTip(invoke, e) },
     )
   }
 
   @Command
-  fun plusOwned(invoke: Invoke) = billing.owned { answer ->
-    answer.fold(
-      { o -> invoke.resolve(JSObject().put("owned", o.owned).put("pending", o.pending).apply { o.receipt?.let { put("receipt", it) } }) },
-      { e -> rejectBilling(invoke, e) },
-    )
+  fun tipGive(invoke: Invoke) = tips.give(activity, invoke.parseArgs(TipArgs::class.java).id) { r ->
+    r.fold({ outcome -> invoke.resolve(JSObject().put("outcome", outcome)) }, { e -> rejectTip(invoke, e) })
   }
 
-  @Command
-  fun plusBuy(invoke: Invoke) = billing.buy(activity, invoke.parseArgs(PlusArgs::class.java).levelReward) { r ->
-    r.fold({ outcome -> invoke.resolve(JSObject().put("outcome", outcome)) }, { e -> rejectBilling(invoke, e) })
-  }
-
-  @Command
-  fun plusRedeem(invoke: Invoke) {
-    val code = invoke.parseArgs(PlusArgs::class.java).code.orEmpty()
-    if (code.length !in 1..64) return invoke.reject("not a code", "invalid")
-    openPlay(invoke, Uri.parse("https://play.google.com/redeem").buildUpon().appendQueryParameter("code", code).build())
-  }
-
-  private fun openPlay(invoke: Invoke, page: Uri) {
-    try {
-      activity.startActivity(Intent(Intent.ACTION_VIEW, page))
-      invoke.resolve()
-    } catch (e: android.content.ActivityNotFoundException) {
-      invoke.reject("Google Play is not on this device", "unavailable")
-    }
-  }
-
-  private fun rejectBilling(invoke: Invoke, e: Throwable) =
-    invoke.reject(e.message, (e as? Billing.Failure)?.code ?: "store")
+  private fun rejectTip(invoke: Invoke, e: Throwable) =
+    invoke.reject(e.message, (e as? Tips.Failure)?.code ?: "store")
 
   // ---- Documents and the backup folder (called from Rust only) ----
 
@@ -533,29 +503,6 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
       }
       .addOnFailureListener { e -> rejectAuth(invoke, e) }
-  }
-
-  /** Always shows the chooser: the account that bought Plus need not be the one that syncs. */
-  @Command
-  fun pickGoogleAccount(invoke: Invoke) {
-    val options = AccountPicker.AccountChooserOptions.Builder()
-      .setAllowableAccountsTypes(listOf("com.google"))
-      .setAlwaysShowAccountPicker(true)
-      .build()
-    try {
-      startActivityForResult(invoke, AccountPicker.newChooseAccountIntent(options), "googleAccountResult")
-    } catch (e: android.content.ActivityNotFoundException) {
-      invoke.reject("Google Play services are missing", "unauthorized")
-    }
-  }
-
-  @ActivityCallback
-  private fun googleAccountResult(invoke: Invoke, result: ActivityResult) {
-    val name = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-    if (result.resultCode != Activity.RESULT_OK || name.isNullOrEmpty()) {
-      return invoke.reject("no account was chosen", "cancelled")
-    }
-    invoke.resolve(JSObject().put("account", name))
   }
 
   @ActivityCallback

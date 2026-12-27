@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { MAX_LEVEL, PLUS_DISCOUNT } from '@azu/core';
+import { AVATARS, FRAMES, looksBetween, MAX_LEVEL } from '@azu/core';
 import type { AvatarPref } from '../api.js';
 import { Avatar, useAvatar } from '../components/Avatar.js';
 import { Burst } from '../components/Burst.js';
 import { Also, Shockwaves } from '../components/Celebration.js';
-import { Icon } from '../components/Icon.js';
 import { useApp } from '../context.js';
 import { motionAllowed } from '../effects.js';
 import { buzz } from '../haptics.js';
 import { useNav } from '../navigation.js';
 import { LevelGem } from './LevelGem.js';
 import { rankAt, rankName, RANKS } from './ranks.js';
-import { useUnlocks } from './use-unlocks.js';
 
 /** How long the lock shakes before it breaks open; azu.css has the same time. */
 const CHARGE_MS = 1100;
@@ -42,8 +40,8 @@ export function UnlockScreen({
   // What was worn when the screen opened, so that the prize keeps its face once it is put on.
   const [before] = useState(worn);
   const [error, setError] = useState<string | null>(null);
-  const { between } = useUnlocks();
-  const { room, avatars, frames } = between(from, to);
+  const avatars = looksBetween(AVATARS, from, to);
+  const frames = looksBetween(FRAMES, from, to);
   const avatar = avatars.at(-1);
   const frame = frames.at(-1);
   const ranked = rankAt(to) > rankAt(from);
@@ -60,12 +58,6 @@ export function UnlockScreen({
   const look: AvatarPref = ring === undefined ? picture : { ...picture, frame: ring };
   const looks = [...avatars, ...frames];
   const cards: Card[] = [
-    ...room.map((u) => ({
-      key: u.title,
-      art: <Icon name={u.icon} />,
-      title: u.title,
-      text: u.text,
-    })),
     // On its own a new look is on the stage already.
     ...(ranked || looks.length > 1
       ? [
@@ -103,7 +95,7 @@ export function UnlockScreen({
         aim={stage}
         pieces={ranked ? 220 : 150}
         gatherMs={motionAllowed() ? CHARGE_MS : 0}
-        rounds={ranked ? (to >= PLUS_DISCOUNT.level ? 7 : 4) : 2}
+        rounds={ranked ? (rankAt(to) >= 3 ? 7 : 4) : 2}
       />
       <span className="azu-unlock-flash" aria-hidden="true" />
       <div ref={stage} className="azu-unlock-stage" aria-hidden="true">
@@ -168,18 +160,7 @@ export function UnlockScreen({
             </>
           ) : (
             <button ref={go} type="button" className="azu-button" onClick={nav.close}>
-              {cards.length > 0 ? 'Collect' : 'Continue'}
-            </button>
-          )}
-          {room.some((u) => u.icon === 'star') && (
-            <button
-              type="button"
-              className="azu-text-button"
-              onClick={() => {
-                nav.replace({ kind: 'plus' });
-              }}
-            >
-              See Questline Plus
+              Continue
             </button>
           )}
         </div>

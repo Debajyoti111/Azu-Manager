@@ -73,16 +73,19 @@ export function dailySweepXp(dueHabits: number, doneHabits: number): number {
 export const countedXp = (date: CivilDate, earned: number): number =>
   compareDates(date, XP.dailyCapFrom) >= 0 ? Math.min(earned, XP.dailyCap) : earned;
 
-export const MAX_LEVEL = 100;
+export const MAX_LEVEL = 70;
 
-/** The pace the curve is drawn through: at the daily cap, level 10 in 7 days and 30 in 45. */
-const PACE = { from: { level: 10, days: 7 }, to: { level: 30, days: 45 } } as const;
-const STEEPNESS =
-  Math.log(PACE.to.days / PACE.from.days) / Math.log((PACE.to.level - 1) / (PACE.from.level - 1));
+/**
+ * The pace: 90 days at the daily cap to the highest level, or five months of two habits a day
+ * (60 XP). The exponent keeps the first levels quick, and keeps every level at or below what it
+ * cost on the curve before (level 10 at 700 XP, 30 at 4500), so nobody goes down a level.
+ */
+const DAYS_TO_MAX = 90;
+const STEEPNESS = 1.5;
 
 /** The total XP at which a level starts. Every level costs at least as much as the one before. */
 export const xpForLevel = (level: number): number =>
-  Math.round(XP.dailyCap * PACE.from.days * ((level - 1) / (PACE.from.level - 1)) ** STEEPNESS);
+  Math.round(XP.dailyCap * DAYS_TO_MAX * ((level - 1) / (MAX_LEVEL - 1)) ** STEEPNESS);
 
 /** Levels are derived, never stored, so the curve can be retuned freely. */
 export function levelFor(totalXp: number): number {

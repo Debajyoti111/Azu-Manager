@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountProfile } from '../api.js';
 import { useApp } from '../context.js';
 import { useNav } from '../navigation.js';
-import { useLimits } from '../plus/use-plus.js';
 import { Avatar } from './Avatar.js';
 import { Icon } from './Icon.js';
 
@@ -30,11 +29,9 @@ export function AccountMenu({
 }) {
   const { api } = useApp();
   const nav = useNav();
-  const { profiles } = useLimits();
   const me = api.profile();
   const [open, setOpen] = useState(false);
   const [others, setOthers] = useState<readonly AccountProfile[]>([]);
-  const full = 1 + others.length >= profiles;
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -136,15 +133,13 @@ export function AccountMenu({
               role="menuitem"
               className="azu-menu-item"
               onClick={choose(() => {
-                if (full) nav.open({ kind: 'plus' });
-                else api.accounts?.switchAccount();
+                api.accounts?.switchAccount();
               })}
             >
               <span className="azu-menu-icon" aria-hidden="true">
                 +
               </span>
               Add account
-              {full && <span className="azu-plus-tag">Plus</span>}
             </button>
           )}
           <hr className="azu-menu-rule" />
