@@ -30,8 +30,6 @@ export function AccountGate({
   accounts,
   initialAvatar = { kind: 'none' },
   intro = false,
-  allStyles = true,
-  allLooks = true,
   startWith,
   onOpen,
 }: {
@@ -39,10 +37,6 @@ export function AccountGate({
   readonly startWith?: string;
   /** The installed apps' opening animation, when this is the first screen. */
   readonly intro?: boolean;
-  /** False leaves new accounts on the free style, without asking. */
-  readonly allStyles?: boolean;
-  /** False offers new accounts the first avatars only, and no photo. */
-  readonly allLooks?: boolean;
   readonly accounts: AccountsApi;
   /** A picture chosen before accounts existed, offered to the first account. */
   readonly initialAvatar?: AvatarPref;
@@ -87,7 +81,6 @@ export function AccountGate({
         {view.kind === 'list' && (
           <AccountList
             state={view.state}
-            full={view.state.accounts.length >= (accounts.profileLimit?.() ?? Infinity)}
             onPick={(account) => {
               applyStyle(account.style);
               if (account.hasPassword) {
@@ -169,8 +162,6 @@ export function AccountGate({
         )}
         {view.kind === 'create' && (
           <CreateAccount
-            allStyles={allStyles}
-            allLooks={allLooks}
             state={view.state}
             accounts={accounts}
             initialAvatar={view.state.accounts.length === 0 ? initialAvatar : { kind: 'none' }}
@@ -192,14 +183,11 @@ export function AccountGate({
 
 function AccountList({
   state,
-  full,
   onPick,
   onAdd,
   onImport,
 }: {
   readonly state: AccountsState;
-  /** The plan holds no more profiles. */
-  readonly full: boolean;
   readonly onPick: (a: AccountProfile) => void;
   readonly onAdd: () => void;
   readonly onImport?: () => void;
@@ -234,22 +222,13 @@ function AccountList({
           </li>
         ))}
       </ul>
-      {full ? (
-        <p className="azu-muted">
-          The free version has one profile. With Questline Plus you can add more. Open your profile
-          to see it.
-        </p>
-      ) : (
-        <>
-          <button type="button" className="azu-outline-button" onClick={onAdd}>
-            Add account
-          </button>
-          {onImport && (
-            <button type="button" className="azu-text-button" onClick={onImport}>
-              Import existing profile
-            </button>
-          )}
-        </>
+      <button type="button" className="azu-outline-button" onClick={onAdd}>
+        Add account
+      </button>
+      {onImport && (
+        <button type="button" className="azu-text-button" onClick={onImport}>
+          Import existing profile
+        </button>
       )}
     </>
   );
@@ -430,13 +409,9 @@ function CreateAccount({
   state,
   accounts,
   initialAvatar,
-  allStyles,
-  allLooks,
   onCreated,
   onCancel,
 }: {
-  readonly allStyles: boolean;
-  readonly allLooks: boolean;
   readonly state: AccountsState;
   readonly accounts: AccountsApi;
   readonly initialAvatar: AvatarPref;
@@ -444,7 +419,7 @@ function CreateAccount({
   readonly onCancel?: () => void;
 }) {
   const steps: Step[] = [
-    ...(allStyles ? ['style' as const] : []),
+    'style',
     'name',
     'picture',
     ...(accounts.passwords ? ['lock' as const] : []),
@@ -593,11 +568,10 @@ function CreateAccount({
         <>
           <h1>Pick a picture</h1>
           <p className="azu-muted">
-            {allLooks
-              ? 'A character, your own photo, or none.'
-              : 'Start with one of these three. Levels unlock more avatars and frames as you go. Your own photo comes with Questline Plus.'}
+            One of these three, your own photo, or none. Levels unlock more avatars and frames as
+            you go.
           </p>
-          <PictureChooser value={avatar} allLooks={allLooks} onChange={setAvatar} />
+          <PictureChooser value={avatar} onChange={setAvatar} />
         </>
       )}
       {step === 'lock' && (

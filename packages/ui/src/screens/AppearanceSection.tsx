@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ThemeMode, ThemePref, UiStyle } from '../api.js';
 import { useApp } from '../context.js';
-import { PlusAsk } from '../plus/PlusAsk.js';
-import { useLimits } from '../plus/use-plus.js';
 
 const MODES: readonly { mode: ThemeMode; label: string }[] = [
   { mode: 'system', label: 'System' },
@@ -42,8 +40,6 @@ export function AppearanceSection() {
   const { api, refresh } = useApp();
   const [theme, setTheme] = useState<ThemePref>(() => api.theme());
   const style = api.profile().style;
-  const { allStyles } = useLimits();
-  const [asked, setAsked] = useState(false);
   const choose = (t: ThemePref) => {
     setTheme(t);
     api.setTheme(t);
@@ -62,9 +58,6 @@ export function AppearanceSection() {
               type="button"
               aria-pressed={style === s.style}
               onClick={() => {
-                const locked = !allStyles && s.style !== 'neon' && s.style !== style;
-                setAsked(locked);
-                if (locked) return;
                 applyStyle(s.style);
                 void api.updateProfile({ style: s.style }).then(refresh);
               }}
@@ -73,7 +66,6 @@ export function AppearanceSection() {
             </button>
           ))}
         </div>
-        {asked && !allStyles && <PlusAsk what="style" />}
         <div className="azu-segmented" role="group" aria-label="Theme">
           {MODES.map(({ mode, label }) => (
             <button

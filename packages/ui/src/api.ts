@@ -1,5 +1,3 @@
-import { PLUS_LIMITS } from '@azu/core';
-import { fileSize } from './dates.js';
 import type {
   Attachment,
   AttachmentOwner,
@@ -16,8 +14,6 @@ import type {
   NewReminder,
   NewTask,
   Project,
-  PlanLimits,
-  PlusState,
   ProjectDraft,
   ProjectEdit,
   ProjectLink,
@@ -143,8 +139,6 @@ export interface AccountsState {
 /** The device's accounts (§10.2): the Rust side on Android and Windows, the page on the web. */
 export interface AccountsApi {
   state(): Promise<AccountsState>;
-  /** How many profiles the plan holds on this device; absent where there is no limit. */
-  profileLimit?(): number;
   /** Creates the account and opens it. */
   create(input: NewAccount): Promise<AccountResult>;
   open(id: string, password: string | null): Promise<AccountResult>;
@@ -535,73 +529,38 @@ export interface HandwritingApi {
   ): Promise<readonly string[]>;
 }
 
-export interface PlusView {
-  /** False where nothing is limited or advertised, as in a beta for Android. */
-  readonly selling: boolean;
-  readonly state: PlusState;
-  readonly limits: PlanLimits;
-  /** A payment the store is still waiting for, such as cash or a slow bank. */
-  readonly pending: boolean;
-  /** Pretend purchases: no money moves. */
-  readonly pretend: boolean;
-  /** Plus is bought in the Android app and only turned on here (Windows). */
-  readonly fromPhone: boolean;
-  /**
-   * The Google account that takes Plus from the phone to Windows, once one is chosen. Null while
-   * it is unknown, and in builds without Google sign-in.
-   */
-  readonly link: { readonly account: string | null } | null;
-}
-
-/** What Plus costs, as the store shows it to this person; never written in the app. */
-export interface PlusPrice {
-  readonly full: string;
-  /** The price from `PLUS_DISCOUNT.level` on; null where the store has no such offer. */
-  readonly levelReward: string | null;
-}
-
-export type PlusBought = 'bought' | 'pending' | 'cancelled';
-
-/** Questline Plus through the device's store. */
-export interface PlusApi {
-  view(): PlusView;
-  subscribe(listener: () => void): () => void;
-  price(): Promise<ValueResult<PlusPrice>>;
-  /**
-   * Opens the store's payment sheet. Plus is paid once and kept for life. `levelReward` asks for
-   * the lower price of `PLUS_DISCOUNT`; the caller checks the level.
-   */
-  buy(levelReward: boolean): Promise<ValueResult<PlusBought>>;
-  /** Asks the store again what this person has. True when that is Plus. */
-  restore(): Promise<ValueResult<boolean>>;
-  /** Opens the store with a gift code filled in. */
-  redeem(code: string): Promise<AccountResult>;
-  /** Taking Plus from the phone to Windows. Separate from online sync. */
-  readonly link?: PlusLinkApi | undefined;
-  /** Trying Plus out with pretend purchases; only in the Experimental build. */
-  readonly tryOut?: PlusTryOut | undefined;
+/** One of the tips on sale, at the price the store shows this person. */
+export interface Tip {
+  readonly id: string;
+  readonly price: string;
 }
 
 /**
- * The phone leaves its receipt in a Google account; Windows signs in to the same one and finds
- * it. True in an answer: the phone sent Plus, or Windows has it now.
+ * How a tip is given. The Google Play build has to take tips through Google Play, and may not lead
+ * to any other way to pay.
  */
-export interface PlusLinkApi {
-  /** Asks for the Google account. On Windows that happens in the browser. */
-  connect(): Promise<ValueResult<boolean>>;
-  /** The same with the account already chosen. */
-  again(): Promise<ValueResult<boolean>>;
-  /** Forgets the account. Plus ends on this PC, or on every PC when done on the phone. */
-  disconnect(): Promise<AccountResult>;
-  /** Stops a `connect` that waits for the person. */
-  cancel(): void;
-}
+export type TipWay =
+  | {
+      readonly kind: 'store';
+      /** Empty while the store has none on sale. */
+      list(): Promise<ValueResult<readonly Tip[]>>;
+      /** Opens the store's payment sheet. */
+      give(id: string): Promise<ValueResult<'given' | 'pending' | 'cancelled'>>;
+    }
+  /** On the website. */
+  | { readonly kind: 'page' };
 
-export interface PlusTryOut {
-  readonly on: boolean;
-  set(on: boolean): void;
-  /** Pretends to be someone: new and free, just refunded, or refunded a while ago. */
-  become(who: 'free' | 'ended' | 'lapsed'): void;
+/** Optional tips for the developer. They unlock nothing. */
+export interface TipsApi {
+  readonly way: TipWay;
+  /**
+   * Whether to show the reminder now. The first comes a day after the app was first opened, then
+   * one a month at most, and none after a tip. True counts as this month's.
+   */
+  reminder(): boolean;
+  dismissReminder(): void;
+  /** The person says that they tipped; the app cannot see tips given on the website. */
+  tipped(): void;
 }
 
 export interface TodayData {
@@ -752,6 +711,8 @@ export interface AzuApi {
   setDeveloperOptions(on: boolean): void;
   /** The open account: name, picture, style. */
   profile(): AccountProfile;
+  /** Ids of avatars and frames worn before the level that unlocks them; they stay wearable. */
+  keptLooks(): readonly string[];
   updateProfile(patch: ProfilePatch): Promise<AccountResult>;
   /** Sets (next), changes or removes (null) the open account's password. */
   setPassword(current: string | null, next: string | null): Promise<AccountResult>;
@@ -768,10 +729,10 @@ export interface AzuApi {
   readonly sync?: SyncSessionApi | undefined;
   /** Cloud sync for the open profile; absent on the web build. */
   readonly cloud?: CloudSyncApi | undefined;
+  /** Absent on the web. */
+  readonly tips?: TipsApi | undefined;
   /** Windows app only. */
   readonly agents?: AgentsApi | undefined;
-  /** Absent where nothing is limited. */
-  readonly plus?: PlusApi | undefined;
 }
 
 export function errorText(e: DomainError): string {
@@ -782,12 +743,6 @@ export function errorText(e: DomainError): string {
       return `That ${e.entity} no longer exists.`;
     case 'range_conflict':
       return e.conflicts.map((c) => c.reason).join(' ');
-    case 'plus_needed': {
-      if (e.what === 'fileBytes')
-        return `The free version holds ${fileSize(e.limit)} of files, and this does not fit. Questline Plus holds ${fileSize(PLUS_LIMITS.fileBytes)}.`;
-      const what = e.limit === 1 ? { projects: 'project', diaries: 'diary' }[e.what] : e.what;
-      return `The free version holds ${String(e.limit)} ${what} at your level. Questline Plus has no limit.`;
-    }
     case 'open_subtasks':
       return 'Finish its open steps first.';
   }

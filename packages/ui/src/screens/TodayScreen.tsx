@@ -23,6 +23,7 @@ import { useComplete } from '../components/complete.js';
 import { useToast } from '../components/UndoToast.js';
 import { daysSince, lastBackupText } from './BackupSection.js';
 import { CloudNotice } from '../sync/CloudNotice.js';
+import { TipReminder } from '../tips/tips.js';
 import { DayRail, QuestMap } from '../components/DayPicker.js';
 import { ALL, Lens, matchesLens, type LensValue } from '../components/Lens.js';
 
@@ -224,6 +225,7 @@ export function TodayScreen() {
           }
         />
         <CloudNotice />
+        {isToday && <TipReminder />}
         <div className="azu-rail-wrap">
           {!isToday && (
             <button

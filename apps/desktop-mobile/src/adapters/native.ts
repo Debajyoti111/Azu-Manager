@@ -1,7 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { FiringEvent } from '@azu/storage-sqlite';
-import type { DeviceApi, DeviceInfo, HandwritingApi, NotificationsApi, PlusBought } from '@azu/ui';
-import type { MirrorEntry, OutsidePort, PlusStore } from '@azu/app-shell';
+import type {
+  DeviceApi,
+  DeviceInfo,
+  HandwritingApi,
+  NotificationsApi,
+  Tip,
+  TipWay,
+  ValueResult,
+} from '@azu/ui';
+import type { MirrorEntry, OutsidePort } from '@azu/app-shell';
 
 export type { MirrorEntry } from '@azu/app-shell';
 
@@ -96,27 +104,35 @@ export const androidHandwriting: HandwritingApi = {
 
 const PLAY_MS = 20_000;
 
-/** Google Play's payments. `buy` waits for a person, so it has no time limit. */
-export const playStore: PlusStore = {
-  price: async () => {
-    const p = await within(
-      PLAY_MS,
-      invoke<{ price: string; levelReward?: string }>('plugin:azu-native|plus_price'),
-    );
-    return { full: p.price, levelReward: p.levelReward ?? null };
-  },
-  owned: () =>
-    within(
-      PLAY_MS,
-      invoke<{ owned: boolean; pending: boolean; receipt?: string }>(
-        'plugin:azu-native|plus_owned',
-      ),
+async function fromPlay<T>(call: Promise<T>): Promise<ValueResult<T>> {
+  try {
+    return { ok: true, value: await call };
+  } catch (e) {
+    const x = e as { code?: unknown; message?: unknown } | null;
+    const code = x?.message === 'timeout' ? 'offline' : typeof x?.code === 'string' ? x.code : '';
+    const message =
+      code === 'offline'
+        ? 'Google Play could not be reached. Check your connection and try again.'
+        : code === 'unavailable'
+          ? 'Google Play cannot take payments on this device. Check that you are signed in to the Play Store.'
+          : 'Google Play could not do that. Try again in a moment.';
+    return { ok: false, code, message };
+  }
+}
+
+/** Tips through Google Play. `give` waits for a person, so it has no time limit. */
+export const playTips: TipWay = {
+  kind: 'store',
+  list: () =>
+    fromPlay(
+      within(PLAY_MS, invoke<{ tips: Tip[] }>('plugin:azu-native|tip_list')).then((r) => r.tips),
     ),
-  buy: async (levelReward) =>
-    (await invoke<{ outcome: PlusBought }>('plugin:azu-native|plus_buy', { levelReward })).outcome,
-  redeem: async (code) => {
-    await invoke('plugin:azu-native|plus_redeem', { code });
-  },
+  give: (id) =>
+    fromPlay(
+      invoke<{ outcome: 'given' | 'pending' | 'cancelled' }>('plugin:azu-native|tip_give', {
+        id,
+      }).then((r) => r.outcome),
+    ),
 };
 
 /** Links open in the system browser; Rust reads a stored file itself and shows the picker. */

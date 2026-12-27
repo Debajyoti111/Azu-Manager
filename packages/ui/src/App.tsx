@@ -1,4 +1,5 @@
 import type { AzuApi } from './api.js';
+import { TipButton, TipSheet } from './tips/tips.js';
 import { AppProvider, useApp, useData } from './context.js';
 import { NavigationProvider, useNav, type Overlay, type Tab } from './navigation.js';
 import { ToastProvider } from './components/UndoToast.js';
@@ -26,7 +27,6 @@ import { levelShare } from './levels/ranks.js';
 import { LevelsScreen } from './levels/LevelsScreen.js';
 import { UnlockScreen } from './levels/UnlockScreen.js';
 import { LooksScreen } from './avatars/LooksScreen.js';
-import { PlusScreen } from './plus/PlusScreen.js';
 import { LinkSheet } from './projects/LinksTab.js';
 import { MilestoneSheet } from './projects/MilestoneSheet.js';
 import { ProjectScreen } from './projects/ProjectScreen.js';
@@ -124,10 +124,10 @@ function OverlayView({
       return <LevelsScreen />;
     case 'looks':
       return <LooksScreen />;
+    case 'tip':
+      return <TipSheet onClose={nav.close} />;
     case 'unlock':
       return <UnlockScreen from={overlay.from} to={overlay.to} also={overlay.also} />;
-    case 'plus':
-      return <PlusScreen />;
   }
 }
 
@@ -278,6 +278,7 @@ function TabBar({ covered }: { readonly covered: boolean }) {
         <span className="azu-fab-label">{add.label}</span>
       </button>
       {tabs.slice(2)}
+      <TipButton place="sidebar" />
       <ProfileMenuTab />
     </nav>
   );

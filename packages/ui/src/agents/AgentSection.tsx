@@ -2,8 +2,6 @@ import { useState, type SyntheticEvent } from 'react';
 import type { AgentLevel, AgentStatus, AgentsApi } from '../api.js';
 import { useConfirm } from '../components/Confirm.js';
 import { useApp, useData } from '../context.js';
-import { PlusAsk } from '../plus/PlusAsk.js';
-import { useLimits } from '../plus/use-plus.js';
 import { PasswordAsk } from '../sync/parts.js';
 import { claudeCodeCommand, claudeDesktopConfig } from './setup.js';
 
@@ -50,7 +48,6 @@ export function AgentSection() {
 function Agents({ agents }: { readonly agents: AgentsApi }) {
   const { api, refresh } = useApp();
   const confirm = useConfirm();
-  const { agentAccess } = useLimits();
   const loaded = useData(() => agents.status(), 'agents');
   const locked = api.profile().hasPassword;
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -131,7 +128,6 @@ function Agents({ agents }: { readonly agents: AgentsApi }) {
   );
 
   if (!status.enabled) {
-    if (!agentAccess) return <PlusAsk what="agents" />;
     return (
       <>
         <p className="azu-muted">
@@ -157,14 +153,10 @@ function Agents({ agents }: { readonly agents: AgentsApi }) {
 
   return (
     <>
-      {agentAccess ? (
-        <p className="azu-muted">
-          Assistants you connect can use this profile while Questline is open and unlocked. What
-          they read is sent to that assistant&apos;s provider.
-        </p>
-      ) : (
-        <PlusAsk what="agentsPaused" />
-      )}
+      <p className="azu-muted">
+        Assistants you connect can use this profile while Questline is open and unlocked. What they
+        read is sent to that assistant&apos;s provider.
+      </p>
       {status.problem && (
         <p className="azu-error" role="alert">
           {status.problem}
@@ -223,8 +215,7 @@ function Agents({ agents }: { readonly agents: AgentsApi }) {
           }}
         />
       ) : (
-        !asked &&
-        agentAccess && (
+        !asked && (
           <AddConnection
             first={status.connections.length === 0}
             busy={busy}

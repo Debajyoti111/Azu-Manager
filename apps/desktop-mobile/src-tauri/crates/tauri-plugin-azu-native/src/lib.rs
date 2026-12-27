@@ -123,23 +123,6 @@ impl<R: Runtime> AzuNative<R> {
             Err(_) => Err("timeout".into()),
         }
     }
-    /// Always asks which Google account to use; the answer is its address. Errors as above.
-    pub fn pick_google_account(&self) -> Result<String, String> {
-        use tauri::plugin::mobile::PluginInvokeError;
-        #[derive(Deserialize)]
-        struct Picked {
-            account: String,
-        }
-        self.handle
-            .run_mobile_plugin::<Picked>("pickGoogleAccount", ())
-            .map(|p| p.account)
-            .map_err(|e| match e {
-                PluginInvokeError::InvokeRejected(e) => {
-                    e.code.unwrap_or_else(|| "unauthorized".into())
-                }
-                _ => "unauthorized".into(),
-            })
-    }
     /// Drops a token Drive refused from Play services' cache.
     pub fn drive_clear_token(&self, token: &str) {
         let _ = self.handle.run_mobile_plugin::<serde_json::Value>(

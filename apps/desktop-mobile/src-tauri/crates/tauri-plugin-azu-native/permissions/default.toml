@@ -1,5 +1,5 @@
 [default]
-description = "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner and reading handwriting and Questline Plus."
+description = "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting and tips."
 permissions = [
   "allow-set-window",
   "allow-take-pending-events",
@@ -14,8 +14,6 @@ permissions = [
   "allow-scan-qr",
   "allow-prepare-handwriting",
   "allow-read-handwriting",
-  "allow-plus-price",
-  "allow-plus-owned",
-  "allow-plus-buy",
-  "allow-plus-redeem",
+  "allow-tip-list",
+  "allow-tip-give",
 ]

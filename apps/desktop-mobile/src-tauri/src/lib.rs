@@ -139,12 +139,14 @@ pub fn run() {
             app.manage(accounts::RegistryLock::default());
             app.manage(sync::SyncState::default());
             app.manage(cloud::CloudState::default());
-            app.manage(cloud::plus::PlusState::default());
             app.manage(backup::PendingRestore::default());
             // Not fatal: the profile list itself reports a damaged registry.
             if let Err(e) = accounts::drop_half_imported(app.handle()) {
                 eprintln!("a cut-off import was not removed: {}", e.message());
             }
+            // Betas 17 and 18 could keep a Google sign-in here, for Questline Plus on Windows. Nothing
+            // uses it any more. Not there is the usual case.
+            let _ = std::fs::remove_file(app.path().app_data_dir()?.join("plus-link.sealed"));
             #[cfg(windows)]
             app.manage(agents::AgentState::default());
             Ok(())
@@ -199,12 +201,6 @@ pub fn run() {
             cloud::cloud_backup_local,
             cloud::cloud_push,
             cloud::cloud_disconnect,
-            cloud::plus::plus_link_status,
-            cloud::plus::plus_link_connect,
-            cloud::plus::plus_link_read,
-            cloud::plus::plus_link_write,
-            cloud::plus::plus_link_forget,
-            cloud::plus::plus_link_cancel,
             files::open_link,
             files::save_attachment,
             files::spike_save_document,

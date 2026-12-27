@@ -1,0 +1,68 @@
+# Google Play
+
+Questline is free on every platform, with everything in it and nothing to unlock with money. The Google Play version is the same app as the one from the website. Two things differ, and one build switch, `AZU_GOOGLE_PLAY=1`, sets both:
+
+| | Website (GitHub, Questline) | Google Play |
+| :--- | :--- | :--- |
+| Command | `npm run android:release:apk` | `npm run android:release:play` |
+| Package name | `com.azulul.azu` | `com.azublaze.questline` |
+| A tip goes through | The tip box on the website, any amount | Google Play, $1, $5 or $10 |
+
+Google Play does not allow an app to lead people to another way to pay, directly or through a link to a page that does. So the Play version never opens the website's home page, and it opens the privacy policy and the terms with `?from=play`, which leaves out their links to the rest of the site. Keep it that way when you add a link to the app.
+
+## Tips
+
+A tip is a thank you. It unlocks nothing, and the app keeps nothing about it except, on the device, that there was one.
+
+- The **Tip** button is at the top of each tab on a phone and in the sidebar on a wide screen. There is also a card on Profile.
+- A small card on Today asks for a tip. It first shows when someone opens the app at least a day after the first time (or after the update that brought tips), then at most once every 30 days, and never again after a tip. The app cannot see tips given on the website, so the card has an **I already did** button. `packages/app-shell/src/tips.ts` holds these rules.
+- In the Play version all of this stays hidden until Google Play offers at least one of the products below. The app can therefore be published before payments are approved.
+
+## Set up Google Play (once)
+
+The store text, pictures and form answers are in [brand/google-play/listing.md](../brand/google-play/listing.md).
+
+1. In [Play Console](https://play.google.com/console), create the app. The first upload fixes the package name `com.azublaze.questline` for good.
+2. Push a version tag. The release run also makes `google-play-bundle`, an `.aab` file. To make only this file, open **Actions**, **Release**, **Run workflow**. Upload it to **Internal testing** and accept Play App Signing with a key made by Google.
+3. Google signs the Play version with its own key, so Google Drive sign-in needs one more Android OAuth client in Google Cloud, in the same project as the others: package `com.azublaze.questline`, with the SHA-1 of the **app signing key** shown in Play Console.
+4. Promote the same build to **Closed testing**. A new personal developer account needs at least 12 testers who stay opted in for [14 days in a row](https://support.google.com/googleplay/android-developer/answer/14151465) before it can apply for production.
+5. Tips need a payments profile that Google has verified. Once it is, create three **one-time products** and activate them. The ids must match exactly, and Google never lets you reuse or rename one:
+
+   | Product id | Price | Name |
+   | :--- | :--- | :--- |
+   | `questline_tip_1` | $1 | Small tip |
+   | `questline_tip_5` | $5 | Medium tip |
+   | `questline_tip_10` | $10 | Large tip |
+
+   People see the price in their own currency, as Google sets it. A tip can be given again, because the app marks it as used right away. No new app version is needed when the products go live.
+
+**Two keys.** The key in the GitHub secrets signs what you upload (the upload key). Google's key signs what people install. If the upload key is lost, Google can reset it, but the GitHub betas can then never be updated again. Keep a copy of the `.jks` file and its passwords outside this computer.
+
+**Moving from a GitHub beta.** The Play version has its own package name, so a phone treats it as another app and installs it beside the beta. In the beta, make a backup (Profile, **Backups**) and save it outside the app. Install from Google Play, create a profile, restore the backup and check it. Then uninstall the beta, or every reminder rings twice. Drive sync finds the same online copy from both, because they share one Google Cloud project.
+
+**Try a tip without paying.** In Play Console open **Settings**, **License testing**, and add your own Gmail address. On a phone signed in with that address, Google's payment sheet offers a "Test card, always approves". Nothing is charged.
+
+## Levels and what they unlock
+
+A day counts for 100 XP at most. The XP to reach level `l` is `9000 × ((l − 1) / 69)^1.5`, and 70 is the highest level.
+
+| Level | 10 | 20 | 30 | 50 | 70 |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Days at 100 XP a day | 5 | 13 | 25 | 54 | 90 |
+| Days at 60 XP a day, such as two habits and a cleared day | 8 | 22 | 41 | 90 | 150 |
+
+Every version unlocks the same avatars and frames at the same levels, so synced devices agree. The still ones come up to level 40 and the animated ones from 42 to 70. The list is in `packages/core/src/engines/looks-engine.ts`. What someone already wore when levels began to count stays theirs, also after they take it off.
+
+The same art as separate files is in `brand/avatars/`. After changing a drawing, run `node scripts/export-avatars.mjs`.
+
+## What Questline Plus left behind
+
+Betas 14 to 18 had a paid tier, Questline Plus, that was never on sale. Its settings on a device are ignored. Betas 17 and 18 could save a receipt in the app's hidden Google Drive folder; nothing reads it now, and it does no harm there.
+
+## Where the code is
+
+- `packages/app-shell/src/tips.ts`: when to ask for a tip.
+- `packages/ui/src/tips/`: the button, the card, the reminder and the tip sheet.
+- `apps/desktop-mobile/android-plugin/.../Tips.kt`: Google Play Billing.
+- `packages/core/src/engines/gamification-engine.ts`: the daily XP cap and the level curve.
+- `packages/core/src/engines/looks-engine.ts`: avatars and frames, and the level of each.

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-tip-give"
+description = "Enables the tip_give command without any pre-configured scope."
+commands.allow = ["tip_give"]
+
+[[permission]]
+identifier = "deny-tip-give"
+description = "Denies the tip_give command without any pre-configured scope."
+commands.deny = ["tip_give"]

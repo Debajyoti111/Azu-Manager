@@ -32,8 +32,8 @@ android {
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         // The Google Play build has its own name. The GitHub betas keep the first one, or they
-        // could not update. Neither can ever change. See docs/PLUS.md.
-        val forPlay = !System.getenv("AZU_PLAY_LICENSE_KEY").isNullOrEmpty()
+        // could not update. Neither can ever change. See docs/GOOGLE_PLAY.md.
+        val forPlay = System.getenv("AZU_GOOGLE_PLAY") == "1"
         applicationId = if (forPlay) "com.azublaze.questline" else "com.azulul.azu"
         minSdk = 29
         targetSdk = 36

@@ -6,16 +6,12 @@ import '@azu/ui/azu.css';
 import './opening.css';
 import {
   createAzuApi,
-  createPlus,
-  createPlusFromPhone,
   createReminderSync,
   cryptoIds,
   defaultDayStartsAt,
-  limitProfiles,
   localeDateOrder,
   savedTheme,
   systemClock,
-  type Plus,
   type PrefsPort,
 } from '@azu/app-shell';
 import { tauriExecutor } from './adapters/tauri-executor.js';
@@ -25,14 +21,13 @@ import {
   androidNotifications,
   native,
   nativeOutside,
-  playStore,
+  playTips,
 } from './adapters/native.js';
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 import { invoke } from '@tauri-apps/api/core';
 import { PICK_FLAG, tauriAccounts } from './adapters/accounts.js';
 import { tauriCloud } from './adapters/cloud.js';
-import { tauriPlusAccount } from './adapters/plus-account.js';
 import { tauriLanSync } from './adapters/lan-sync.js';
 import { tauriAgents } from './adapters/agents.js';
 
@@ -75,12 +70,10 @@ async function start(): Promise<void> {
       root.render(
         <StrictMode>
           <AccountGate
-            accounts={accounts}
+            accounts={tauriAccounts}
             initialAvatar={earlierAvatar()}
             {...(target ? { startWith: target.id } : {})}
             intro={!pick}
-            allStyles={plus?.view().limits.allStyles ?? true}
-            allLooks={plus?.view().limits.allLooks ?? true}
             onOpen={() => {
               boot(false).catch(failed);
             }}
@@ -94,30 +87,6 @@ async function start(): Promise<void> {
 }
 
 const android = /Android/i.test(navigator.userAgent);
-/**
- * One for the whole app: Plus belongs to the person's Google account, not to a profile. It is
- * bought on the phone; Windows finds it in the Google account the person signs in with. The
- * downloads from the website have no Plus at all: everything is open there.
- */
-const plus: Plus | undefined = !(__PLAY_LICENSE_KEY__ || __EXPERIMENTAL__)
-  ? undefined
-  : android
-    ? createPlus({
-        store: playStore,
-        selling: __PLAY_LICENSE_KEY__ !== '',
-        account: tauriPlusAccount,
-        prefs: webviewPrefs,
-        nowUtc: () => systemClock.nowUtcMs(),
-      })
-    : createPlusFromPhone({
-        account: tauriPlusAccount,
-        licenseKey: __PLAY_LICENSE_KEY__,
-        prefs: webviewPrefs,
-        nowUtc: () => systemClock.nowUtcMs(),
-      });
-
-const accounts = plus ? limitProfiles(tauriAccounts, plus) : tauriAccounts;
-
 /** The picture from before accounts existed (kept in local storage then). */
 function earlierAvatar(): AvatarPref {
   try {
@@ -146,9 +115,6 @@ async function boot(intro: boolean): Promise<void> {
   const sync = () => {
     void reminders.request();
   };
-  if (plus) void plus.refresh();
-  // Betas 17 and older could sign in to try Plus out. Nothing here could sign out again.
-  else void tauriPlusAccount.forget().catch(() => undefined);
   const api = createAzuApi({
     db,
     clock: systemClock,
@@ -158,13 +124,13 @@ async function boot(intro: boolean): Promise<void> {
     onRemindersMayChange: sync,
     prefs: webviewPrefs,
     outside: nativeOutside,
-    account: { profile, accounts },
+    account: { profile, accounts: tauriAccounts },
     backups: tauriBackups,
     lanSync: tauriLanSync(android),
     cloud: tauriCloud,
     notifications: android ? androidNotifications : windowsNotifications,
     ...(android ? { device: androidDevice, handwriting: androidHandwriting } : {}),
-    ...(plus ? { plus } : {}),
+    tips: __GOOGLE_PLAY__ ? playTips : { kind: 'page' },
     ...(/Windows/.test(navigator.userAgent) ? { agents: tauriAgents } : {}),
   });
   autoBackupIfDue(Date.now()).catch((e: unknown) => {
@@ -177,19 +143,13 @@ async function boot(intro: boolean): Promise<void> {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     sync();
-    // A gift code or a cancelled plan is dealt with in Google Play, outside the app.
-    void plus?.refresh();
     // Coming back to the app counts as opening it: look for other devices' changes.
     void api.cloud?.check();
   });
   setInterval(sync, 60 * 60 * 1000);
   root.render(
     <StrictMode>
-      <AzuApp
-        api={api}
-        appVersion={__EXPERIMENTAL__ ? `${__APP_VERSION__} (Experimental build)` : __APP_VERSION__}
-        intro={intro}
-      />
+      <AzuApp api={api} appVersion={__APP_VERSION__} intro={intro} />
     </StrictMode>,
   );
 }

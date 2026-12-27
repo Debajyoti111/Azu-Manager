@@ -149,6 +149,7 @@ async function boot(): Promise<void> {
     account: { profile: account.profile, accounts },
     backups: webBackups(db, prefs, __APP_VERSION__),
     notifications: webNotifications,
+    tips: { kind: 'page' },
     onRemindersMayChange: sync,
   });
   // Timers cover 24 hours; a rebuild at start, on return and hourly keeps an open tab armed.

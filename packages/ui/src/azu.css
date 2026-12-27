@@ -6897,257 +6897,20 @@ body {
   margin: 0;
 }
 
-/* ---- Questline Plus. Gold is the colour of what Plus adds; nothing else here is gold. ---- */
 :root {
-  /* Behind text and shapes. --azu-gold itself is dark in light mode, to be read as text. */
-  --azu-plus-fill: #ffc04d;
-  --azu-plus-on: #241500;
+  /* Gold is the colour of a prize. This one goes behind text and shapes; --azu-gold itself is dark
+     in light mode, to be read as text. */
+  --azu-gold-fill: #ffc04d;
+  --azu-on-gold: #241500;
 }
-.azu-plus {
-  display: grid;
-  gap: 1.5rem;
-  max-width: 34rem;
-  margin: 0 auto;
-}
-.azu-plus p {
-  margin: 0;
-}
-.azu-plus-road {
-  display: block;
-  width: calc(100% + 2rem);
-  margin: 0 -1rem -0.5rem;
-}
-.azu-plus-road path {
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.azu-plus-road .azu-plus-road-bed {
-  stroke: var(--azu-lift);
-  stroke-width: 16;
-}
-.azu-plus-road .azu-plus-road-free {
-  stroke: var(--azu-accent);
-  stroke-width: 4;
-}
-.azu-plus-road .azu-plus-road-dots {
-  stroke: var(--azu-gold);
-  stroke-width: 4;
-  stroke-dasharray: 0.1 11;
-}
-.azu-plus-road .azu-plus-road-lit {
-  stroke: var(--azu-gold);
-  stroke-width: 5;
-  opacity: 0;
-  transition: opacity 700ms 250ms;
-}
-.azu-plus-stop {
-  fill: var(--azu-surface);
-  stroke: var(--azu-accent);
-  stroke-width: 3;
-  animation: azu-plus-show 300ms ease-out backwards;
-}
-.azu-plus-gate {
-  transform-origin: 222px 84px;
-  animation: azu-plus-show 420ms 620ms ease-out backwards;
-}
-.azu-plus-road .azu-plus-gate path {
-  fill: var(--azu-raised);
-  stroke: var(--azu-gold);
-  stroke-width: 3.5;
-  transition: fill 500ms;
-}
-.azu-plus-road .azu-plus-gate .azu-plus-sign {
-  stroke-width: 5;
-  transition: stroke 500ms;
-}
-.azu-plus-road .azu-plus-star {
-  fill: var(--azu-surface);
-  stroke: var(--azu-gold);
-  stroke-width: 3;
-  transform-origin: 326px 36px;
-  animation: azu-plus-show 420ms 820ms ease-out backwards;
-  transition:
-    fill 400ms 800ms,
-    transform 700ms 800ms cubic-bezier(0.3, 1.8, 0.5, 1);
-}
-.is-open .azu-plus-road-lit {
-  opacity: 1;
-}
-.azu-plus-road.is-open .azu-plus-gate path {
-  fill: var(--azu-plus-fill);
-}
-.azu-plus-road.is-open .azu-plus-gate .azu-plus-sign {
-  stroke: var(--azu-plus-on);
-}
-.azu-plus-road.is-open .azu-plus-star {
-  fill: var(--azu-plus-fill);
-  transform: scale(1.15) rotate(72deg);
-}
-@keyframes azu-plus-show {
-  from {
-    opacity: 0;
-  }
-}
-.azu-plus-head h2 {
-  margin: 0 0 0.375rem;
-  font-family: var(--azu-font-display);
-  font-size: 1.625rem;
-  font-weight: 800;
-  line-height: 1.15;
-  text-wrap: balance;
-}
-.azu-plus-perks {
-  display: grid;
-  gap: 1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.azu-plus-perks li {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-}
-.azu-plus-perks li > span:last-child,
-.azu-plus-plan-name,
-.azu-plus-card > span {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-.azu-plus-perks .azu-muted,
-.azu-plus-plan .azu-muted,
-.azu-plus-card .azu-muted {
-  font-size: 0.9375rem;
-}
-.azu-plus-perk-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: var(--azu-radius);
-  background: var(--azu-lift);
-  clip-path: var(--azu-cut-sm);
-  color: var(--azu-gold);
-}
-.is-mine .azu-plus-perk-icon {
-  background: var(--azu-plus-fill);
-  color: var(--azu-plus-on);
-}
-
-/* The price. */
-.azu-plus-buy {
-  display: grid;
-  gap: 0.625rem;
-}
-.azu-plus .azu-plus-offer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: center;
-  gap: 0.25rem 0.75rem;
-}
-.azu-plus-price {
-  font-size: 2rem;
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.azu-button.azu-plus-go {
-  min-height: 3.5rem;
-  margin-top: 0.375rem;
-  background: var(--azu-plus-fill);
-  color: var(--azu-plus-on);
-  font-size: 1.125rem;
-  font-weight: 750;
-}
-.azu-plus-terms,
-.azu-plus-message {
-  text-align: center;
-  color: var(--azu-muted);
-}
-.azu-plus-message {
-  color: var(--azu-text);
-}
-.azu-plus-links {
+.azu-links {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
 }
-.azu-plus-links .azu-text-button {
+.azu-links .azu-text-button {
   color: var(--azu-muted);
   font-weight: 500;
-}
-.azu-reward.is-plus {
-  --azu-prize: var(--azu-plus-fill);
-}
-
-.azu-plus-who {
-  gap: 0.5rem;
-}
-
-/* The mark, the profile card and "this needs Plus". */
-.azu-plus-mark {
-  flex: none;
-  width: 2.5rem;
-  height: 2.875rem;
-}
-.azu-plus-mark path {
-  fill: none;
-  stroke: var(--azu-gold);
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.is-mine > .azu-plus-mark path:first-child {
-  fill: var(--azu-plus-fill);
-}
-.is-mine > .azu-plus-mark .azu-plus-sign {
-  stroke: var(--azu-plus-on);
-}
-.azu-card.azu-plus-card {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.875rem;
-  margin-bottom: 1rem;
-}
-.azu-plus-card strong {
-  font-size: 1.0625rem;
-}
-.azu-plus-ask {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 0.875rem;
-  margin: 0.25rem 0 0.5rem;
-  padding: 1rem;
-  border: 1px solid color-mix(in srgb, var(--azu-gold) 55%, var(--azu-line));
-  border-radius: var(--azu-radius-lg);
-  background: color-mix(in srgb, var(--azu-gold) 7%, var(--azu-raised));
-}
-.azu-plus-ask p {
-  margin: 0;
-}
-.azu-plus-ask-title {
-  font-weight: 700;
-}
-.azu-plus-ask > .azu-text-button {
-  grid-column: 1 / -1;
-}
-.azu-plus-ask > .azu-button {
-  grid-column: 1 / -1;
-  background: var(--azu-plus-fill);
-  color: var(--azu-plus-on);
-}
-@media (prefers-reduced-motion: reduce) {
-  .azu-plus-road *,
-  .azu-plus-pick::after {
-    animation: none;
-    transition: none;
-  }
 }
 
 /* ---- Levels, unlocks, avatars and frames (2026-12) ---- */
@@ -7371,7 +7134,7 @@ body {
   background: var(--azu-surface);
   text-align: center;
   animation: azu-enter-fade 200ms ease-out;
-  --azu-prize: var(--azu-plus-fill);
+  --azu-prize: var(--azu-gold-fill);
   --wait: 1100ms;
 }
 .azu-unlock-stage > .azu-reward-rays {
@@ -7577,8 +7340,8 @@ body {
 }
 .azu-unlock-actions .azu-button {
   min-height: 3.5rem;
-  background: var(--azu-plus-fill);
-  color: var(--azu-plus-on);
+  background: var(--azu-gold-fill);
+  color: var(--azu-on-gold);
   font-size: 1.125rem;
   font-weight: 750;
 }
@@ -7705,23 +7468,6 @@ body {
   padding: 0;
   list-style: none;
 }
-.azu-levels-room {
-  display: grid;
-  gap: 0.5rem;
-}
-.azu-levels-room li {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-.azu-levels-room .azu-icon {
-  color: var(--azu-gold);
-}
-.azu-levels-room li > span {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.5rem;
-}
 .azu-levels-stop > .azu-text-button {
   padding: 0;
 }
@@ -7816,10 +7562,6 @@ body {
 .azu-looks-words p {
   margin: 0.25rem 0 0.5rem;
 }
-.azu-button.azu-plus-button {
-  background: var(--azu-plus-fill);
-  color: var(--azu-plus-on);
-}
 .azu-looks-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
@@ -7848,7 +7590,7 @@ body {
   width: 4rem;
   height: 4rem;
 }
-.azu-look.is-locked:not(.is-plus) .azu-avatar {
+.azu-look.is-locked .azu-avatar {
   opacity: 0.4;
 }
 .azu-look-name {
@@ -7870,70 +7612,6 @@ body {
 .azu-look-how.is-on {
   color: var(--azu-accent);
 }
-.azu-look.is-plus .azu-look-how:not(.is-on) {
-  color: var(--azu-gold);
-}
-.azu-plus-tag {
-  margin-left: auto;
-  padding: 0.125rem 0.5rem;
-  border-radius: 999px;
-  background: var(--azu-plus-fill);
-  color: var(--azu-plus-on);
-  font-size: 0.8125rem;
-  font-weight: 750;
-}
-
-/* What Plus alone has, shown moving; and its price, always in reach. */
-.azu-plus-looks h3 {
-  margin: 0 0 0.75rem;
-  font-size: 1.0625rem;
-  text-wrap: balance;
-}
-.azu-plus-looks ul {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.75rem 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.azu-plus-looks li {
-  flex: 0 0 25%;
-  display: grid;
-  justify-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-  font-size: 0.875rem;
-  font-weight: 650;
-}
-.azu-plus-looks .azu-avatar {
-  width: clamp(3.25rem, 16vw, 5.5rem);
-  height: clamp(3.25rem, 16vw, 5.5rem);
-}
-.azu-plus-looks > .azu-outline-button {
-  margin-top: 1rem;
-}
-.azu-plus > .azu-plus-buy {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  margin: 0 -1rem -1rem;
-  padding: 0.75rem 1rem;
-  border-top: 1px solid var(--azu-line);
-  background: var(--azu-surface);
-  /* Covers the strip under the phone's own bar, which the screen's padding leaves open. */
-  box-shadow: 0 var(--azu-bottom) 0 var(--azu-surface);
-}
-@media (max-height: 640px) {
-  .azu-plus-terms {
-    display: none;
-  }
-}
-.azu-plus-offer s {
-  font-size: 1.25rem;
-}
-
 @media (min-width: 960px) {
   .azu-levels {
     grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
@@ -7966,7 +7644,111 @@ body {
   }
 }
 
-.azu-plus-link {
-  flex-wrap: wrap;
+/* ---- Tips ---- */
+.azu-tip-button {
+  flex: none;
+  display: inline-flex;
   align-items: center;
+  gap: 0.375rem;
+  min-height: var(--azu-touch);
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--azu-radius);
+  clip-path: var(--azu-cut-sm);
+  background: color-mix(in srgb, var(--azu-gold) 18%, var(--azu-raised));
+  color: var(--azu-gold);
+  font-weight: 650;
+  cursor: pointer;
+}
+.azu-tip-button .azu-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+/* The sidebar holds the button instead, and the bottom bar of a phone has no room for one. */
+.azu-tip-tab {
+  display: none;
+}
+.azu-tip-reminder,
+.azu-tip-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  border-radius: var(--azu-radius);
+  clip-path: var(--azu-cut);
+  background: color-mix(in srgb, var(--azu-gold) 14%, var(--azu-surface));
+}
+.azu-tip-reminder {
+  margin: 0 1rem 0.5rem;
+  padding: 0.5rem 0.25rem 0.75rem 0.875rem;
+}
+.azu-tip-reminder > .azu-icon,
+.azu-tip-card > .azu-icon {
+  color: var(--azu-gold);
+}
+.azu-tip-reminder > p {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.azu-tip-reminder > .azu-inline {
+  grid-column: 2 / -1;
+}
+.azu-tip-card {
+  margin: 1rem 0;
+  padding: 0.875rem;
+}
+.azu-tip-card h2,
+.azu-tip-card p {
+  margin: 0;
+}
+.azu-tip-card h2 {
+  font-size: 1.0625rem;
+}
+.azu-tip-sheet {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: center;
+  text-align: center;
+}
+.azu-tip-sheet p {
+  margin: 0;
+  max-width: 26rem;
+}
+.azu-tip-sheet > .azu-button {
+  min-width: min(100%, 14rem);
+}
+.azu-tip-heart {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--azu-gold) 18%, var(--azu-raised));
+  color: var(--azu-gold);
+}
+.azu-tip-heart .azu-icon {
+  width: 2rem;
+  height: 2rem;
+}
+.azu-tip-amounts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 24rem;
+}
+@media (max-width: 479.98px) {
+  .azu-tip-card > button {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 840px), (min-width: 600px) and (min-height: 480px) {
+  .azu-tip-button {
+    display: none;
+  }
+  .azu-tab.azu-tip-tab {
+    display: flex;
+    color: var(--azu-gold);
+  }
 }

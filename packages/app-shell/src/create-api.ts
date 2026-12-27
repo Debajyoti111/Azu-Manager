@@ -1,18 +1,13 @@
 import {
   addDays,
-  atLevel,
   ATTACHMENT,
   AVATARS,
   diffDays,
   effectiveToday,
-  err,
   FRAMES,
-  FREE_LIMITS,
   isPicture,
   LogService,
   mayWear,
-  needsPlus,
-  PLUS_LIMITS,
   ProjectService,
   utcToLocal,
   TaskService,
@@ -69,12 +64,13 @@ import type {
   ThemeMode,
   SyncSessionApi,
   ThemePref,
+  TipWay,
   ValueResult,
 } from '@azu/ui';
 import { runAgentTool, changesData, type AgentOutcome } from './agent-handler.js';
 import { createCloudSync, watchWrites, type CloudWire } from './cloud-sync.js';
-import type { Plus } from './plus.js';
 import { syncSessionApi, type LanWire } from './lan-sync.js';
+import { createTips } from './tips.js';
 
 /** The native half of assistant access: its settings, and the calls waiting to be run. */
 export interface AgentNative extends Omit<AgentsApi, 'onChanged'> {
@@ -149,8 +145,8 @@ export interface ApiDeps {
   readonly cloud?: CloudWire;
   /** Assistant access (Windows app only). */
   readonly agents?: AgentNative;
-  /** Questline Plus, where it can be bought. Without it nothing is limited. */
-  readonly plus?: Plus;
+  /** Left out, the app asks for no tips. */
+  readonly tips?: TipWay;
   /** The open account; tests get a fixed one. */
   readonly account?: { readonly profile: AccountProfile; readonly accounts?: AccountsApi };
 }
@@ -169,6 +165,9 @@ const TEST_PROFILE: AccountProfile = {
 const ONBOARDED = 'azu.onboarded';
 const THEME = 'azu.theme';
 const DEVELOPER = 'azu.developer';
+const KEPT_LOOKS = 'azu.looks.kept';
+/** Whole weeks of the activity history, a little over a year. */
+const HISTORY_DAYS = 53 * 7;
 const MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
 
 /** The saved light/dark choice, for screens shown before an account opens. */
@@ -186,33 +185,39 @@ function parseTheme(raw: string | null): ThemePref {
   }
 }
 
+/** The locked-by-level things in a picture. */
+const worn = (a: AvatarPref): readonly Look[] => [
+  ...FRAMES.filter((f) => f.id === a.frame),
+  ...(a.kind === 'preset' ? AVATARS.filter((l) => l.id === a.id) : []),
+];
+
+function parseKept(raw: string | null): readonly string[] {
+  try {
+    const v: unknown = JSON.parse(raw ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Why this level can't change to that picture. What someone already wears always stays. */
+function lookProblem(
+  now: AvatarPref,
+  next: AvatarPref,
+  level: number,
+  kept: readonly string[],
+): string | null {
+  const before = worn(now);
+  const locked = worn(next).find((l) => !before.includes(l) && !mayWear(l, level, kept));
+  return locked ? `${locked.name} unlocks at level ${String(locked.level)}.` : null;
+}
+
 /**
  * The screens' api over SQLite and core. Platform-free (the executor is injected), so tests
  * run it on node:sqlite and the app on the Tauri IPC executor.
  */
-/** Why the free version can't change to this picture. What someone already wears always stays. */
-function lookProblem(now: AvatarPref, next: AvatarPref, level: number): string | null {
-  const locked = (looks: readonly Look[], id: string) => {
-    const look = looks.find((l) => l.id === id);
-    if (look && mayWear(look, level, FREE_LIMITS)) return null;
-    return look?.level == null
-      ? `${look?.name ?? 'This'} comes with Questline Plus.`
-      : `${look.name} unlocks at level ${String(look.level)}, or with Questline Plus.`;
-  };
-  if (next.frame !== undefined && next.frame !== now.frame) {
-    const problem = locked(FRAMES, next.frame);
-    if (problem !== null) return problem;
-  }
-  if (next.kind === 'preset' && !(now.kind === 'preset' && now.id === next.id))
-    return locked(AVATARS, next.id);
-  if (next.kind === 'image' && !(now.kind === 'image' && now.dataUrl === next.dataUrl))
-    return 'Your own picture comes with Questline Plus.';
-  return null;
-}
-
 export function createAzuApi(deps: ApiDeps): AzuApi {
   const { clock } = deps;
-  const limits = () => deps.plus?.view().limits ?? PLUS_LIMITS;
   const cloud = deps.cloud
     ? createCloudSync({
         wire: deps.cloud,
@@ -221,19 +226,8 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
         prefs: deps.prefs ?? memoryPrefs(),
         profileKey: deps.account?.profile.id ?? 'local',
         deviceLabel: deps.device ? 'phone' : 'PC',
-        access: () => {
-          const v = deps.plus?.view();
-          return !v || v.limits.cloudSync ? (v?.state.kind === 'grace' ? 'ending' : 'yes') : 'no';
-        },
       })
     : undefined;
-  let mayUpload = limits().cloudSync;
-  deps.plus?.subscribe(() => {
-    const may = limits().cloudSync;
-    // Paused sync goes on where it stopped.
-    if (may && !mayUpload) void cloud?.check();
-    mayUpload = may;
-  });
   // Cloud sync writes through `deps.db`; only the app's own writes schedule an upload.
   const db = cloud
     ? watchWrites(deps.db, () => {
@@ -280,6 +274,8 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
   // First-run state belongs to each account: a new account gets the welcome steps too.
   const onboarded = deps.account ? `${ONBOARDED}.${profile.id}` : ONBOARDED;
   const developer = deps.account ? `${DEVELOPER}.${profile.id}` : DEVELOPER;
+  const keptKey = deps.account ? `${KEPT_LOOKS}.${profile.id}` : KEPT_LOOKS;
+  const keptLooks = () => parseKept(prefs.get(keptKey));
   const storage = new SqliteStore(db, clock);
   const projects = new ProjectService({ storage, clock, ids: deps.ids });
   const logs = new LogService({ storage, ids: deps.ids });
@@ -295,8 +291,6 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     dayStartsAt: deps.dayStartsAt,
     ...(deps.onRemindersMayChange ? { onRemindersMayChange: deps.onRemindersMayChange } : {}),
   });
-  /** The limits with what this profile's level has unlocked. */
-  const room = async () => atLevel(limits(), (await loadStats(db, today())).level);
   const today = () => effectiveToday(clock.nowUtcMs(), clock.currentTimezone(), deps.dayStartsAt());
   // A habit has no start date, so the schedule repeats it back forever. Before today, hide
   // tasks made after that day: they could not have been done then and are not misses.
@@ -350,7 +344,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     trash: () => loadTrash(db),
     search: (text) => searchTasks(db, text),
     stats: () => loadStats(db, today()),
-    xpHistory: () => loadXpHistory(db, today(), limits().historyDays),
+    xpHistory: () => loadXpHistory(db, today(), HISTORY_DAYS),
     task: (id) => loadTaskDetail(db, id, today()),
     createTask: (input) => service.createTask(input),
     updateTask: (id, edit) => service.updateTask(id, edit),
@@ -362,10 +356,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     setSubtaskDone: (taskId, subtaskId, done) => service.setSubtaskDone(taskId, subtaskId, done),
     renameSubtask: (taskId, subtaskId, text) => service.renameSubtask(taskId, subtaskId, text),
     deleteSubtask: (taskId, subtaskId) => service.deleteSubtask(taskId, subtaskId),
-    async createProject(draft) {
-      const full = needsPlus(await room(), 'projects', (await loadProjects(db)).length);
-      return full ? err(full) : projects.createProject(draft);
-    },
+    createProject: (draft) => projects.createProject(draft),
     updateProject: (id, edit) => projects.updateProject(id, edit),
     projectPage: (id) => loadProjectPage(db, id),
     removeCover: (id) => projects.removeCover(id),
@@ -388,21 +379,10 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     note: (id) => loadNote(db, id),
     pages: (id) => loadPages(db, id),
     notes: () => loadNotes(db),
-    async saveNote(draft, id) {
-      if (id === undefined && draft.kind === 'diary') {
-        const { diaries } = await loadLogs(db, today());
-        const full = needsPlus(await room(), 'diaries', diaries.length);
-        if (full) return err(full);
-      }
-      return logs.saveNote(draft, id);
-    },
+    saveNote: (draft, id) => logs.saveNote(draft, id),
     async addFile(owner, { bytes, ...file }) {
       // Refused by its size before the work of encoding it.
       const tooBig = bytes.length > ATTACHMENT.maxFile;
-      const full = tooBig
-        ? null
-        : needsPlus(limits(), 'fileBytes', await loadFileUsage(db), bytes.length);
-      if (full) return err(full);
       return logs.addAttachment(owner, {
         ...file,
         size: bytes.length,
@@ -464,21 +444,22 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
       prefs.set(developer, on ? '1' : '0');
     },
     profile: () => profile,
+    keptLooks,
     async updateProfile(patch) {
-      const { style = profile.style } = patch;
-      if (style !== profile.style && style !== 'neon' && !limits().allStyles)
-        return {
-          ok: false,
-          code: 'plus_needed',
-          message: 'This style is part of Questline Plus.',
-        };
-      if (patch.avatar && !limits().allLooks) {
+      let kept: readonly string[] | null = null;
+      if (patch.avatar) {
         const { level } = await loadStats(db, today());
-        const message = lookProblem(profile.avatar, patch.avatar, level);
+        const message = lookProblem(profile.avatar, patch.avatar, level, keptLooks());
         if (message !== null) return { ok: false, code: 'locked', message };
+        // Taking a look off must not lose it for someone who had it before levels unlocked it.
+        const early = worn(profile.avatar).filter((l) => !mayWear(l, level, keptLooks()));
+        if (early.length > 0) kept = [...keptLooks(), ...early.map((l) => l.id)];
       }
       const r = accounts ? await accounts.update(patch) : ({ ok: true } as const);
-      if (r.ok) profile = { ...profile, ...patch };
+      if (r.ok) {
+        profile = { ...profile, ...patch };
+        if (kept) prefs.set(keptKey, JSON.stringify(kept));
+      }
       return r;
     },
     async setPassword(current, next) {
@@ -497,33 +478,21 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     backups: deps.backups,
     device: deps.device,
     handwriting: deps.handwriting,
+    tips: deps.tips && createTips(deps.tips, prefs, () => clock.nowUtcMs()),
     sync: deps.lanSync ? wifiSync(deps.lanSync) : undefined,
     cloud,
-    plus: deps.plus,
-    agents: deps.agents
-      ? serveAgents(
-          deps.agents,
-          () => api,
-          () => limits().agentAccess,
-        )
-      : undefined,
+    agents: deps.agents ? serveAgents(deps.agents, () => api) : undefined,
   };
   return api;
 }
 
 /** Runs assistants' calls through `api` and tells the screens when one changed something. */
-function serveAgents(native: AgentNative, api: () => AzuApi, allowed: () => boolean): AgentsApi {
+function serveAgents(native: AgentNative, api: () => AzuApi): AgentsApi {
   const listeners = new Set<() => void>();
   // Deferred a tick: `api` is still being built when this is called.
   void Promise.resolve()
     .then(() =>
       native.serve(async (tool, args, level) => {
-        if (!allowed())
-          return {
-            ok: false,
-            code: 'plus_needed',
-            message: 'AI assistant access is part of Questline Plus.',
-          };
         const outcome = await runAgentTool(api(), tool, args, level);
         if (changesData(tool)) for (const l of listeners) l();
         return outcome;

@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { AVATARS, FRAMES, looksBetween } from '@azu/core';
 import { useData } from '../context.js';
 import { useXpFloat } from '../effects.js';
-import { useLimited } from '../levels/use-unlocks.js';
 import { useNav } from '../navigation.js';
 import { Celebration, useCelebration, type Standing } from './Celebration.js';
 
@@ -13,7 +12,6 @@ import { Celebration, useCelebration, type Standing } from './Celebration.js';
  */
 export function Hud() {
   const nav = useNav();
-  const limited = useLimited();
   const data = useData((a) => a.today(), 'hud');
   const ready = data.state === 'ready' ? data.data : null;
   useXpFloat(ready ? ready.stats.totalXp : null);
@@ -30,7 +28,7 @@ export function Hud() {
   }, [ready]);
   const reward = useCelebration(
     now,
-    (from, to) => limited && looksBetween([...AVATARS, ...FRAMES], from, to).length > 0,
+    (from, to) => looksBetween([...AVATARS, ...FRAMES], from, to).length > 0,
     (from, to, also) => {
       nav.open({ kind: 'unlock', from, to, also });
     },

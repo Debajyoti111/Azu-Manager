@@ -34,7 +34,7 @@ The current version is in [package.json](package.json).
 
 Data is stored on the device in SQLite. There is no Questline server.
 
-**Questline Plus** will be a single $9.99 purchase for life, with no subscription. It is not on sale yet. The apps from the website have everything for free and stay that way; Plus is for the store versions. The limits are in [plus-engine.ts](packages/core/src/engines/plus-engine.ts) and the setup is in [docs/PLUS.md](docs/PLUS.md).
+Everything is free, on every platform. A **Tip** button in the app is for people who want to say thanks; a tip unlocks nothing.
 
 ## How the code is laid out
 
@@ -42,7 +42,7 @@ An npm workspace in strict TypeScript, with React for the screens, and Tauri 2 (
 
 | Folder | What it holds |
 | :--- | :--- |
-| `packages/core` | The rules of the app: entities, services, XP, scheduling, Plus limits. No runtime dependencies |
+| `packages/core` | The rules of the app: entities, services, XP, scheduling, levels. No runtime dependencies |
 | `packages/storage-sqlite` | Database schema, migrations and repositories |
 | `packages/ui` | The React screens. They reach data only through interfaces |
 | `packages/app-shell` | Connects core, storage and screens for both apps |
@@ -86,14 +86,14 @@ Google Drive sync stays hidden in local builds until you add OAuth client ids. S
 | `npm run test:rust` | Tests of the Rust crates |
 | `npm run android:build` | Debug APK |
 | `npm run android:release:apk` | Signed APK. Needs a signing key |
-| `npm run android:release:play` | The bundle for Google Play ([docs/PLUS.md](docs/PLUS.md)) |
+| `npm run android:release:play` | The bundle for Google Play ([docs/GOOGLE_PLAY.md](docs/GOOGLE_PLAY.md)) |
 | `npm run desktop:build:gnullvm` | Windows build on a PC without Microsoft's C++ tools |
 
 ## Branches and releases
 
 Work on a branch and open a pull request. CI runs the checks and builds the Windows and Android apps.
 
-Pushing a version tag such as `v0.1.0-beta.18` builds both installers and publishes them on the Questline releases page. [docs/BETA.md](docs/BETA.md) has the steps and the signing setup.
+Pushing a version tag such as `v0.1.0-beta.19` builds both installers and publishes them on the Questline releases page. [docs/BETA.md](docs/BETA.md) has the steps and the signing setup.
 
 There are two Android package names. The GitHub betas are `com.azulul.azu`, and the Google Play version will be `com.azublaze.questline`. A phone treats them as two separate apps.
 
@@ -103,7 +103,7 @@ There are two Android package names. The GitHub betas are `com.azulul.azu`, and 
 - [docs/DESIGN.md](docs/DESIGN.md): the full design, with the reasons behind it
 - [docs/AGENT_ACCESS.md](docs/AGENT_ACCESS.md): assistant access, its tools and its limits
 - [docs/BYO_STORAGE.md](docs/BYO_STORAGE.md): sync through Supabase or Firebase
-- [docs/PLUS.md](docs/PLUS.md): Questline Plus and Google Play
+- [docs/GOOGLE_PLAY.md](docs/GOOGLE_PLAY.md): the Google Play version, tips and levels
 - [docs/BETA.md](docs/BETA.md): installing, signing and releasing
 
 ## Licence

@@ -1,12 +1,12 @@
-import { LAST_LOOK_LEVEL, MAX_LEVEL, REWARD_LEVELS, type StatsView } from '@azu/core';
+import { MAX_LEVEL, type StatsView } from '@azu/core';
 
-/** A name for every stretch of the road. They are for everyone, on every version of the app. */
+/** A name for every stretch of the road. */
 export const RANKS = [
   { level: 1, name: 'Wanderer' },
-  { level: REWARD_LEVELS[0], name: 'Pathfinder' },
-  { level: REWARD_LEVELS[1], name: 'Trailblazer' },
-  { level: REWARD_LEVELS[2], name: 'Questmaster' },
-  { level: LAST_LOOK_LEVEL, name: 'Champion' },
+  { level: 10, name: 'Pathfinder' },
+  { level: 20, name: 'Trailblazer' },
+  { level: 30, name: 'Questmaster' },
+  { level: 50, name: 'Champion' },
   { level: MAX_LEVEL, name: 'Legend' },
 ] as const;
 

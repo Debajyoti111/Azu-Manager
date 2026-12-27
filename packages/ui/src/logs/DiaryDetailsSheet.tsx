@@ -4,8 +4,6 @@ import { errorText } from '../api.js';
 import { Sheet } from '../components/Sheet.js';
 import { useApp, useData } from '../context.js';
 import { useNav } from '../navigation.js';
-import { useRoom } from '../levels/use-unlocks.js';
-import { RoomAsk } from '../plus/PlusAsk.js';
 import { ProjectPicker } from './NoteScreen.js';
 
 /** A diary's name, line below it and project. A new diary opens on its first page. */
@@ -21,19 +19,9 @@ export function DiaryDetailsSheet({
     (a) => (diaryId === undefined ? Promise.resolve(null) : a.note(diaryId)),
     `diary:${diaryId ?? 'new'}`,
   );
-  const room = useRoom();
-  const logs = useData((a) => a.logs(), 'logs');
-  const full =
-    diaryId === undefined &&
-    logs.state === 'ready' &&
-    room !== null &&
-    logs.data.diaries.length >= room.limits.diaries;
   return (
     <Sheet title={diaryId === undefined ? 'New diary' : 'Diary'} onClose={nav.close}>
-      {full && <RoomAsk what="diaries" level={room.level} />}
-      {!full && room && data.state === 'ready' && logs.state !== 'loading' && (
-        <Details diary={data.data} projectId={projectId} />
-      )}
+      {data.state === 'ready' && <Details diary={data.data} projectId={projectId} />}
     </Sheet>
   );
 }

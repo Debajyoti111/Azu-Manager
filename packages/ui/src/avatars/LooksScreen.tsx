@@ -4,20 +4,20 @@ import type { AvatarPref } from '../api.js';
 import { Avatar, PhotoButton, useAvatar, withPicture } from '../components/Avatar.js';
 import { Icon } from '../components/Icon.js';
 import { Loading, Screen } from '../components/Screen.js';
-import { useApp } from '../context.js';
-import { useRoom } from '../levels/use-unlocks.js';
+import { useApp, useData } from '../context.js';
 import { useNav } from '../navigation.js';
-import { PlusAsk } from '../plus/PlusAsk.js';
 
 type Part = 'avatars' | 'frames';
 
-/** Every avatar and frame: what is yours, what a level brings, and what comes with Plus. */
+/** Every avatar and frame: what is yours, and what a level brings. */
 export function LooksScreen() {
   const nav = useNav();
-  const room = useRoom();
+  const stats = useData((a) => a.stats(), 'stats');
   return (
     <Screen title="Avatars and frames" onBack={nav.close}>
-      {room ? <Looks level={room.level} allLooks={room.limits.allLooks} /> : <Loading />}
+      {stats.state === 'loading' && <Loading />}
+      {stats.state === 'error' && <p role="alert">{stats.error}</p>}
+      {stats.state === 'ready' && <Looks level={stats.data.level} />}
     </Screen>
   );
 }
@@ -28,9 +28,8 @@ const withFrame = (now: AvatarPref, frame: string | null): AvatarPref => {
   return frame === null ? picture : { ...picture, frame };
 };
 
-function Looks({ level, allLooks }: { readonly level: number; readonly allLooks: boolean }) {
+function Looks({ level }: { readonly level: number }) {
   const { api, refresh } = useApp();
-  const nav = useNav();
   const worn = useAvatar();
   const [part, setPart] = useState<Part>('avatars');
   /** A locked one, tried on in the preview only. */
@@ -51,25 +50,21 @@ function Looks({ level, allLooks }: { readonly level: number; readonly allLooks:
     part === 'avatars'
       ? withPicture(worn, { kind: 'preset', id: look.id })
       : withFrame(worn, look.id);
+  const kept = api.keptLooks();
   // What someone wears is theirs, also when it was put on before levels unlocked it.
-  const owned = (look: Look) => look.id === wornId || mayWear(look, level, { allLooks });
+  const owned = (look: Look) => look.id === wornId || mayWear(look, level, kept);
   const mine = looks.filter(owned);
-  const byLevel = looks.filter((l) => !owned(l) && l.level !== null);
-  const byPlus = looks.filter((l) => !owned(l) && l.level === null);
+  const byLevel = looks.filter((l) => !owned(l));
 
   const tile = (look: Look) => {
     const has = owned(look);
     const on = look.id === wornId;
-    const how = has
-      ? ''
-      : look.level === null
-        ? ', comes with Plus'
-        : `, unlocks at level ${String(look.level)}`;
+    const how = has ? '' : `, unlocks at level ${String(look.level)}`;
     return (
       <li key={look.id}>
         <button
           type="button"
-          className={`azu-look${has ? '' : ' is-locked'}${look.level === null ? ' is-plus' : ''}`}
+          className={`azu-look${has ? '' : ' is-locked'}`}
           aria-label={look.name + how}
           aria-pressed={on || trying?.id === look.id}
           onClick={() => {
@@ -84,7 +79,7 @@ function Looks({ level, allLooks }: { readonly level: number; readonly allLooks:
           {!has && (
             <span className="azu-look-how">
               <Lock />
-              {look.level === null ? 'Plus' : `Level ${String(look.level)}`}
+              Level {look.level}
             </span>
           )}
           {on && (
@@ -106,20 +101,9 @@ function Looks({ level, allLooks }: { readonly level: number; readonly allLooks:
           <div className="azu-looks-words">
             <h2>{trying.name}</h2>
             <p className="azu-muted">
-              {trying.level === null
-                ? 'Animated, and only in Questline Plus.'
-                : `Yours at level ${String(trying.level)}. You are at ${String(level)}. Plus unlocks all at once.`}
+              Yours at level {trying.level}. You are at {level}.
             </p>
             <div className="azu-inline">
-              <button
-                type="button"
-                className="azu-button azu-plus-button"
-                onClick={() => {
-                  nav.open({ kind: 'plus' });
-                }}
-              >
-                Unlock with Plus
-              </button>
               <button
                 type="button"
                 className="azu-text-button"
@@ -135,7 +119,7 @@ function Looks({ level, allLooks }: { readonly level: number; readonly allLooks:
           <div className="azu-looks-words">
             <h2>{api.profile().nickname}</h2>
             <p className="azu-muted">
-              {allLooks
+              {byLevel.length === 0
                 ? 'Everything here is yours. Tap one to wear it.'
                 : 'Tap one to wear it, or a locked one to try it on.'}
             </p>
@@ -191,16 +175,12 @@ function Looks({ level, allLooks }: { readonly level: number; readonly allLooks:
           <h2 id="azu-looks-photo" className="azu-group-title">
             Your own picture
           </h2>
-          {allLooks ? (
-            <PhotoButton
-              label={worn.kind === 'image' ? 'Change photo' : 'Upload photo'}
-              onChange={(next) => {
-                wear(withPicture(worn, next));
-              }}
-            />
-          ) : (
-            <PlusAsk what="photo" />
-          )}
+          <PhotoButton
+            label={worn.kind === 'image' ? 'Change photo' : 'Upload photo'}
+            onChange={(next) => {
+              wear(withPicture(worn, next));
+            }}
+          />
         </section>
       )}
       {byLevel.length > 0 && (
@@ -209,14 +189,6 @@ function Looks({ level, allLooks }: { readonly level: number; readonly allLooks:
             Locked · earn them with levels
           </h2>
           <ul className="azu-looks-grid">{byLevel.map(tile)}</ul>
-        </section>
-      )}
-      {byPlus.length > 0 && (
-        <section aria-labelledby="azu-looks-plus">
-          <h2 id="azu-looks-plus" className="azu-group-title">
-            Only with Plus · animated
-          </h2>
-          <ul className="azu-looks-grid">{byPlus.map(tile)}</ul>
         </section>
       )}
     </div>

@@ -57,12 +57,13 @@ describe('XP rules and caps', () => {
     expect(countedXp(XP.dailyCapFrom, 240)).toBe(100);
     expect(countedXp(d('2026-12-26'), 240)).toBe(240);
   });
-  it('reaches level 10 in 7 full days, 20 in 23 and 30 in 45', () => {
-    expect([10, 20, 30].map((l) => daysToLevel(0, l))).toEqual([7, 23, 45]);
-    expect(daysToLevel(XP.dailyCap * 40, 30)).toBe(5);
+  it('reaches the highest level in 90 full days, and in five months of two habits a day', () => {
+    expect([10, 20, 30, 50, 70].map((l) => daysToLevel(0, l))).toEqual([5, 13, 25, 54, 90]);
+    expect(xpForLevel(MAX_LEVEL) / (2 * XP.occurrence + XP.dailySweep)).toBe(150);
+    expect(daysToLevel(XP.dailyCap * 20, 30)).toBe(5);
     expect(daysToLevel(XP.dailyCap * 60, 30)).toBe(0);
   });
-  it('makes every level cost at least as much as the one before, and stops at 100', () => {
+  it('makes every level cost at least as much as the one before, and stops at 70', () => {
     let last = 0;
     for (let l = 2; l <= MAX_LEVEL; l++) {
       const cost = xpForLevel(l) - xpForLevel(l - 1);
@@ -72,12 +73,18 @@ describe('XP rules and caps', () => {
       expect(levelFor(xpForLevel(l) - 1)).toBe(l - 1);
       last = cost;
     }
-    expect(levelProgress(9_999_999)).toMatchObject({ level: 100, xpForNextLevel: null });
+    expect(levelProgress(9_999_999)).toMatchObject({ level: 70, xpForNextLevel: null });
   });
   it('takes no level away from anyone who used the earlier curve', () => {
     for (let xp = 0; xp < 60_000; xp += 37)
       expect(levelFor(xp)).toBeGreaterThanOrEqual(
         Math.min(MAX_LEVEL, Math.floor(Math.sqrt(xp / 100)) + 1),
+      );
+    // Betas 16 to 18: the XP at which each level started, up to a highest level of 100.
+    const steepness = Math.log(45 / 7) / Math.log(29 / 9);
+    for (let l = 2; l <= 100; l++)
+      expect(levelFor(Math.round(700 * ((l - 1) / 9) ** steepness))).toBeGreaterThanOrEqual(
+        Math.min(MAX_LEVEL, l),
       );
   });
   it('measures the way through a level', () => {

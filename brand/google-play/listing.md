@@ -1,6 +1,6 @@
 # Google Play listing
 
-Text and pictures for the store page, and suggested answers for the forms in Play Console. The order of the steps is in [docs/PLUS.md](../../docs/PLUS.md).
+Text and pictures for the store page, and suggested answers for the forms in Play Console. The order of the steps is in [docs/GOOGLE_PLAY.md](../../docs/GOOGLE_PLAY.md).
 
 ## Store listing
 
@@ -32,7 +32,7 @@ NOTES, DIARIES AND LOGS
 Write by typing or by hand with a pen or finger. Add pictures and links. Keep a diary next to your plans.
 
 LEVELS AND XP
-Finished tasks and habits give you XP and raise your level. New levels bring new ranks, avatars and picture frames, and levels 10, 20 and 30 each add room for one more project and diary. Reach the daily goal of 100 XP every day and you are at level 30 in 45 days.
+Finished tasks and habits give you XP and raise your level, up to 70. Along the way you unlock 22 avatars and 14 picture frames, and the ones from level 42 on are animated. Two habits a day and a cleared list take you to the top in about five months.
 
 REMINDERS
 Set a reminder for the exact time you need it. Reminders come back after your phone restarts.
@@ -41,20 +41,13 @@ YOUR DATA STAYS YOURS
 There is no Questline account and no sign-up. Pick a name and start. What you write is stored on your device, and the app works offline. There are no ads.
 
 MOVE BETWEEN DEVICES
-Sync your phone and your Windows PC directly over your own Wi-Fi, or save a backup file and restore it anywhere.
+Sync your phone and your Windows PC directly over your own Wi-Fi, or turn on encrypted online sync through your own Google Drive, Supabase or Firebase. You can also save a backup file and restore it anywhere.
 
-QUESTLINE PLUS (OPTIONAL)
-The free version has tasks, habits, notes, reminders, Wi-Fi sync, backups, one profile, 2 projects and 1 diary, growing to 5 projects and 4 diaries as you level up. Questline Plus is an optional purchase that adds:
-- Unlimited projects, diaries and profiles
-- All 22 avatars and 14 frames at once, with 7 animated avatars and 5 animated frames only Plus has
-- Your own photo as your profile picture
-- Encrypted online sync through your own Google Drive, Supabase or Firebase
-- Handwriting turned into text
-- The Minimal style
-- A full year of activity history
-- More space for files and pictures
+MAKE IT YOURS
+Use your own photo or an avatar you earned, pick the Neon or the Minimal style, light or dark, and keep separate profiles for work and home. Handwriting can be turned into text on your phone.
 
-Pay once and keep it for life. There is no subscription.
+COMPLETELY FREE
+Everything is included: as many projects, diaries and profiles as you like, and nothing to unlock with money. If you enjoy the app you can leave a tip. A tip is a thank you and unlocks nothing.
 ```
 
 ## Pictures
@@ -75,7 +68,7 @@ The screenshots show sample data. Upload them in the order of their numbers.
 | :--- | :--- |
 | Privacy policy | The address above |
 | Ads | No, the app has no ads |
-| App access | All functions are available without special access. Note for the reviewer: "Type any username to create a local profile. No account is needed. Questline Plus is an optional one-time purchase." |
+| App access | All functions are available without special access. Note for the reviewer: "Type any username to create a local profile. No account is needed. Everything is free. The Tip button offers optional tips that unlock nothing. It stays hidden until the tip products are active." |
 | Content rating | Category: utility, productivity or other. Violence, sex, language, drugs, gambling: No. People cannot talk to each other or share content in the app: No. Digital purchases: Yes |
 | Target audience | 13 to 15, 16 to 17, 18 and over. Do not pick a group under 13: the privacy policy says the app is not for them |
 | Advertising ID | No |

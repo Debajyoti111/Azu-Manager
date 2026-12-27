@@ -253,7 +253,7 @@ export const CREATURES: Readonly<Record<string, ReactNode>> = {
       />
     </>
   ),
-  // ---- Moving: level 50, then the ones that come with Plus. ----
+  // ---- Moving: the ones of the later levels. ----
   ember: (
     <>
       <path d="M0 0h100v100H0z" fill="#3b0a2a" />

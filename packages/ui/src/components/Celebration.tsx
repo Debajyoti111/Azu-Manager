@@ -8,7 +8,7 @@ import { Burst } from './Burst.js';
 import { Icon } from './Icon.js';
 
 export interface Reward {
-  readonly kind: 'level' | 'goal' | 'sweep' | 'plus';
+  readonly kind: 'level' | 'goal' | 'sweep';
   readonly title: string;
   readonly text: string;
   readonly level: number;
@@ -129,7 +129,7 @@ export function Celebration({ reward }: { readonly reward: Reward | null }) {
         <div className={`azu-reward is-${reward.kind}`}>
           <span className="azu-reward-rays" aria-hidden="true" />
           <Shockwaves />
-          <Burst rounds={reward.kind === 'plus' ? 3 : 1} />
+          <Burst rounds={1} />
           <span className="azu-reward-badge" aria-hidden="true">
             {reward.kind === 'level' ? (
               <>

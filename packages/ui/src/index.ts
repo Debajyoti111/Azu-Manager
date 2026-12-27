@@ -49,10 +49,9 @@ export {
   type CloudProvider,
   type CloudUnlocked,
   type CloudView,
-  type PlusApi,
-  type PlusBought,
-  type PlusPrice,
-  type PlusView,
+  type Tip,
+  type TipsApi,
+  type TipWay,
 } from './api.js';
 export { AzuApp } from './App.js';
 export { AccountGate } from './screens/AccountGate.js';

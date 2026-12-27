@@ -8,11 +8,5 @@ interface ImportMetaEnv {
 /** package.json version, injected by vite.config.ts. */
 declare const __APP_VERSION__: string;
 
-/**
- * The app's public key from Play Console, or ''. Only store builds have it: with it the free limits
- * hold, and on Windows it checks the receipt from the phone.
- */
-declare const __PLAY_LICENSE_KEY__: string;
-
-/** The Experimental build: the only one where people can try Plus out with pretend purchases. */
-declare const __EXPERIMENTAL__: boolean;
+/** The Google Play build, which takes tips through Google Play only. */
+declare const __GOOGLE_PLAY__: boolean;

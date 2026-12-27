@@ -47,7 +47,7 @@ Do not attach backups or other files that hold your personal data.
 
 ## For the owner: release signing
 
-The Google Play build and Questline Plus are in [PLUS.md](PLUS.md).
+The Google Play build is in [GOOGLE_PLAY.md](GOOGLE_PLAY.md).
 
 ### Android key
 
@@ -87,5 +87,3 @@ Add these in the repository under Settings → Secrets and variables → Actions
 2. Push a tag such as `v0.1.0-beta.1`. `.github/workflows/release.yml` builds both files and makes a GitHub Release in the public [Questline](https://github.com/Debajyoti111/Questline/releases) repository, which also holds the website. Every release, beta tags included, is marked as the latest release, so the install site's download links always get the newest build.
 
 The release keeps stable asset names: `Questline-Setup.exe` and `Questline.apk`.
-
-A tag such as `experimental-v0.1.0-beta.18` makes the Experimental build instead: a pre-release in this repository, for testing Questline Plus with pretend purchases ([PLUS.md](PLUS.md#three-kinds-of-build)).
