@@ -13,7 +13,8 @@ import type { TaskOccurrence } from '../entities/occurrence.js';
 
 export interface XpAward {
   readonly sourceKey: string;
-  readonly eventType: 'task' | 'occurrence' | 'subtask' | 'sweep' | 'milestone';
+  /** 'first_use' is no award: it holds since when someone has used the app (`keepFirstUse`). */
+  readonly eventType: 'task' | 'occurrence' | 'subtask' | 'sweep' | 'milestone' | 'first_use';
   readonly awardDate: CivilDate;
   readonly xp: number;
   readonly awardedAtUtc: number;

@@ -46,6 +46,19 @@ const TABLES: Readonly<Record<string, string>> = {
 };
 const ORDER = Object.keys(TABLES);
 
+/** Keys of the `xp_awards` rows that `keepFirstUse` writes. */
+export const FIRST_USE_KEY = 'first-use:';
+
+/** Leaves those rows out of a count of `sync_changelog`: they are not something a person did. */
+export const NOT_FIRST_USE = `entity_id NOT LIKE '${FIRST_USE_KEY}%'`;
+
+const isFirstUse = (c: SyncChange): boolean =>
+  c.entityType === 'xp_award' && c.entityId.startsWith(FIRST_USE_KEY);
+
+/** False for a copy that holds nothing a person made, which must not replace one that does. */
+export const hasContent = (batches: readonly { readonly changes: readonly SyncChange[] }[]) =>
+  batches.some((b) => b.changes.some((c) => !isFirstUse(c)));
+
 /** Primary keys that are not `id`. */
 const PK: Readonly<Record<string, readonly string[]>> = {
   task_occurrences: ['task_id', 'occurrence_date'],
@@ -138,7 +151,8 @@ async function fieldClocks(
 }
 
 /**
- * Applies changes from other devices in one transaction. Returns how many rows changed.
+ * Applies changes from other devices in one transaction. Returns how many rows changed, for
+ * people to read, so without the `keepFirstUse` rows.
  * Input is untrusted (it came over the network): unknown entity types and columns are
  * refused, values are bound as parameters, and any failure rolls the batch back.
  * `before` and `after` run in the same transaction, for state that must change exactly
@@ -232,7 +246,7 @@ export async function applyRemoteChanges(
              WHERE excluded.hlc > field_clocks.hlc`,
             [c.entityType, key, n, remoteClock(n)],
           );
-      applied += 1;
+      if (!isFirstUse(c)) applied += 1;
       if (c.hlc > newest) newest = c.hlc;
     }
     // Move this device's clock past everything it has seen, keeping its own device id.
@@ -424,7 +438,7 @@ export async function syncCounts(db: SqlRunner): Promise<{
        (SELECT count(*) FROM projects WHERE deleted_at_utc IS NULL) AS projects,
        (SELECT count(*) FROM tasks WHERE deleted_at_utc IS NULL) AS tasks,
        (SELECT count(*) FROM notes WHERE deleted_at_utc IS NULL AND kind <> 'page') AS notes,
-       (SELECT max(changed_at_utc) FROM sync_changelog) AS newest`,
+       (SELECT max(changed_at_utc) FROM sync_changelog WHERE ${NOT_FIRST_USE}) AS newest`,
   );
   return {
     projects: Number(r?.['projects'] ?? 0),

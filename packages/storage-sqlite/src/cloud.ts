@@ -11,6 +11,9 @@ import {
   CHUNK,
   chunkChange,
   chunkIds,
+  FIRST_USE_KEY,
+  hasContent,
+  NOT_FIRST_USE,
   rowKey,
   SYNCED_TABLES,
   syncedTable,
@@ -75,7 +78,7 @@ export async function startCloudSync(
   batches: readonly CloudBatch[],
   nowUtc: number,
 ): Promise<number> {
-  if (start === 'use_cloud' && !batches.some((b) => b.changes.length > 0))
+  if (start === 'use_cloud' && !hasContent(batches))
     throw new Error('sync: refusing to replace this device with an empty cloud copy');
   const incoming = start === 'keep_local' ? [] : batches;
   return applyRemoteChanges(
@@ -298,11 +301,14 @@ export async function cloudPendingCount(db: SqlRunner): Promise<number> {
       const [r] = await db.query(`SELECT count(*) AS n FROM "${table}"`);
       n += Number(r?.['n'] ?? 0);
     }
-    return n;
+    const [hidden] = await db.query(
+      `SELECT count(*) AS n FROM xp_awards WHERE source_key LIKE '${FIRST_USE_KEY}%'`,
+    );
+    return n - Number(hidden?.['n'] ?? 0);
   }
   const rows = await db.query(
     `SELECT entity_type, count(DISTINCT entity_id) AS n FROM sync_changelog
-     WHERE synced_at_utc IS NULL GROUP BY entity_type`,
+     WHERE synced_at_utc IS NULL AND ${NOT_FIRST_USE} GROUP BY entity_type`,
   );
   for (const r of rows) if (syncedTable(String(r['entity_type']))) n += Number(r['n']);
   return n;
@@ -310,7 +316,7 @@ export async function cloudPendingCount(db: SqlRunner): Promise<number> {
 
 /** The newest local change, to tell later whether anything was edited since. */
 export async function changelogTop(db: SqlRunner): Promise<number> {
-  const [top] = await db.query('SELECT max(seq) AS seq FROM sync_changelog');
+  const [top] = await db.query(`SELECT max(seq) AS seq FROM sync_changelog WHERE ${NOT_FIRST_USE}`);
   return Number(top?.['seq'] ?? 0);
 }
 
