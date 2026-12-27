@@ -126,25 +126,19 @@ pub fn run() {
         azu_agents::stdio::run(&context.config().identifier);
         return;
     }
-    #[cfg(windows)]
-    if from_store {
-        store_edition::bring_profiles(&website_identifier);
-    }
-    let builder = tauri::Builder::default().plugin(tauri_plugin_azu_native::init());
     // Windows starts a packaged app again when one of its reminders is clicked: show the open
     // window instead of a second one.
     #[cfg(windows)]
-    let builder = if from_store {
-        builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
-        }))
+    let shown_again = if from_store {
+        let Some(shown_again) = store_edition::first_window() else {
+            return;
+        };
+        store_edition::bring_profiles(&website_identifier);
+        Some(shown_again)
     } else {
-        builder
+        None
     };
+    let builder = tauri::Builder::default().plugin(tauri_plugin_azu_native::init());
     // Desktop backups use the system file dialog from Rust; no dialog permission is granted
     // to the webview (capabilities list none).
     #[cfg(desktop)]
@@ -162,6 +156,17 @@ pub fn run() {
             #[cfg(windows)]
             if !from_store && let Err(e) = win_toast::register_aumid("Questline", None) {
                 eprintln!("toast registration failed: {e:?}");
+            }
+            #[cfg(windows)]
+            if let Some(shown_again) = shown_again {
+                let app = app.handle().clone();
+                shown_again.each_time(move || {
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.unminimize();
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                });
             }
             // No database opens here: the webview picks an account first, and the account's
             // database opens (and migrates, §5) in accounts.rs before any query can run.

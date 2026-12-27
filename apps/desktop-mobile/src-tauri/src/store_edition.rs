@@ -4,26 +4,30 @@
 //! split one database over two places, so the Store version uses a folder name of its own and
 //! copies the website version's profiles once.
 
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
-use windows::Win32::Foundation::ERROR_SUCCESS;
+use windows::Win32::Foundation::{
+    ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GetLastError, HANDLE, WAIT_OBJECT_0,
+};
 use windows::Win32::Storage::Packaging::Appx::{
     GetCurrentPackageFamilyName, PACKAGE_FAMILY_NAME_MAX_LENGTH,
 };
 use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject};
 use windows::Win32::UI::Shell::{
     FOLDERID_LocalAppData, FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    IDRETRY, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_RETRYCANCEL, MB_SETFOREGROUND,
-    MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, MessageBoxW,
+    ASFW_ANY, AllowSetForegroundWindow, IDRETRY, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK,
+    MB_RETRYCANCEL, MB_SETFOREGROUND, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, MessageBoxW,
 };
 use windows::core::{GUID, HSTRING, PWSTR, w};
 
 use crate::accounts::{self, CopyError};
 
-/// Names the data folder, the assistant pipe and the single-instance lock.
+/// Names the data folder, the assistant pipe and the event of `first_window`.
 pub const IDENTIFIER: &str = "com.azublaze.questline";
 /// The command Windows adds for the package (`msix/AppxManifest.xml`).
 const ALIAS: &str = "questline.exe";
@@ -50,6 +54,43 @@ fn known_folder(id: &GUID) -> windows::core::Result<PathBuf> {
         let path = text.to_string();
         CoTaskMemFree(Some(text.0.cast()));
         Ok(PathBuf::from(path?))
+    }
+}
+
+/// Hears about later starts of the app. Windows drops the event with the last program that
+/// holds it, so a crash leaves nothing behind.
+pub struct ShownAgain(OwnedHandle);
+
+/// None: a window is open already, and it has been asked to come to the front.
+pub fn first_window() -> Option<ShownAgain> {
+    let name = HSTRING::from(format!("{IDENTIFIER}.show"));
+    // SAFETY: the name is NUL-terminated and outlives the call; the new handle is owned here only.
+    let (event, last) = unsafe {
+        let event = CreateEventW(None, false, false, &name).expect("Windows made no event");
+        let last = GetLastError();
+        (OwnedHandle::from_raw_handle(event.0), last)
+    };
+    if last != ERROR_ALREADY_EXISTS {
+        return Some(ShownAgain(event));
+    }
+    // SAFETY: the handle is open. Only a program just started may hand over the foreground.
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let _ = SetEvent(HANDLE(event.as_raw_handle()));
+    }
+    None
+}
+
+impl ShownAgain {
+    pub fn each_time(self, show: impl Fn() + Send + 'static) {
+        std::thread::spawn(move || {
+            // SAFETY: `self` keeps the handle open for as long as the thread runs.
+            while unsafe { WaitForSingleObject(HANDLE(self.0.as_raw_handle()), INFINITE) }
+                == WAIT_OBJECT_0
+            {
+                show();
+            }
+        });
     }
 }
 
