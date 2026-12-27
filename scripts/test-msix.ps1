@@ -35,6 +35,15 @@ $rules = @(Get-NetFirewallRule -PolicyStore ActiveStore | Where-Object {
 $rules | Format-List DisplayName, Enabled, Direction, Action, Profile | Out-String
 if ($rules.Count -lt 2) { throw 'The firewall rules for Wi-Fi sync are missing' }
 
+# How test-msix.mjs talks to the two web views. The runner is an administrator, and WebView2 takes
+# extra arguments for such programs only from this policy, not from the environment.
+$policy = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+New-Item $policy -Force | Out-Null
+$ports = @{ (Split-Path $WebsiteExe -Leaf) = 9301; 'Questline.exe' = 9302; "$($installed.PackageFamilyName)!Questline" = 9302 }
+foreach ($name in $ports.Keys) {
+  New-ItemProperty $policy -Name $name -Value "--remote-debugging-port=$($ports[$name])" -Force | Out-Null
+}
+
 node "$PSScriptRoot\test-msix.mjs" $WebsiteExe $installed.PackageFamilyName $OutDir
 if ($LASTEXITCODE -ne 0) { throw 'The installed app did not pass' }
 

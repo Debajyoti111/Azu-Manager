@@ -1471,6 +1471,15 @@ mod tests {
         let (from, to) = (tmp.path().join("website"), tmp.path().join("store"));
         assert!(!copy_profiles(&from, &to).unwrap());
 
+        // A list that can't be read stops the copy; it is not taken for "no profiles".
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::write(from.join(REGISTRY), b"{").unwrap();
+        match copy_profiles(&from, &to) {
+            Err(CopyError::Failed(why)) => assert_eq!(why, "The account list is damaged."),
+            other => panic!("copied from a damaged list: {other:?}"),
+        }
+        assert!(load(&to).unwrap().accounts.is_empty());
+
         let mut second = account(Some("secret1"));
         second.id = "00000000000000000000000000000002".into();
         second.dir = format!("accounts/{}", second.id);

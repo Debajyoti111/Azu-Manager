@@ -62,15 +62,9 @@ public static class Box {
     }`);
 }
 
-/** Starts a version with a DevTools port; the returned `call` runs one of its Rust commands. */
-async function start(exe, port) {
-  const child = spawn(exe, [], {
-    env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
-    },
-    stdio: 'ignore',
-  });
+/** Starts a version, whose DevTools `port` test-msix.ps1 has set. */
+function start(exe, port) {
+  const child = spawn(exe, [], { stdio: 'ignore' });
   child.on('error', (e) => {
     throw e;
   });
@@ -116,7 +110,11 @@ const call = async (app, command, args = {}) => {
   return answer.v;
 };
 
-const ready = (app) => until('the app is up', () => call(app, 'accounts_state'), 90);
+const ready = (app) =>
+  until('the app is up', () => call(app, 'accounts_state'), 60).catch((e) => {
+    screenshot('not-up.png');
+    throw e;
+  });
 
 /** Opens a profile the way a switch does: the app restarts its page with the id. */
 async function open(app, id) {
@@ -177,7 +175,7 @@ async function assistant(app) {
 const step = (text) => console.log(`ok  ${text}`);
 
 // ---- the website version, with a profile, a task and a reminder ----
-const website = await start(websiteExe, 9301);
+const website = start(websiteExe, 9301);
 await ready(website);
 const created = await call(website, 'account_create', {
   input: {
@@ -199,7 +197,7 @@ await open(website, profile);
 step('the website version has a profile with a task');
 
 // ---- first start of the Store version ----
-let store = await start(alias, 9302);
+let store = start(alias, 9302);
 let said = await until('the box about the open website version', () => answerBox(4), 90);
 assert.match(said, /website version of Questline is open/);
 await sleep(1000);
@@ -308,7 +306,7 @@ await call(store, 'cloud_cancel').catch(() => {});
 // ---- data survives a restart ----
 powershell('Get-Process Questline | Stop-Process -Force');
 await sleep(2000);
-store = await start(alias, 9302);
+store = start(alias, 9302);
 await ready(store);
 await open(store, profile);
 state = await call(store, 'db_query', {
