@@ -28,6 +28,9 @@ val keystoreProperties = Properties().apply {
 
 android {
     compileSdk = 36
+    // The one CI and the README install. Gradle strips the libraries with it; without a match it
+    // would package them with their symbols.
+    ndkVersion = "29.0.14206865"
     namespace = "com.azulul.azu"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
@@ -70,6 +73,10 @@ android {
             signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                enable = true
+            }
+            // Function names for the crash reports in Play Console (scripts/android-play.mjs).
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
             }
             proguardFiles(
                 *fileTree(".") {

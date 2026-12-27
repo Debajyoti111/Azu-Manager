@@ -36,6 +36,8 @@ The store text, pictures and form answers are in [brand/google-play/listing.md](
 
    People see the price in their own currency, as Google sets it. A tip can be given again, because the app marks it as used right away. No new app version is needed when the products go live.
 
+**Symbols.** The bundle also holds the function names of the app's native library, so that crash reports in Play Console are readable. Only Play Console gets them; phones download the same small library as before. `scripts/check-symbols.sh` checks both in the release run. Google's own libraries for scanning and handwriting come without symbols.
+
 **Two keys.** The key in the GitHub secrets signs what you upload (the upload key). Google's key signs what people install. If the upload key is lost, Google can reset it, but the GitHub betas can then never be updated again. Keep a copy of the `.jks` file and its passwords outside this computer.
 
 **Moving from a GitHub beta.** The Play version has its own package name, so a phone treats it as another app and installs it beside the beta. In the beta, make a backup (Profile, **Backups**) and save it outside the app. Install from Google Play, create a profile, restore the backup and check it. Then uninstall the beta, or every reminder rings twice. Drive sync finds the same online copy from both, because they share one Google Cloud project.
