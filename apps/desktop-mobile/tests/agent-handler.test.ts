@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AGENT_TOOLS, runAgentTool, type AgentOutcome } from '@azu/app-shell';
+import { NOT_FIRST_USE } from '@azu/storage-sqlite';
 import type { AgentLevel, AzuApi } from '@azu/ui';
 import { testApi } from './support.js';
 
@@ -23,7 +24,12 @@ async function setup() {
   const call = (tool: string, args: unknown = {}, level: AgentLevel = 'full') =>
     runAgentTool(t.api, tool, args, level);
   const changes = () =>
-    (t.raw.prepare('SELECT count(*) AS n FROM sync_changelog').get() as { n: number }).n;
+    (
+      t.raw
+        // What the app records by itself at start is no change by an agent.
+        .prepare(`SELECT count(*) AS n FROM sync_changelog WHERE ${NOT_FIRST_USE}`)
+        .get() as { n: number }
+    ).n;
   const tables = () =>
     (
       t.raw.prepare('SELECT DISTINCT entity_type AS t FROM sync_changelog ORDER BY t').all() as {

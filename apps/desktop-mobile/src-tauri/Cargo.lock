@@ -314,7 +314,7 @@ dependencies = [
 
 [[package]]
 name = "azu-manager"
-version = "0.1.0-beta.19"
+version = "0.1.0-beta.20"
 dependencies = [
  "argon2",
  "azu-agents",

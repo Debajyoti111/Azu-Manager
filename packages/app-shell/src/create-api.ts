@@ -45,6 +45,7 @@ import {
   loadTesterFacts,
   loadToday,
   hasAnyTask,
+  keepFirstUse,
   SqliteStore,
   type SqliteExecutor,
 } from '@azu/storage-sqlite';
@@ -165,6 +166,8 @@ const TEST_PROFILE: AccountProfile = {
 const ONBOARDED = 'azu.onboarded';
 const THEME = 'azu.theme';
 const DEVELOPER = 'azu.developer';
+/** For the whole device: someone's second profile did not start later than their first. */
+const FIRST_USE = 'azu.firstUse';
 const KEPT_LOOKS = 'azu.looks.kept';
 /** Whole weeks of the activity history, a little over a year. */
 const HISTORY_DAYS = 53 * 7;
@@ -234,12 +237,21 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
         cloud.noteLocalChange();
       })
     : deps.db;
+  const prefs = deps.prefs ?? memoryPrefs();
   // Before the first download, which stores parts of files ahead of the rows that name them.
   const purged = purgeFiles(deps.db, clock.nowUtcMs()).catch((e: unknown) => {
     console.error('old deleted files were not cleared', e);
   });
+  const ready = purged.then(async () => {
+    try {
+      const first = await keepFirstUse(deps.db, clock, Number(prefs.get(FIRST_USE) ?? NaN));
+      if (first !== null) prefs.set(FIRST_USE, String(first));
+    } catch (e) {
+      console.error('the first use was not recorded', e);
+    }
+  });
   if (cloud) {
-    void purged.then(() => cloud.start());
+    void ready.then(() => cloud.start());
     cloud.onRemoteRows(() => {
       deps.onRemindersMayChange?.([]);
     });
@@ -268,7 +280,6 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
       },
     };
   };
-  const prefs = deps.prefs ?? memoryPrefs();
   let profile = deps.account?.profile ?? TEST_PROFILE;
   const accounts = deps.account?.accounts;
   // First-run state belongs to each account: a new account gets the welcome steps too.
