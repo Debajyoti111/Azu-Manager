@@ -4,6 +4,7 @@ export {
   savedTheme,
   type AgentNative,
   type ApiDeps,
+  type FirstUseKeeper,
   type OutsidePort,
   type PrefsPort,
 } from './create-api.js';

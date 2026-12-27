@@ -9,7 +9,7 @@ import type {
   TipWay,
   ValueResult,
 } from '@azu/ui';
-import type { MirrorEntry, OutsidePort } from '@azu/app-shell';
+import type { FirstUseKeeper, MirrorEntry, OutsidePort } from '@azu/app-shell';
 
 export type { MirrorEntry } from '@azu/app-shell';
 
@@ -133,6 +133,21 @@ export const playTips: TipWay = {
         id,
       }).then((r) => r.outcome),
     ),
+};
+
+/** Google's Block Store on the device, which can outlive the app. */
+export const playFirstUse: FirstUseKeeper = {
+  recall: async () =>
+    (
+      await within(
+        PLAY_MS,
+        // An empty answer has no `time` at all: Android's JSON drops nulls.
+        invoke<{ time?: number }>('plugin:azu-native|recall_first_use'),
+      )
+    ).time ?? null,
+  keep: async (time) => {
+    await within(PLAY_MS, invoke('plugin:azu-native|keep_first_use', { time }));
+  },
 };
 
 /** Links open in the system browser; Rust reads a stored file itself and shows the picker. */

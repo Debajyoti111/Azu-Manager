@@ -307,6 +307,18 @@
           "markdownDescription": "Denies the device_info command without any pre-configured scope."
         },
         {
+          "description": "Enables the keep_first_use command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-keep-first-use",
+          "markdownDescription": "Enables the keep_first_use command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the keep_first_use command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-keep-first-use",
+          "markdownDescription": "Denies the keep_first_use command without any pre-configured scope."
+        },
+        {
           "description": "Enables the notification_status command without any pre-configured scope.",
           "type": "string",
           "const": "allow-notification-status",
@@ -389,6 +401,18 @@
           "type": "string",
           "const": "deny-read-handwriting",
           "markdownDescription": "Denies the read_handwriting command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recall_first_use command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recall-first-use",
+          "markdownDescription": "Enables the recall_first_use command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recall_first_use command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recall-first-use",
+          "markdownDescription": "Denies the recall_first_use command without any pre-configured scope."
         },
         {
           "description": "Enables the request_notification_permission command without any pre-configured scope.",
@@ -475,10 +499,10 @@
           "markdownDescription": "Denies the tip_list command without any pre-configured scope."
         },
         {
-          "description": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting and tips.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-tip-list`\n- `allow-tip-give`",
+          "description": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting, tips and the first use.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-tip-list`\n- `allow-tip-give`\n- `allow-recall-first-use`\n- `allow-keep-first-use`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting and tips.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-tip-list`\n- `allow-tip-give`"
+          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting, tips and the first use.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-tip-list`\n- `allow-tip-give`\n- `allow-recall-first-use`\n- `allow-keep-first-use`"
         }
       ]
     }

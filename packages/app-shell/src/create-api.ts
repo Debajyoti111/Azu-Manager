@@ -127,6 +127,13 @@ function base64Parts(bytes: Uint8Array): string[] {
   return out;
 }
 
+/** Remembers the first use (UTC ms) somewhere that outlives the app's own data. */
+export interface FirstUseKeeper {
+  /** Null when nothing is kept; rejects when it cannot tell. */
+  readonly recall: () => Promise<number | null>;
+  readonly keep: (time: number) => Promise<void>;
+}
+
 export interface ApiDeps {
   readonly db: SqliteExecutor;
   readonly clock: ClockPort;
@@ -148,6 +155,8 @@ export interface ApiDeps {
   readonly agents?: AgentNative;
   /** Left out, the app asks for no tips. */
   readonly tips?: TipWay;
+  /** Left out, the first use is known only from this device's data, backups and sync. */
+  readonly firstUse?: FirstUseKeeper;
   /** The open account; tests get a fixed one. */
   readonly account?: { readonly profile: AccountProfile; readonly accounts?: AccountsApi };
 }
@@ -242,14 +251,31 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
   const purged = purgeFiles(deps.db, clock.nowUtcMs()).catch((e: unknown) => {
     console.error('old deleted files were not cleared', e);
   });
+  const recordFirstUse = async (known: number | null) => {
+    const first = await keepFirstUse(deps.db, clock, known);
+    if (first !== null) prefs.set(FIRST_USE, String(first));
+    return first;
+  };
   const ready = purged.then(async () => {
     try {
-      const first = await keepFirstUse(deps.db, clock, Number(prefs.get(FIRST_USE) ?? NaN));
-      if (first !== null) prefs.set(FIRST_USE, String(first));
+      await recordFirstUse(Number(prefs.get(FIRST_USE) ?? NaN));
     } catch (e) {
       console.error('the first use was not recorded', e);
     }
   });
+  const keeper = deps.firstUse;
+  if (keeper)
+    // Apart from `ready`: the keeper may answer late or never, and sync does not wait for it.
+    void ready
+      .then(async () => {
+        // When this fails nothing is kept either, or a later time could replace an earlier one.
+        const first = await recordFirstUse(await keeper.recall());
+        // At every start, because where the keeper may store it can have changed since.
+        if (first !== null) await keeper.keep(first);
+      })
+      .catch((e: unknown) => {
+        console.error('the first use was not kept outside the app', e);
+      });
   if (cloud) {
     void ready.then(() => cloud.start());
     cloud.onRemoteRows(() => {

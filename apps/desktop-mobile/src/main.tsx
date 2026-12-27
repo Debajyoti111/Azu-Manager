@@ -21,6 +21,7 @@ import {
   androidNotifications,
   native,
   nativeOutside,
+  playFirstUse,
   playTips,
 } from './adapters/native.js';
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
@@ -131,6 +132,7 @@ async function boot(intro: boolean): Promise<void> {
     notifications: android ? androidNotifications : windowsNotifications,
     ...(android ? { device: androidDevice, handwriting: androidHandwriting } : {}),
     tips: __GOOGLE_PLAY__ ? playTips : { kind: 'page' },
+    ...(__GOOGLE_PLAY__ ? { firstUse: playFirstUse } : {}),
     ...(/Windows/.test(navigator.userAgent) ? { agents: tauriAgents } : {}),
   });
   autoBackupIfDue(Date.now()).catch((e: unknown) => {

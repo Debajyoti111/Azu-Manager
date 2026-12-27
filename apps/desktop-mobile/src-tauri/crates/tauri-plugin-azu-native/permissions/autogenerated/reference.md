@@ -1,6 +1,6 @@
 ## Default Permission
 
-Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting and tips.
+Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting, tips and the first use.
 
 #### This default permission set includes the following:
 
@@ -19,6 +19,8 @@ Reminder window, pending events, the permission/settings screens, device info, t
 - `allow-read-handwriting`
 - `allow-tip-list`
 - `allow-tip-give`
+- `allow-recall-first-use`
+- `allow-keep-first-use`
 
 ## Permission Table
 
@@ -51,6 +53,32 @@ Enables the device_info command without any pre-configured scope.
 <td>
 
 Denies the device_info command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-keep-first-use`
+
+</td>
+<td>
+
+Enables the keep_first_use command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-keep-first-use`
+
+</td>
+<td>
+
+Denies the keep_first_use command without any pre-configured scope.
 
 </td>
 </tr>
@@ -233,6 +261,32 @@ Enables the read_handwriting command without any pre-configured scope.
 <td>
 
 Denies the read_handwriting command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-recall-first-use`
+
+</td>
+<td>
+
+Enables the recall_first_use command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-recall-first-use`
+
+</td>
+<td>
+
+Denies the recall_first_use command without any pre-configured scope.
 
 </td>
 </tr>

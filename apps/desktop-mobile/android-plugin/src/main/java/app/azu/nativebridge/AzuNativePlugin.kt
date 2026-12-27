@@ -94,6 +94,11 @@ class TipArgs {
 }
 
 @InvokeArg
+class FirstUseArgs {
+  var time: Long = 0
+}
+
+@InvokeArg
 class EntryArg {
   lateinit var firingKey: String
   var fireAtUtc: Long = 0
@@ -368,6 +373,20 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
 
   private fun rejectTip(invoke: Invoke, e: Throwable) =
     invoke.reject(e.message, (e as? Tips.Failure)?.code ?: "store")
+
+  // ---- First use (Google Play build only) ----
+
+  private val firstUse by lazy { FirstUse(ctx) }
+
+  @Command
+  fun recallFirstUse(invoke: Invoke) = firstUse.recall { r ->
+    r.fold({ time -> invoke.resolve(JSObject().put("time", time)) }, { e -> invoke.reject(e.message, "blockstore") })
+  }
+
+  @Command
+  fun keepFirstUse(invoke: Invoke) = firstUse.keep(invoke.parseArgs(FirstUseArgs::class.java).time) { r ->
+    r.fold({ invoke.resolve() }, { e -> invoke.reject(e.message, "blockstore") })
+  }
 
   // ---- Documents and the backup folder (called from Rust only) ----
 
