@@ -47,7 +47,7 @@ Do not attach backups or other files that hold your personal data.
 
 ## For the owner: release signing
 
-The Google Play build is in [GOOGLE_PLAY.md](GOOGLE_PLAY.md).
+The Google Play build is in [GOOGLE_PLAY.md](GOOGLE_PLAY.md), the Microsoft Store build in [MICROSOFT_STORE.md](MICROSOFT_STORE.md).
 
 ### Android key
 
