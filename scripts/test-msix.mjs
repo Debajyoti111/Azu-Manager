@@ -31,6 +31,7 @@ async function until(what, check, seconds = 60) {
     }
     await sleep(500);
   }
+  screenshot('stuck.png');
   throw new Error(`timed out: ${what}${last ? ` (${last.message})` : ''}`);
 }
 
@@ -110,18 +111,20 @@ const call = async (app, command, args = {}) => {
   return answer.v;
 };
 
-const ready = (app) =>
-  until('the app is up', () => call(app, 'accounts_state'), 60).catch((e) => {
-    screenshot('not-up.png');
-    throw e;
-  });
+const ready = (app) => until('the app is up', () => call(app, 'accounts_state'));
 
-/** Opens a profile the way a switch does: the app restarts its page with the id. */
+/** Opens a profile the way a switch does: the app restarts its page with the id. A new profile
+ *  shows its first steps before the app, which are passed by. */
 async function open(app, id) {
   await evaluate(app, `sessionStorage.setItem('azu.pick-account', '${id}'); location.reload()`);
   await until('the profile is open', async () => {
     const state = await call(app, 'accounts_state');
-    return state.current === id && (await evaluate(app, `!!document.querySelector('nav')`));
+    if (state.current !== id) return false;
+    return evaluate(
+      app,
+      `[...document.querySelectorAll('button')].find((b) => /^(Skip|Done)$/.test(b.innerText))?.click();
+       !!document.querySelector('nav')`,
+    );
   });
 }
 

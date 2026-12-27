@@ -25,7 +25,7 @@ The program looks at run time whether it is in a package (`store_edition.rs`). T
 | Firewall, for Wi-Fi sync | Windows asks the first time | Allowed by the package. Without that, Windows would ask again after each update |
 | Starting it twice | Opens a second window | Shows the open window |
 
-**Moving from the website version.** At its first start the Store version copies the website version's profiles: tasks, notes, files, pictures and passwords. If the website version is open, it asks to close it. Then it says that both now have a copy of their own, and that the website version should be uninstalled, or reminders may ring twice. Sign-ins for online sync, paired devices and AI assistant access are not copied. The two versions must not act as the same device, so these are set up again.
+**Moving from the website version.** At its first start the Store version copies the website version's profiles: tasks, notes, files, pictures and passwords. If the website version is open, it asks to close it. Then it says that both now have a copy of their own, and that the website version should be uninstalled, or reminders may ring twice. Sign-ins for online sync, paired devices and AI assistant access are not copied. The two versions must not act as the same device, so these are set up again. The light or dark choice starts at the default too.
 
 **Why not share one folder?** Windows puts files that a packaged app creates in AppData in a private folder, but lets it change files that already exist there. A shared database would end up split over two places. The capability that switches this off (`unvirtualizedResources`) needs an approval that Microsoft has refused to similar apps.
 
