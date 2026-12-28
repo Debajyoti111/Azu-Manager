@@ -279,3 +279,32 @@
   > .azu-group-title::before {
   content: none;
 }
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--azu-accent) 88%, var(--azu-surface));
+  box-shadow: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(
+    .azu-row,
+    .azu-card,
+    .azu-link-row,
+    .azu-account,
+    .azu-outline-button,
+    .azu-avatar-choice
+  ):hover {
+  box-shadow: none;
+}
+/* The ring sits inside the button, where the text colour can be the button's own. */
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(
+    .azu-button,
+    .azu-segmented button[aria-pressed='true'],
+    .azu-day[aria-pressed='true']
+  ):focus-visible {
+  outline-color: currentcolor;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-onb-icon, .azu-tour-light, .azu-tour-card) {
+  border-radius: 0;
+}

@@ -1787,6 +1787,7 @@ body {
   gap: 0.75rem;
 }
 .azu-style-card {
+  align-content: start;
   display: grid;
   gap: 0.375rem;
   padding: 0.75rem;

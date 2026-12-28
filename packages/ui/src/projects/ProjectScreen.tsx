@@ -263,17 +263,14 @@ function Overview({
   readonly onShow: (p: Part) => void;
   readonly onAdd: () => void;
 }) {
-  const { api } = useApp();
   const nav = useNav();
   const { view, tasks, files, links } = page;
   const open = tasks.filter((t) => t.status !== 'completed' && t.schedule.kind === 'once');
   const pictures = files.filter((f) => isPicture(f.mime) && f.thumb).slice(0, 3);
   const log = logs[0];
   const link = links[0];
-  const { today } = api.quickAddContext();
   const nameOf = (t: Task) =>
     view.milestones.find((m) => m.milestone.id === t.milestoneId)?.milestone.shortName;
-  const over = view.project.dates.end !== null && view.project.dates.end < today;
   return (
     <>
       <Road view={view} />

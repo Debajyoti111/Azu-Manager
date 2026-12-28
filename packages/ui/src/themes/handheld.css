@@ -443,3 +443,7 @@
   background: none;
   color: var(--azu-muted);
 }
+/* Jersey has one weight: a bold made up by the browser smears its pixels. */
+:root[data-style='handheld'] {
+  font-synthesis-weight: none;
+}

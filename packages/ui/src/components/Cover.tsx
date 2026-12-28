@@ -19,7 +19,7 @@ export function Cover({
   if (thumb) return <img className="azu-cover" src={thumb} alt="" decoding="async" />;
   return (
     <span className="azu-cover is-letter" style={hueOf(id)} aria-hidden="true">
-      {[...title.trim()][0]}
+      {Array.from(title.trim())[0]}
     </span>
   );
 }
