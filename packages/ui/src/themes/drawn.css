@@ -2,6 +2,7 @@
    only around things that can be picked up. A list is a list, not a stack of cards. */
 /* As specific as the dark rules of azu.css, which set the glow. */
 :root:is([data-style='handheld'], [data-style='line'], [data-style='paper']) {
+  --azu-hue-share: 100%;
   --azu-radius: 0;
   --azu-radius-lg: 0;
   --azu-cut: none;

@@ -4,15 +4,15 @@
    them in step. Sizes are in rem so the user's font size (up to 200%) scales everything. */
 :root {
   color-scheme: light dark;
-  --azu-surface: #f3f2fb;
+  --azu-surface: #eff1f3;
   --azu-raised: #ffffff;
-  --azu-text: #14122b;
-  --azu-muted: #524f78;
-  --azu-accent: #006a7a;
-  --azu-accent-2: #b0127f;
+  --azu-text: #0b0d10;
+  --azu-muted: #4b545e;
+  --azu-accent: #0a5cad;
+  --azu-accent-2: #b83c0a;
   --azu-on-accent: #ffffff;
-  --azu-danger: #b3123c;
-  --azu-border: #cdc9ee;
+  --azu-danger: #a8123a;
+  --azu-border: #c8ced5;
   --azu-touch: 3rem;
   --azu-radius: 0.25rem;
   --azu-fast: 120ms;
@@ -779,7 +779,7 @@ body {
   transform: translateY(-2px);
 }
 .azu-backdrop {
-  background: rgb(2 6 23 / 55%);
+  background: rgb(0 0 0 / 55%);
 }
 .azu-sheet {
   box-shadow: var(--azu-shadow-lg);
@@ -1884,9 +1884,9 @@ body {
   font-family: 'Tilt Neon', sans-serif;
 }
 .is-minimal .azu-style-sample {
-  --g: #f6f7fb;
-  --i: #15161e;
-  --b: #4338ca;
+  --g: #f4f4f3;
+  --i: #1a1b1a;
+  --b: #1c6142;
   border-radius: 0.625rem;
   font-family: system-ui, sans-serif;
   font-weight: 700;
@@ -1912,15 +1912,15 @@ body {
 
 /* Minimal style: rounded, plain, no glow. Same layout and tokens as Neon, other values. */
 :root[data-style='minimal'] {
-  --azu-surface: #f6f7fb;
+  --azu-surface: #f4f4f3;
   --azu-raised: #ffffff;
-  --azu-text: #15161e;
-  --azu-muted: #555869;
-  --azu-accent: #4338ca;
-  --azu-accent-2: #0e7490;
+  --azu-text: #1a1b1a;
+  --azu-muted: #5a5d5a;
+  --azu-accent: #1c6142;
+  --azu-accent-2: #1a1b1a;
   --azu-on-accent: #ffffff;
-  --azu-danger: #b91c1c;
-  --azu-border: #e2e4ee;
+  --azu-danger: #b3261e;
+  --azu-border: #dcdddb;
   --azu-radius: 0.625rem;
   --azu-radius-lg: 0.875rem;
   --azu-cut: none;
@@ -1931,29 +1931,41 @@ body {
   --azu-font-display: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --azu-font-text: var(--azu-font-display);
 }
+/* One accent, so the projects are told apart by quieter colours than Neon's. */
+:root[data-style='minimal'] {
+  --azu-hue-1: #5fafb0;
+  --azu-hue-2: #d8a344;
+  --azu-hue-3: #db785e;
+  --azu-hue-4: #ca86a4;
+  --azu-hue-5: #7db47f;
+  --azu-hue-6: #7d9fcb;
+}
+[data-style='minimal'] .azu-settings > .azu-group > .azu-group-title::before {
+  content: none;
+}
 @media (prefers-color-scheme: dark) {
   :root[data-style='minimal']:not([data-theme='light']) {
-    --azu-surface: #0f1015;
-    --azu-raised: #181a22;
-    --azu-text: #eef0f6;
-    --azu-muted: #a3a7b8;
-    --azu-accent: #a5b4fc;
-    --azu-accent-2: #67e8f9;
-    --azu-on-accent: #0f1015;
-    --azu-danger: #fca5a5;
-    --azu-border: #2a2d3a;
+    --azu-surface: #121312;
+    --azu-raised: #1c1d1c;
+    --azu-text: #eeefec;
+    --azu-muted: #a5a8a4;
+    --azu-accent: #86c9a3;
+    --azu-accent-2: #eeefec;
+    --azu-on-accent: #121312;
+    --azu-danger: #f2a097;
+    --azu-border: #313331;
   }
 }
 :root[data-style='minimal'][data-theme='dark'] {
-  --azu-surface: #0f1015;
-  --azu-raised: #181a22;
-  --azu-text: #eef0f6;
-  --azu-muted: #a3a7b8;
-  --azu-accent: #a5b4fc;
-  --azu-accent-2: #67e8f9;
-  --azu-on-accent: #0f1015;
-  --azu-danger: #fca5a5;
-  --azu-border: #2a2d3a;
+  --azu-surface: #121312;
+  --azu-raised: #1c1d1c;
+  --azu-text: #eeefec;
+  --azu-muted: #a5a8a4;
+  --azu-accent: #86c9a3;
+  --azu-accent-2: #eeefec;
+  --azu-on-accent: #121312;
+  --azu-danger: #f2a097;
+  --azu-border: #313331;
 }
 [data-style='minimal'] .azu-app::before,
 [data-style='minimal'] .azu-hero::after {
@@ -1989,7 +2001,7 @@ body {
     .azu-day,
     .azu-tab
   ) {
-  border-radius: 999px;
+  border-radius: 0.5rem;
 }
 [data-style='minimal'] .azu-hero {
   border: 1px solid var(--azu-border);
@@ -2011,7 +2023,7 @@ body {
   border-radius: 0.375rem;
 }
 [data-style='minimal'] .azu-fab {
-  border-radius: 1.125rem;
+  border-radius: 0.75rem;
   background: var(--azu-accent);
   box-shadow: 0 8px 20px rgb(0 0 0 / 18%);
 }
@@ -2069,10 +2081,10 @@ body {
 
 /* ---- Wi-Fi sync (DESIGN.md §9.3.1) ---- */
 /* A QR must be dark on light in both variants: phone scanners read inverted codes poorly.
-   These two stay at the light variant's surface and text on purpose. */
+   These two stay dark on light on purpose. */
 :root {
-  --azu-qr-paper: #f3f2fb;
-  --azu-qr-ink: #14122b;
+  --azu-qr-paper: #ffffff;
+  --azu-qr-ink: #0b0d10;
 }
 .azu-qr {
   margin: 0;
@@ -2481,16 +2493,13 @@ body {
 .azu-star {
   width: 0.6rem;
   height: 0.6rem;
-  fill: #ffb547;
+  fill: var(--azu-gold);
 }
 .azu-rail-day .azu-star,
 .azu-map-day .azu-star {
   position: absolute;
   top: 3px;
   right: 4px;
-}
-:root[data-style='minimal'] .azu-star {
-  fill: #d97706;
 }
 
 .azu-lens {
@@ -3019,6 +3028,9 @@ body {
 /* ---- The quest line look (2026-12). Later than the rules above, so it wins where both speak. ---- */
 :root {
   --azu-gold: #855400;
+  --azu-cover-wall: var(--azu-raised);
+  /* The project colours are bright: their lines are darkened to show on white. */
+  --azu-hue-share: 65%;
   --azu-lift: color-mix(in srgb, var(--azu-accent) 13%, var(--azu-raised));
   --azu-line: var(--azu-border);
   --azu-out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -3026,22 +3038,26 @@ body {
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --azu-gold: #ffc46b;
+    --azu-cover-wall: var(--azu-ink);
+    --azu-hue-share: 100%;
     --azu-lift: #1e242b;
     --azu-line: #3a444f;
   }
   :root[data-style='minimal']:not([data-theme='light']) {
-    --azu-lift: #20232e;
-    --azu-line: #3a3e4f;
+    --azu-lift: #262826;
+    --azu-line: #434643;
   }
 }
 :root[data-theme='dark'] {
   --azu-gold: #ffc46b;
+  --azu-cover-wall: var(--azu-ink);
+  --azu-hue-share: 100%;
   --azu-lift: #1e242b;
   --azu-line: #3a444f;
 }
 :root[data-style='minimal'][data-theme='dark'] {
-  --azu-lift: #20232e;
-  --azu-line: #3a3e4f;
+  --azu-lift: #262826;
+  --azu-line: #434643;
 }
 .azu-icon {
   width: 1.375rem;
@@ -3929,7 +3945,7 @@ body {
   background: var(--azu-accent-soft);
 }
 [data-style='minimal'] .azu-segmented {
-  border-radius: 999px;
+  border-radius: 0.625rem;
 }
 .azu-field > span:not(.azu-sr),
 .azu-field legend {
@@ -4646,7 +4662,7 @@ body {
   font-weight: 650;
 }
 [data-style='minimal'] .azu-rest-pill {
-  border-radius: 999px;
+  border-radius: 0.375rem;
 }
 
 /* A question that loses nothing */
@@ -4789,9 +4805,8 @@ body {
   box-sizing: border-box;
   overflow: hidden;
   padding-right: 1.25rem;
-  /* A lit letter on a dark wall, in light mode too. */
-  background: color-mix(in srgb, var(--azu-hue) 12%, var(--azu-ink));
-  color: var(--azu-hue);
+  background: color-mix(in srgb, var(--azu-hue) 14%, var(--azu-cover-wall));
+  color: color-mix(in srgb, var(--azu-hue) 70%, var(--azu-text));
   font-family: var(--azu-font-display);
   font-size: 4.25rem;
   line-height: 5.25rem;
@@ -4873,7 +4888,7 @@ body {
 .azu-trail-lit {
   position: absolute;
   inset: 0;
-  background: var(--azu-hue);
+  background: color-mix(in srgb, var(--azu-hue) var(--azu-hue-share), var(--azu-text));
   transform: scaleX(var(--at));
   transform-origin: left;
   transition: transform 600ms var(--azu-out);
@@ -4890,8 +4905,8 @@ body {
   transform: rotate(45deg);
 }
 .azu-trail-stop.is-done {
-  border-color: var(--azu-hue);
-  background: var(--azu-hue);
+  border-color: color-mix(in srgb, var(--azu-hue) var(--azu-hue-share), var(--azu-text));
+  background: color-mix(in srgb, var(--azu-hue) var(--azu-hue-share), var(--azu-text));
 }
 .azu-trail-stop.is-goal {
   border-color: var(--azu-gold);
@@ -5109,7 +5124,7 @@ body {
   stroke: var(--azu-line);
 }
 .azu-road-lit {
-  stroke: var(--azu-hue);
+  stroke: color-mix(in srgb, var(--azu-hue) var(--azu-hue-share), var(--azu-text));
   stroke-linecap: butt;
   animation: azu-fade-in 260ms ease-out backwards;
 }
@@ -5158,12 +5173,12 @@ body {
   transition: transform 200ms var(--azu-out);
 }
 .azu-road-stop.is-now .azu-road-gem::before {
-  border-color: var(--azu-hue);
+  border-color: color-mix(in srgb, var(--azu-hue) var(--azu-hue-share), var(--azu-text));
   transform: rotate(45deg) scale(1.2);
 }
 .azu-road-stop.is-done .azu-road-gem::before {
-  border-color: var(--azu-hue);
-  background: var(--azu-hue);
+  border-color: color-mix(in srgb, var(--azu-hue) var(--azu-hue-share), var(--azu-text));
+  background: color-mix(in srgb, var(--azu-hue) var(--azu-hue-share), var(--azu-text));
 }
 .azu-road-stop.is-goal .azu-road-gem::before {
   border-color: var(--azu-gold);
@@ -7812,7 +7827,7 @@ body {
   border: 2px solid var(--azu-tour-line);
   border-radius: 0.5rem;
   box-sizing: border-box;
-  box-shadow: 0 0 0 200vmax rgb(4 3 12 / 72%);
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 65%);
   animation: azu-fade-in 200ms ease-out;
 }
 .azu-tour-pop {
@@ -7956,7 +7971,7 @@ body {
 /* Whatever opens on top dims what is behind it. */
 .azu-backdrop,
 .azu-scrim {
-  background: rgb(2 6 23 / 72%);
+  background: rgb(0 0 0 / 65%);
 }
 .azu-scrim {
   position: fixed;

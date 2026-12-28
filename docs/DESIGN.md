@@ -1313,8 +1313,8 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 - **Handheld** (the default). A handheld console: Jersey 15 for headings, Atkinson Hyperlegible Next for text, hard edges, and a project drawn as a board with one square a day.
 - **The Line.** A transit map: Overpass, petrol, and signal yellow that only ever means "now".
 - **Squared Paper.** An exercise book: Grandstander and Andika, ink on a squared page, hatched bars.
-- **Neon.** Tilt Neon for headings, Atkinson Hyperlegible Next for text. Its dark variant is coal with blue and orange, no longer violet with cyan and magenta.
-- **Minimal.** As before.
+- **Neon.** Tilt Neon for headings, Atkinson Hyperlegible Next for text. Its dark variant is coal with blue and orange, no longer violet with cyan and magenta; the light one is neutral grey with a darker blue and orange.
+- **Minimal.** The system font, neutral grey and one green, in place of indigo.
 - **Shared rules.** `azu.css` is the base (Neon and Minimal), `themes/drawn.css` holds what the three new styles share, and each has its own file for the rest. No gradients, glows or landscapes in the three; a project without a picture shows its first letter. Text contrast is at least 4.5:1 in all five, checked in `packages/ui/tests/tokens.test.ts`.
 - **Words.** Plain statements in the app and the store texts: what a thing does, no slogans, no praise, no lists of three.
 - A profile made before this version keeps its style.
@@ -1568,3 +1568,13 @@ Tester feedback and owner requests of 28 December 2026.
 | 7 | Safety | Closing the editor saves, with Undo. Settings has its own page, backups first. One search covers tasks, habits, projects, notes and diaries. | §11.2 |
 | 8 | Rewards | What a level unlocked stays when XP is taken back, and each level is celebrated once. A daily sweep needs something finished. | §7.2 |
 | 9 | Setup | Asks for a name; the username is made from it and can be changed. | §11.2 |
+
+## Appendix J: Change Log for beta 24
+
+Owner requests of 28 and 29 December 2026.
+
+| # | Area | Change | Section |
+| :-- | :-- | :-- | :-- |
+| 1 | Styles | Handheld (the default), The Line and Squared Paper join Neon and Minimal, which have new colours. New profiles see all five; existing ones keep theirs. | §11.2 |
+| 2 | Words | Plainer texts in setup, the tour, empty screens and the store listings. | §11.2 |
+| 3 | Projects | A project without a picture shows its first letter. The percentage says that it counts tasks. | §11.2 |
