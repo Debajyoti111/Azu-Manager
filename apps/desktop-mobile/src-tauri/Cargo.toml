@@ -52,9 +52,13 @@ windows = { version = "0.62", features = [
   "Foundation",
   "Foundation_Collections",
   "Win32_Foundation",
+  "Win32_Security",
   "Win32_Security_Cryptography",
+  "Win32_Storage_Packaging_Appx",
   "UI_Notifications",
+  "Win32_System_Com",
   "Win32_System_Registry",
+  "Win32_System_Threading",
   # The system browser for the Google sign-in.
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",

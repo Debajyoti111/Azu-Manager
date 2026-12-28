@@ -1,0 +1,63 @@
+name: Microsoft Store
+
+# Builds the package for the Microsoft Store (docs/MICROSOFT_STORE.md), installs a copy on the
+# runner and tries it. Nothing is published: the package is a file for upload in Partner Center.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'msix/**'
+      - 'scripts/*-msix.*'
+      - '.github/workflows/store.yml'
+      - 'apps/desktop-mobile/src-tauri/src/store_edition.rs'
+      - 'apps/desktop-mobile/src-tauri/src/win_toast.rs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-mobile/src-tauri
+      - run: npm ci
+      - run: npx tauri build --no-bundle
+        working-directory: apps/desktop-mobile
+        # The same as in release.yml: without them Google Drive sync is hidden.
+        env:
+          AZU_GOOGLE_DESKTOP_CLIENT_ID: 602712182425-b579l4kgjbesnv04f3c4apgr2msd57ls.apps.googleusercontent.com
+          AZU_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+      - name: Package
+        shell: pwsh
+        run: ./scripts/make-msix.ps1 -Exe apps/desktop-mobile/src-tauri/target/release/azu-manager.exe -OutFile out/Questline.msix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store-package
+          path: out/Questline.msix
+          if-no-files-found: error
+          retention-days: 30
+      - name: Install it and try it
+        shell: pwsh
+        timeout-minutes: 15
+        run: ./scripts/test-msix.ps1 -Package out/Questline.msix -WebsiteExe (Resolve-Path apps/desktop-mobile/src-tauri/target/release/azu-manager.exe) -OutDir store-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: microsoft-store-test
+          path: store-test
+          retention-days: 7

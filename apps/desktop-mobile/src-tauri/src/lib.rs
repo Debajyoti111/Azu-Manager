@@ -7,6 +7,8 @@ mod agents;
 mod backup;
 mod cloud;
 mod files;
+#[cfg(windows)]
+mod store_edition;
 mod sync;
 mod vault;
 mod win_toast;
@@ -106,6 +108,17 @@ fn db_status(state: tauri::State<'_, DbState>) -> Result<DbStatus, IpcError> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();
+    #[cfg(windows)]
+    let from_store = store_edition::family_name().is_some();
+    #[cfg(windows)]
+    let (context, website_identifier) = {
+        let mut context = context;
+        let website = context.config().identifier.clone();
+        if from_store {
+            context.config_mut().identifier = store_edition::IDENTIFIER.into();
+        }
+        (context, website)
+    };
     // `azu-manager.exe mcp` is the MCP server an assistant starts (docs/AGENT_ACCESS.md). It
     // talks on stdio and returns here: no window, no WebView, no database.
     #[cfg(windows)]
@@ -113,6 +126,18 @@ pub fn run() {
         azu_agents::stdio::run(&context.config().identifier);
         return;
     }
+    // Windows starts a packaged app again when one of its reminders is clicked: show the open
+    // window instead of a second one.
+    #[cfg(windows)]
+    let shown_again = if from_store {
+        let Some(shown_again) = store_edition::first_window() else {
+            return;
+        };
+        store_edition::bring_profiles(&website_identifier);
+        Some(shown_again)
+    } else {
+        None
+    };
     let builder = tauri::Builder::default().plugin(tauri_plugin_azu_native::init());
     // Desktop backups use the system file dialog from Rust; no dialog permission is granted
     // to the webview (capabilities list none).
@@ -126,11 +151,22 @@ pub fn run() {
         _ => tauri::webview::PermissionResponse::Default,
     });
     builder
-        .setup(|app| {
+        .setup(move |app| {
             // Scheduled toasts need a registered app user model ID (unpackaged app, §8.1).
             #[cfg(windows)]
-            if let Err(e) = win_toast::register_aumid("Questline", None) {
+            if !from_store && let Err(e) = win_toast::register_aumid("Questline", None) {
                 eprintln!("toast registration failed: {e:?}");
+            }
+            #[cfg(windows)]
+            if let Some(shown_again) = shown_again {
+                let app = app.handle().clone();
+                shown_again.each_time(move || {
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.unminimize();
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                });
             }
             // No database opens here: the webview picks an account first, and the account's
             // database opens (and migrates, §5) in accounts.rs before any query can run.

@@ -104,6 +104,7 @@ There are two Android package names. The GitHub betas are `com.azulul.azu`, and 
 - [docs/AGENT_ACCESS.md](docs/AGENT_ACCESS.md): assistant access, its tools and its limits
 - [docs/BYO_STORAGE.md](docs/BYO_STORAGE.md): sync through Supabase or Firebase
 - [docs/GOOGLE_PLAY.md](docs/GOOGLE_PLAY.md): the Google Play version, tips and levels
+- [docs/MICROSOFT_STORE.md](docs/MICROSOFT_STORE.md): the Microsoft Store version and how to submit it
 - [docs/BETA.md](docs/BETA.md): installing, signing and releasing
 
 ## Licence

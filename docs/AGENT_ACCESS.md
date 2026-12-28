@@ -143,8 +143,9 @@ together (`list_notes` has its own `query`); pause or end a habit.
   connect through it.
 - An update of Questline may ask to close the `azu-manager.exe` an assistant keeps running; quit
   the assistant first if the update stalls.
-- The Microsoft Store (MSIX) package has a program path that changes with each update and may
-  refuse to be started by another program. This has not been tested; use the installer version.
+- In the Microsoft Store version, assistants start the `questline.exe` under
+  `%LOCALAPPDATA%\Microsoft\WindowsApps`, which Settings shows. The program itself sits in a folder
+  that changes with each update and that other programs may not start from.
 - The extension file has not been installed in a real Claude Desktop yet.
 - An assistant's edit and an edit you are typing in an open editor can overwrite each other; the
   last save wins.
