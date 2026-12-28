@@ -90,6 +90,16 @@ function fakeCloud() {
         device = null;
         return Promise.resolve();
       },
+      deleteData: (confirm, password) => {
+        calls.push('delete');
+        if (confirm !== 'DELETE' || password !== 'pass')
+          return Promise.reject(Object.assign(new Error('Wrong password.'), { code: 'password' }));
+        blobs = new Map();
+        generation += 1;
+        connected = false;
+        device = null;
+        return Promise.resolve();
+      },
     };
   }
   return {
@@ -361,6 +371,37 @@ describe('cloud sync', () => {
     expect(await a.sync.syncNow()).toMatchObject({ ok: false, code: 'replaced' });
     expect(a.sync.view().state).toBe('setup');
     expect(a.titles()).toEqual(['From A']);
+  });
+
+  it('deletes the online copy, keeps the device data and uploads nothing again', async () => {
+    const cloud = fakeCloud();
+    const a = await device(cloud, 1);
+    const b = await device(cloud, 2);
+    await a.add('From A');
+    await a.join('merge');
+    await b.join('merge');
+    const before = cloud.size();
+    expect(before).toBeGreaterThan(0);
+
+    expect(await a.sync.deleteData('DELETE', 'nope')).toMatchObject({
+      ok: false,
+      message: 'Wrong password.',
+    });
+    expect(a.ready().error).toBeNull();
+    expect(cloud.size()).toBe(before);
+
+    expect(await a.sync.deleteData('DELETE', 'pass')).toEqual({ ok: true });
+    expect(a.sync.view().state).toBe('disconnected');
+    expect(a.titles()).toEqual(['From A']);
+
+    // Neither device brings it back.
+    a.sync.noteLocalChange();
+    await a.sync.syncNow();
+    await b.add('From B');
+    b.sync.noteLocalChange();
+    await b.sync.syncNow();
+    expect(cloud.size()).toBe(0);
+    expect(b.titles()).toEqual(['From A', 'From B']);
   });
 
   it('keeps a batch after a failed upload and sends it on the next try', async () => {

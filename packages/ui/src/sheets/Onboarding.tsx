@@ -3,7 +3,9 @@ import type { DeviceInfo } from '../api.js';
 import { useApp } from '../context.js';
 import { QuestPath } from '../components/QuestPath.js';
 import { batteryTipFor } from '../onboarding.js';
+import { CloudSection } from '../sync/CloudSection.js';
 import { useCloudView } from '../sync/cloud-view.js';
+import { SyncProgress } from '../sync/SyncProgress.js';
 import { SampleHabits } from './SampleHabits.js';
 
 type Step = 'habits' | 'reminders' | 'backup' | 'sync';
@@ -53,9 +55,15 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
     backup: 'Backup',
     sync: 'Sync',
   };
-  const signedIn = cloud.state === 'setup' || cloud.state === 'ready';
   // Sync needs a profile password, so a Google sign-in now would lead nowhere.
-  const needsPassword = !signedIn && !api.profile().hasPassword;
+  const sync =
+    cloud.state === 'ready'
+      ? 'on'
+      : !api.profile().hasPassword
+        ? 'later'
+        : cloud.state === 'setup'
+          ? 'finish'
+          : 'connect';
   const connect = () => {
     setNote(null);
     setSigning(true);
@@ -169,16 +177,42 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
           {step === 'sync' && (
             <>
               <h1 id="azu-onb-title">
-                {needsPassword ? 'Sync your devices later' : 'Sign in with Google to sync'}
+                {
+                  {
+                    connect: 'Sign in with Google to sync',
+                    finish: 'One step left',
+                    on: 'Sync is on',
+                    later: 'Sync your devices later',
+                  }[sync]
+                }
               </h1>
-              <p className="azu-lead">
-                {signedIn
-                  ? 'You are signed in. Finish in Settings, under Google Drive sync.'
-                  : needsPassword
-                    ? 'Sync needs a password on this profile. When you want it, set one in Settings under Account, then sign in with Google there.'
-                    : 'Keep your phone and PC the same. Encrypted, in your own Google Drive.'}
-              </p>
-              {!signedIn && !needsPassword && (
+              {/* Signing in alone turns nothing on, so the rest of the setup is done here too. */}
+              {sync === 'finish' ? (
+                <CloudSection />
+              ) : (
+                <p className="azu-lead">
+                  {
+                    {
+                      connect:
+                        'Keep your phone and PC the same. Encrypted, in your own Google Drive. After you sign in, one short step turns sync on.',
+                      on: 'You are all set. To upload changes by themselves, turn on Auto-sync in Settings, under Google Drive sync.',
+                      later:
+                        'Sync needs a password on this profile. When you want it, set one in Settings under Account, then sign in with Google there.',
+                    }[sync]
+                  }
+                </p>
+              )}
+              {cloud.state === 'ready' &&
+                (cloud.activity ? (
+                  <SyncProgress activity={cloud.activity} />
+                ) : (
+                  cloud.error && (
+                    <p className="azu-error" role="alert">
+                      {cloud.error.message}
+                    </p>
+                  )
+                ))}
+              {sync === 'connect' && (
                 <button
                   type="button"
                   className="azu-button azu-onb-main"
@@ -200,11 +234,13 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
           <button type="button" className="azu-text-button" onClick={next}>
             {step === 'habits'
               ? 'Skip'
-              : step === 'sync' && !signedIn && !needsPassword
+              : step === 'sync' && sync === 'connect'
                 ? 'Not now'
-                : index + 1 >= steps.length
-                  ? 'Done'
-                  : 'Next'}
+                : step === 'sync' && sync === 'finish'
+                  ? 'Finish later'
+                  : index + 1 >= steps.length
+                    ? 'Done'
+                    : 'Next'}
           </button>
         </div>
       </div>

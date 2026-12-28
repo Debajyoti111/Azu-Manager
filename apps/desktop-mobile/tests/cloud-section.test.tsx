@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import {
   AppProvider,
   AzuApp,
@@ -13,6 +13,8 @@ import {
 import { testApi } from './support.js';
 
 afterEach(cleanup);
+// jsdom has no layout and so no scrolling.
+HTMLElement.prototype.scrollIntoView = () => undefined;
 
 const counts = (tasks: number) => ({ projects: 0, tasks, notes: 0, newestChangeUtc: null });
 
@@ -48,6 +50,7 @@ function fake(initial: CloudView, over: Partial<CloudSyncApi> = {}) {
       });
     },
     disconnect: () => ok('disconnect'),
+    deleteData: (confirm, password) => ok(`delete:${confirm}:${String(password)}`),
     setupText: () => Promise.resolve({ ok: true, value: { sql: 'SQL', rules: 'RULES' } }),
     sendCode: () => ok('sendCode'),
     connectProject: (project) => {
@@ -363,16 +366,57 @@ describe('CloudSection', () => {
       expect(calls).toEqual(['disconnect']);
     });
   });
+
+  it('deletes the online copy only after DELETE and the password', async () => {
+    const { cloud, calls } = fake(ready());
+    await show(cloud);
+    click('Delete online data');
+    const dialog = within(screen.getByRole('alertdialog'));
+    expect(dialog.getByText(/Everything on this device stays/)).toBeTruthy();
+    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: 'Delete online data' });
+    fireEvent.change(dialog.getByLabelText(/to confirm/), { target: { value: 'DELETE' } });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(dialog.getByLabelText('Password'), { target: { value: 'pass' } });
+    fireEvent.click(confirm);
+    expect(await screen.findByText(/Your data in Google Drive is deleted/)).toBeTruthy();
+    expect(calls).toEqual(['delete:DELETE:pass']);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('asks a profile without a password for the word only', async () => {
+    const { cloud, calls } = fake(ready());
+    await show(cloud, false);
+    click('Delete online data');
+    const dialog = within(screen.getByRole('alertdialog'));
+    expect(dialog.queryByLabelText('Password')).toBeNull();
+    fireEvent.change(dialog.getByLabelText(/to confirm/), { target: { value: 'DELETE' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete online data' }));
+    await waitFor(() => {
+      expect(calls).toEqual(['delete:DELETE:null']);
+    });
+  });
+
+  it.each(['supabase', 'firebase'] as const)(
+    'leaves the data of a %s project to the person',
+    async (provider) => {
+      await show(fake(ready({ provider })).cloud);
+      expect(screen.queryByRole('button', { name: 'Delete online data' })).toBeNull();
+      expect(screen.getByText(/project is managed completely by you/)).toBeTruthy();
+    },
+  );
 });
 
 describe('Onboarding', () => {
-  const reachSync = async (hasPassword: boolean) => {
+  const reachSync = async (
+    hasPassword: boolean,
+    { cloud, calls } = fake({ state: 'disconnected' }),
+  ) => {
     const { api } = await testApi(undefined, { onboarded: false });
     const profile = { ...api.profile(), hasPassword };
-    const { cloud } = fake({ state: 'disconnected' });
     render(<AzuApp api={{ ...api, cloud, profile: () => profile }} appVersion="t" />);
     await screen.findByRole('heading', { name: 'Welcome to Questline' });
     click('Skip');
+    return calls;
   };
 
   it('does not offer or claim a Google sign-in on a profile without a password', async () => {
@@ -387,6 +431,24 @@ describe('Onboarding', () => {
     await reachSync(true);
     await screen.findByRole('heading', { name: 'Sign in with Google to sync' });
     expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy();
+  });
+
+  it('finishes the setup right there after the Google sign-in', async () => {
+    const calls = await reachSync(true, fake(setup));
+    await screen.findByRole('heading', { name: 'One step left' });
+    expect(screen.getByText(/sync is not on yet/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Finish later' })).toBeTruthy();
+    await enterCode();
+    fireEvent.click(await screen.findByRole('button', { name: /Merge|Combine/ }));
+    await waitFor(() => {
+      expect(calls).toContain('finish:merge');
+    });
+  });
+
+  it('says when sync is on', async () => {
+    await reachSync(true, fake(ready()));
+    await screen.findByRole('heading', { name: 'Sync is on' });
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
   });
 });
 

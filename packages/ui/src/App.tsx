@@ -37,6 +37,7 @@ import { NewProjectSheet } from './sheets/NewProjectSheet.js';
 import { QuickAddSheet } from './sheets/QuickAddSheet.js';
 import { TaskEditorSheet } from './sheets/TaskEditorSheet.js';
 import { Onboarding } from './sheets/Onboarding.js';
+import { Tour } from './tour/Tour.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const TABS: readonly { tab: Tab; label: string }[] = [
@@ -76,7 +77,7 @@ function OverlayView({
     case 'inbox':
       return <InboxScreen />;
     case 'progress':
-      return <ProgressScreen version={appVersion} />;
+      return <ProgressScreen version={appVersion} at={overlay.at} />;
     case 'project':
       return <ProjectScreen projectId={overlay.projectId} />;
     case 'quickAdd':
@@ -126,6 +127,8 @@ function OverlayView({
       return <LooksScreen />;
     case 'tip':
       return <TipSheet onClose={nav.close} />;
+    case 'tour':
+      return <Tour onClose={nav.close} />;
     case 'unlock':
       return <UnlockScreen from={overlay.from} to={overlay.to} also={overlay.also} />;
   }
@@ -133,6 +136,7 @@ function OverlayView({
 
 function Shell({ appVersion, intro }: { readonly appVersion: string; readonly intro: boolean }) {
   const nav = useNav();
+  const { open } = nav;
   const { api, refresh } = useApp();
   useSavedTheme();
   useEffect(() => api.cloud?.onRemoteRows(refresh), [api, refresh]);
@@ -142,14 +146,17 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
     let live = true;
     api.onboardingNeeded().then(
       (needed) => {
-        if (live) setOnboarding(needed);
+        if (!live) return;
+        setOnboarding(needed);
+        // The first run was left before its end, last time.
+        if (!needed && api.takeTour()) open({ kind: 'tour' });
       },
       () => undefined,
     );
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, open]);
   const covered = nav.stack.length > 0;
   // Which way the new tab comes in from: the side its button is on.
   const [shown, setShown] = useState<{ tab: Tab; from: 'left' | 'right' | null }>({
@@ -188,6 +195,7 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
           onFinish={() => {
             api.finishOnboarding();
             setOnboarding(false);
+            if (api.takeTour()) open({ kind: 'tour' });
             refresh();
           }}
         />
@@ -268,6 +276,7 @@ function TabBar({ covered }: { readonly covered: boolean }) {
       <button
         type="button"
         className="azu-fab"
+        data-tour="add"
         aria-label={add.label}
         title={add.label}
         onClick={() => {
@@ -331,6 +340,7 @@ function TabButton({ tab, label }: { readonly tab: Tab; readonly label: string }
       type="button"
       className="azu-tab"
       data-tab={tab}
+      data-tour={tab}
       aria-current={nav.tab === tab ? 'page' : undefined}
       onClick={() => {
         nav.setTab(tab);

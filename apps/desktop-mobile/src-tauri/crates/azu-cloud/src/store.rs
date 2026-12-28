@@ -157,4 +157,13 @@ pub trait CloudStore {
 
     /// Deletes the blobs of `id`'s profile, device and kind with `seq <= id.seq`.
     fn delete_upto(&self, id: &BlobId, cancel: &Cancel) -> Result<(), CloudError>;
+
+    /// One pass at deleting everything kept for the profile, its name included, key slots
+    /// first. Returns how many things it deleted; a pass that finds nothing returns 0. Only
+    /// for storage the app manages: a project of the person's own is theirs to empty.
+    fn delete_profile(&self, _profile_id: &str, _cancel: &Cancel) -> Result<usize, CloudError> {
+        Err(CloudError::Setup(
+            "You manage the data in your own project. Delete it there.".into(),
+        ))
+    }
 }

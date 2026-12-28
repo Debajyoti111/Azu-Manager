@@ -173,6 +173,8 @@ const TEST_PROFILE: AccountProfile = {
 };
 
 const ONBOARDED = 'azu.onboarded';
+/** '1' while the first-time tour is due. Absent for profiles from before there was one. */
+const TOUR = 'azu.tour';
 const THEME = 'azu.theme';
 const DEVELOPER = 'azu.developer';
 /** For the whole device: someone's second profile did not start later than their first. */
@@ -310,6 +312,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
   const accounts = deps.account?.accounts;
   // First-run state belongs to each account: a new account gets the welcome steps too.
   const onboarded = deps.account ? `${ONBOARDED}.${profile.id}` : ONBOARDED;
+  const tour = deps.account ? `${TOUR}.${profile.id}` : TOUR;
   const developer = deps.account ? `${DEVELOPER}.${profile.id}` : DEVELOPER;
   const keptKey = deps.account ? `${KEPT_LOOKS}.${profile.id}` : KEPT_LOOKS;
   const keptLooks = () => parseKept(prefs.get(keptKey));
@@ -470,6 +473,8 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
         prefs.set(onboarded, '1');
         return false;
       }
+      // Now, not when the first run ends: the app may be closed halfway through it.
+      prefs.set(tour, '1');
       return true;
     },
     theme: () => parseTheme(prefs.get(THEME)),
@@ -509,6 +514,11 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     accounts,
     finishOnboarding: () => {
       prefs.set(onboarded, '1');
+    },
+    takeTour() {
+      const due = prefs.get(tour) === '1';
+      if (due) prefs.set(tour, '0');
+      return due;
     },
     testerFacts: () => loadTesterFacts(db, today(), clock.nowUtcMs()),
     notifications: deps.notifications,

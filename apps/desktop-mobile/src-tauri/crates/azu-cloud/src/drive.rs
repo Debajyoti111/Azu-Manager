@@ -317,15 +317,15 @@ impl<T: TokenSource> DriveStore<T> {
             .map_err(transport_error)
     }
 
-    fn delete_file(&self, file: &str, cancel: &Cancel) -> Result<(), CloudError> {
+    /// `false` when it was already gone, e.g. after an earlier attempt whose answer was lost.
+    fn delete_file(&self, file: &str, cancel: &Cancel) -> Result<bool, CloudError> {
         let url = format!("{}/files/{}", self.api, checked_file_id(file)?);
         let r = self.send(cancel, |agent, auth| {
             agent.delete(&url).header("Authorization", auth).call()
         });
         match r {
-            // Already gone, e.g. an earlier attempt whose answer was lost.
-            Err(CloudError::Protocol(m)) if m == "status 404" => Ok(()),
-            other => other.map(|_| ()),
+            Err(CloudError::Protocol(m)) if m == "status 404" => Ok(false),
+            other => other.map(|_| true),
         }
     }
 
@@ -524,6 +524,33 @@ impl<T: TokenSource> CloudStore for DriveStore<T> {
         }
         Ok(())
     }
+
+    fn delete_profile(&self, profile_id: &str, cancel: &Cancel) -> Result<usize, CloudError> {
+        if !is_id(profile_id) {
+            return Err(CloudError::Protocol("bad profile id".into()));
+        }
+        // By tag, not by name: files of a newer version of the app go too.
+        let (slots, rest): (Vec<_>, Vec<_>) = self
+            .entries(&has("azuP", profile_id), cancel)?
+            .into_iter()
+            .filter(|f| f.properties.get("azuP").is_some_and(|p| p == profile_id))
+            .partition(|f| {
+                f.properties
+                    .get("azuK")
+                    .is_some_and(|k| k == Kind::KeySlot.as_str())
+            });
+        // Without a key slot the other devices stop uploading, so those go first. Deleting a
+        // folder deletes what is in it, so the files themselves wait for the next pass.
+        let (folders, files): (Vec<_>, Vec<_>) = rest
+            .into_iter()
+            .partition(|f| f.properties.contains_key("azuF"));
+        let rest = if folders.is_empty() { files } else { folders };
+        let mut deleted = 0;
+        for f in slots.iter().chain(&rest) {
+            deleted += usize::from(self.delete_file(&f.id, cancel)?);
+        }
+        Ok(deleted)
+    }
 }
 
 #[cfg(test)]
@@ -567,6 +594,7 @@ mod tests {
     struct FakeDrive {
         files: Vec<(String, serde_json::Value, Vec<u8>)>,
         uploads: usize,
+        deleted: Vec<String>,
     }
 
     /// Enough of Drive v3 for the adapter: list by appProperties, multipart create, media
@@ -642,7 +670,13 @@ mod tests {
                 }
                 ("DELETE", p) if p.starts_with("/drive/v3/files/") => {
                     let id = p.trim_start_matches("/drive/v3/files/").to_owned();
-                    d.files.retain(|f| f.0 != id);
+                    let before = d.files.len();
+                    d.files
+                        .retain(|f| f.0 != id && f.1["parents"][0].as_str() != Some(id.as_str()));
+                    d.deleted.push(id);
+                    if d.files.len() == before {
+                        return Reply::json(404, serde_json::json!({}));
+                    }
                     Reply::bytes(204, Vec::new())
                 }
                 other => panic!("unexpected request {other:?}"),
@@ -725,6 +759,45 @@ mod tests {
         let folder = d.files[0].0.clone();
         assert_eq!(d.files[0].1["name"], "alex");
         assert_eq!(d.files[2].1["parents"][0], folder);
+    }
+
+    #[test]
+    fn deleting_a_profile_leaves_nothing_of_it_and_touches_no_other() {
+        let (origin, state) = fake_drive();
+        let store = DriveStore::at(Tokens::new(&["t"]), &origin);
+        let (cancel, retry) = (Cancel::default(), Retry::default());
+        let other = "f".repeat(32);
+        let session = |profile_id| Session {
+            store: &store,
+            profile_id,
+            cancel: &cancel,
+            retry: &retry,
+        };
+        let key = crypto::new_key().unwrap();
+        // Written before the profile had a folder, so it is not inside it.
+        session(P).push(&key, A, 1, b"old").unwrap();
+        session(P).register("alex").unwrap();
+        session(P).push(&key, A, 2, b"new").unwrap();
+        session(P).put_key_slot(A, b"slot").unwrap();
+        session(&other).register("sam").unwrap();
+        session(&other).push(&key, A, 1, b"theirs").unwrap();
+        let slot = state.lock().unwrap().files[3].0.clone();
+
+        session(P).delete_profile().unwrap();
+
+        {
+            let d = state.lock().unwrap();
+            assert_eq!(d.deleted[0], slot, "the key slot goes first");
+            assert_eq!(d.files.len(), 2);
+            assert!(
+                d.files
+                    .iter()
+                    .all(|f| f.1["appProperties"]["azuP"] == other.as_str())
+            );
+        }
+        // Again, as after an answer that was lost: nothing to do is not an error.
+        session(P).delete_profile().unwrap();
+        assert!(store.find_profiles("alex", &cancel).unwrap().is_empty());
     }
 
     #[test]

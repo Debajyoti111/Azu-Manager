@@ -14,6 +14,8 @@ interface TaskRowProps {
   readonly onToggle?: (() => void) | undefined;
   readonly onOpen: () => void;
   readonly trailing?: ReactNode;
+  /** The row the first-time tour points at. */
+  readonly tour?: boolean | undefined;
 }
 
 /**
@@ -30,9 +32,11 @@ export function TaskRow({
   onToggle,
   onOpen,
   trailing,
+  tour = false,
 }: TaskRowProps) {
   return (
     <li
+      data-tour={tour ? 'task' : undefined}
       className={`azu-row azu-quest${done ? ' is-done' : ''}${next ? ' is-next' : ''}${leaving ? ' is-leaving' : ''}`}
     >
       {onToggle ? (

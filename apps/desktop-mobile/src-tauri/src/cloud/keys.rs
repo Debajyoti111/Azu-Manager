@@ -415,7 +415,11 @@ pub(super) fn check_copy<S: CloudStore + ?Sized>(
     }
     if !survey.holds(key_id) {
         slots.pending = None;
-        return Err(replaced());
+        return Err(if survey.is_empty() {
+            deleted()
+        } else {
+            replaced()
+        });
     }
     if let Some(p) = slots.pending.clone() {
         match keyslot::publish(s, key_id, p.body.as_bytes(), p.base) {
@@ -478,6 +482,14 @@ fn put_carried<S: CloudStore + ?Sized>(
         }
     }
     Ok(())
+}
+
+/// The same code as `replaced`: either way this device has stopped and must connect again.
+fn deleted() -> CloudCmdError {
+    CloudCmdError::new(
+        "replaced",
+        "The online copy in {remote} was deleted. This device keeps its data and uploads nothing. To sync again, disconnect, then sign in.",
+    )
 }
 
 fn busy() -> CloudCmdError {
