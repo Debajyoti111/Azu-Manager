@@ -99,17 +99,17 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
           {step === 'habits' ? <QuestPath icon="star" /> : step && <OnbIcon step={step} />}
           {step === 'habits' && (
             <>
-              <h1 id="azu-onb-title">Start with a habit</h1>
+              <h1 id="azu-onb-title">Want a habit or two?</h1>
               <p className="azu-lead">Pick one or two. You can change or remove them any time.</p>
               <SampleHabits onDone={next} />
             </>
           )}
           {step === 'reminders' && api.notifications && (
             <>
-              <h1 id="azu-onb-title">Never miss a quest</h1>
+              <h1 id="azu-onb-title">Reminders</h1>
               <p className="azu-lead">
-                Questline can remind you and ring alarms for tasks with a time. It needs your OK
-                first.
+                Questline can remind you and ring alarms for tasks with a time. Your phone or PC
+                will ask if that’s all right.
               </p>
               {api.notifications.limitation && (
                 <p className="azu-callout">{api.notifications.limitation}</p>
@@ -149,10 +149,10 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
           )}
           {step === 'backup' && api.backups?.pickFolder && (
             <>
-              <h1 id="azu-onb-title">Keep a safe copy</h1>
+              <h1 id="azu-onb-title">Backup folder</h1>
               <p className="azu-lead">
-                Your data lives only on this device. Pick a folder, for example one your cloud drive
-                syncs, and Questline saves a backup there every day you use it.
+                Your tasks are saved on this device. Pick a folder and Questline puts a backup in it
+                once a day, when you open the app. A folder your cloud drive syncs is a good one.
               </p>
               <button
                 type="button"
@@ -178,7 +178,7 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
                 {
                   {
                     connect: 'Sign in with Google to sync',
-                    finish: 'One step left',
+                    finish: 'Finish setting up sync',
                     on: 'Sync is on',
                     later: 'Sync your devices later',
                   }[sync]
@@ -192,8 +192,8 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
                   {
                     {
                       connect:
-                        'Keep your phone and PC the same. Encrypted, in your own Google Drive. After you sign in, one short step turns sync on.',
-                      on: 'You are all set. To upload changes by themselves, turn on Auto-sync in Settings, under Google Drive sync.',
+                        'Syncs your phone and PC through your Google Drive. The data is encrypted. After you sign in, there’s one more step to turn it on.',
+                      on: 'To have changes upload by themselves, turn on Auto-sync in Settings, under Google Drive sync.',
                       later:
                         'Sync needs a password on this profile. When you want it, set one in Settings under Account, then sign in with Google there.',
                     }[sync]

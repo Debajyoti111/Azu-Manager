@@ -134,14 +134,14 @@ export function UnlockScreen({
               </li>
             ))}
           </ul>
-        ) : ranked ? (
-          <p className="azu-unlock-line">
-            {to === MAX_LEVEL || !next
-              ? 'There is no higher level. You went all the way.'
-              : `A new rank, earned one quest at a time. ${next.name} waits at level ${String(next.level)}.`}
-          </p>
         ) : (
-          <p className="azu-unlock-line">You earned it. It is yours to keep.</p>
+          ranked && (
+            <p className="azu-unlock-line">
+              {to === MAX_LEVEL || !next
+                ? 'That was the last level. There isn’t another one.'
+                : `Next rank: ${next.name}, at level ${String(next.level)}.`}
+            </p>
+          )
         )}
         {error && (
           <p className="azu-error" role="alert">

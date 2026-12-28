@@ -58,6 +58,8 @@ export interface Home {
   readonly picked: CivilDate | null;
   readonly lens: LensValue;
 }
+/** On a fuller day each mark stands for more than one thing, so they still fit on a phone. */
+const MAX_MARKS = 20;
 export const HOME: Home = { picked: null, lens: ALL };
 
 export function TodayScreen({
@@ -288,6 +290,22 @@ export function TodayScreen({
               </strong>
               <small aria-hidden="true">done</small>
             </Dial>
+            {/* The same count as marks to fill, for the styles that draw no dial. */}
+            <span className="azu-day-marks" aria-hidden="true">
+              {Array.from({ length: Math.min(due, MAX_MARKS) }, (_, i) => (
+                <span
+                  key={i}
+                  className={
+                    i < Math.floor((view.done.length / due) * Math.min(due, MAX_MARKS))
+                      ? 'is-done'
+                      : undefined
+                  }
+                />
+              ))}
+              <strong>
+                {view.done.length}/{due}
+              </strong>
+            </span>
             <div className="azu-day-hero-text">
               <p className="azu-sr">
                 {view.done.length} of {due} done

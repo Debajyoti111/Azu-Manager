@@ -1,37 +1,7 @@
+@import './fonts.css';
 @import './avatars/art.css';
 /* Azu Phase 1 styles (DESIGN.md §11.2). Colours mirror tokens.ts; tests/tokens.test.ts keeps
    them in step. Sizes are in rem so the user's font size (up to 200%) scales everything. */
-/* Bundled with the app (SIL OFL, licences in ./fonts): no remote font under the CSP. */
-@font-face {
-  font-family: 'Oxanium';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 200 800;
-  src: url('./fonts/oxanium-latin-wght-normal.woff2') format('woff2');
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Oxanium';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 200 800;
-  src: url('./fonts/oxanium-latin-ext-wght-normal.woff2') format('woff2');
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F,
-    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: 'Orbitron';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 400 900;
-  src: url('./fonts/orbitron-latin-wght-normal.woff2') format('woff2');
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
 :root {
   color-scheme: light dark;
   --azu-surface: #f3f2fb;
@@ -50,21 +20,22 @@
   --azu-bottom: var(--azu-inset-bottom, env(safe-area-inset-bottom, 0px));
   --azu-left: var(--azu-inset-left, env(safe-area-inset-left, 0px));
   --azu-right: var(--azu-inset-right, env(safe-area-inset-right, 0px));
-  --azu-font-display: 'Orbitron', 'Oxanium', system-ui, sans-serif;
-  font-family: 'Oxanium', system-ui, sans-serif;
+  --azu-font-display: 'Tilt Neon', 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --azu-font-text: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  font-family: var(--azu-font-text);
   line-height: 1.4;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --azu-surface: #07060f;
-    --azu-raised: #12102a;
-    --azu-text: #eef2ff;
-    --azu-muted: #a9add0;
-    --azu-accent: #5ef2ff;
-    --azu-accent-2: #ff5fd2;
-    --azu-on-accent: #07060f;
-    --azu-danger: #ff9db0;
-    --azu-border: #2b2760;
+    --azu-surface: #0b0d10;
+    --azu-raised: #161a1f;
+    --azu-text: #eef1f3;
+    --azu-muted: #a3adb8;
+    --azu-accent: #5cbcff;
+    --azu-accent-2: #ff7a45;
+    --azu-on-accent: #0b0d10;
+    --azu-danger: #ff9aa2;
+    --azu-border: #2b333c;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -78,15 +49,15 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --azu-surface: #07060f;
-  --azu-raised: #12102a;
-  --azu-text: #eef2ff;
-  --azu-muted: #a9add0;
-  --azu-accent: #5ef2ff;
-  --azu-accent-2: #ff5fd2;
-  --azu-on-accent: #07060f;
-  --azu-danger: #ff9db0;
-  --azu-border: #2b2760;
+  --azu-surface: #0b0d10;
+  --azu-raised: #161a1f;
+  --azu-text: #eef1f3;
+  --azu-muted: #a3adb8;
+  --azu-accent: #5cbcff;
+  --azu-accent-2: #ff7a45;
+  --azu-on-accent: #0b0d10;
+  --azu-danger: #ff9aa2;
+  --azu-border: #2b333c;
 }
 html,
 body {
@@ -1812,7 +1783,7 @@ body {
 }
 .azu-style-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
   gap: 0.75rem;
 }
 .azu-style-card {
@@ -1829,61 +1800,99 @@ body {
     0 0 0.75rem var(--azu-glow),
     inset 0 0 0 1px var(--azu-accent);
 }
-/* Each sample keeps its own colours, so both looks show whatever is applied now. */
+/* Each sample keeps its own colours and letters, whatever is applied now. */
 .azu-style-sample {
   display: grid;
-  gap: 0.375rem;
-  height: 7rem;
-  padding: 0.625rem;
+  align-content: center;
+  gap: 0.5rem;
+  height: 6.5rem;
+  padding: 0.625rem 0.75rem;
+  overflow: hidden;
+  background: var(--g);
+  color: var(--i);
 }
-.azu-style-sample > span {
-  display: block;
+.azu-style-sample-bar {
+  font-size: 2rem;
+  line-height: 1;
+}
+.azu-style-sample-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.azu-style-sample-row::before {
+  content: '';
+  box-sizing: border-box;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid var(--b);
+}
+.azu-style-sample-row.is-done::before {
+  background: var(--b);
+}
+.azu-style-sample-row::after {
+  content: '';
+  width: 60%;
+  height: 0.25rem;
+  background: var(--i);
+}
+.azu-style-sample-row.is-done::after {
+  width: 45%;
+  opacity: 0.45;
+}
+.is-handheld .azu-style-sample {
+  --g: #d5dea6;
+  --i: #1a2c1e;
+  --b: #1a2c1e;
+  font-family: 'Jersey 15', monospace;
+}
+.is-handheld .azu-style-sample-row:last-child::before {
+  border-color: #c42b1c;
+}
+.is-line .azu-style-sample {
+  --g: #0c2a2f;
+  --i: #f4f2e8;
+  --b: #f4f2e8;
+  position: relative;
+  font-family: 'Overpass', sans-serif;
+  font-weight: 800;
+}
+.is-line .azu-style-sample-row:last-child::before {
+  border-color: #ffcf33;
+  background: #ffcf33;
+}
+.is-paper .azu-style-sample {
+  --g: #f3f7fb;
+  --i: #1b2340;
+  --b: #1d44b8;
+  background:
+    linear-gradient(#d5e1ee 1px, transparent 1px) 0 0 / 0.75rem 0.75rem,
+    linear-gradient(90deg, #d5e1ee 1px, transparent 1px) 0 0 / 0.75rem 0.75rem,
+    var(--g);
+  font-family: 'Grandstander', sans-serif;
+  font-weight: 800;
+}
+.is-paper .azu-style-sample-row:last-child::before {
+  border-color: #c42f1d;
 }
 .is-neon .azu-style-sample {
-  background: #07060f;
+  --g: #0b0d10;
+  --i: #5cbcff;
+  --b: #ff7a45;
   clip-path: var(--azu-cut, none);
-}
-.is-neon .azu-style-sample-bar {
-  height: 0.875rem;
-  width: 55%;
-  background: #5ef2ff;
-  box-shadow: 0 0 0.625rem #5ef2ff;
-}
-.is-neon .azu-style-sample-row {
-  height: 1.375rem;
-  border: 1px solid #2b2760;
-  background: #12102a;
-  border-left: 3px solid #ff5fd2;
-}
-.is-neon .azu-style-sample-btn {
-  width: 2rem;
-  height: 1.25rem;
-  justify-self: end;
-  background: #ff5fd2;
-  box-shadow: 0 0 0.75rem #ff5fd2;
+  font-family: 'Tilt Neon', sans-serif;
 }
 .is-minimal .azu-style-sample {
-  background: #f6f7fb;
-  border-radius: 0.75rem;
+  --g: #f6f7fb;
+  --i: #15161e;
+  --b: #4338ca;
+  border-radius: 0.625rem;
+  font-family: system-ui, sans-serif;
+  font-weight: 700;
 }
-.is-minimal .azu-style-sample-bar {
-  height: 0.875rem;
-  width: 45%;
+.is-minimal .azu-style-sample-row::before,
+.is-minimal .azu-style-sample-row::after {
   border-radius: 999px;
-  background: #15161e;
-}
-.is-minimal .azu-style-sample-row {
-  height: 1.375rem;
-  border: 1px solid #e2e4ee;
-  border-radius: 0.5rem;
-  background: #ffffff;
-}
-.is-minimal .azu-style-sample-btn {
-  width: 2rem;
-  height: 1.25rem;
-  justify-self: end;
-  border-radius: 999px;
-  background: #4338ca;
 }
 .azu-subtitle {
   margin: 1rem 0 0.5rem;
@@ -1919,12 +1928,7 @@ body {
   --azu-glow: transparent;
   --azu-glow-2: transparent;
   --azu-font-display: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+  --azu-font-text: var(--azu-font-display);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-style='minimal']:not([data-theme='light']) {
@@ -2663,14 +2667,11 @@ body {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #ff3dbd;
+  background: var(--azu-danger);
 }
 .azu-map-missed.is-key {
   position: static;
   display: inline-block;
-}
-:root[data-style='minimal'] .azu-map-missed {
-  background: var(--azu-danger);
 }
 .azu-map-legend {
   display: flex;
@@ -3024,8 +3025,8 @@ body {
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --azu-gold: #ffc46b;
-    --azu-lift: #1c1844;
-    --azu-line: #3a3578;
+    --azu-lift: #1e242b;
+    --azu-line: #3a444f;
   }
   :root[data-style='minimal']:not([data-theme='light']) {
     --azu-lift: #20232e;
@@ -3034,8 +3035,8 @@ body {
 }
 :root[data-theme='dark'] {
   --azu-gold: #ffc46b;
-  --azu-lift: #1c1844;
-  --azu-line: #3a3578;
+  --azu-lift: #1e242b;
+  --azu-line: #3a444f;
 }
 :root[data-style='minimal'][data-theme='dark'] {
   --azu-lift: #20232e;
@@ -3088,12 +3089,9 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  font-family: 'Oxanium', system-ui, sans-serif;
+  font-family: var(--azu-font-text);
   font-size: 1rem;
   line-height: 1.4;
-}
-[data-style='minimal'] .azu-date-sub {
-  font-family: inherit;
 }
 .azu-date-sub .azu-icon {
   width: 1rem;
@@ -3335,6 +3333,11 @@ body {
   grid-template-rows: repeat(7, 1rem);
   padding: 0 0 0.75rem;
   border: 0;
+}
+
+/* Only some styles count the day in marks. */
+.azu-day-marks {
+  display: none;
 }
 
 /* Chips */
@@ -4610,7 +4613,14 @@ body {
 /* ---- Logs, projects and their pieces (2026-12) ---- */
 :root {
   /* Text on the bright project colours, the same in light and dark. */
-  --azu-ink: #0b0918;
+  --azu-ink: #0b0d10;
+  /* Projects and diaries, by projectHue. */
+  --azu-hue-1: #22cfe6;
+  --azu-hue-2: #ffb547;
+  --azu-hue-3: #f4694c;
+  --azu-hue-4: #e96aa8;
+  --azu-hue-5: #4ade80;
+  --azu-hue-6: #60a5fa;
   --azu-soft-red: color-mix(in srgb, var(--azu-danger) 78%, var(--azu-text));
 }
 
@@ -4766,25 +4776,29 @@ body {
   margin: 0;
 }
 
-/* Covers: a drawn landscape in the project's colour, or its own picture */
+/* Covers: the project's own picture, or its first letter on its colour */
 .azu-cover {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.azu-cover-sky {
-  fill: color-mix(in srgb, var(--azu-hue) 16%, #130d33);
+.azu-cover.is-letter {
+  box-sizing: border-box;
+  overflow: hidden;
+  padding-right: 1.25rem;
+  /* A lit letter on a dark wall, in light mode too. */
+  background: color-mix(in srgb, var(--azu-hue) 12%, var(--azu-ink));
+  color: var(--azu-hue);
+  font-family: var(--azu-font-display);
+  font-size: 4.25rem;
+  line-height: 5.25rem;
+  text-align: right;
 }
-.azu-cover-sun {
-  fill: var(--azu-hue);
-}
-.azu-cover-back {
-  fill: color-mix(in srgb, var(--azu-hue) 35%, #6a5bd0);
-  opacity: 0.8;
-}
-.azu-cover-front {
-  fill: #0d0b2a;
+[data-style='minimal'] .azu-cover.is-letter {
+  background: color-mix(in srgb, var(--azu-hue) 30%, var(--azu-raised));
+  color: var(--azu-text);
+  font-weight: 700;
 }
 
 /* Project cards */
@@ -4798,6 +4812,9 @@ body {
   height: 6.5rem;
   margin-bottom: 0.75rem;
   transition: transform 400ms var(--azu-out);
+}
+.azu-project > .azu-cover.is-letter {
+  height: 5.25rem;
 }
 @media (hover: hover) {
   .azu-project:hover > .azu-cover {
@@ -4943,6 +4960,28 @@ body {
   background: color-mix(in srgb, var(--azu-surface) 82%, transparent);
   color: var(--azu-text);
   clip-path: var(--azu-cut-sm);
+}
+/* Without a picture the page starts with the project's name, not with an empty cover. */
+.azu-project-top.has-cover:has(> .is-letter) {
+  flex-wrap: wrap;
+  min-height: 0;
+  margin-top: 0;
+  padding-top: 0.5rem;
+}
+.azu-project-top.has-cover:has(> .is-letter)::after,
+.has-cover > .is-letter {
+  display: none;
+}
+.has-cover:has(> .is-letter) > .azu-project-title {
+  position: static;
+  order: 1;
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  padding: 0 0.5rem 0.5rem;
+}
+.has-cover:has(> .is-letter) > .azu-icon-button {
+  background: none;
+  color: inherit;
 }
 @keyframes azu-cover-in {
   from {
@@ -5545,8 +5584,8 @@ body {
   );
   border-radius: 0.125rem 0.5rem 0.25rem 0.125rem;
   box-shadow:
-    0.1875rem 0.1875rem 0 -1px color-mix(in srgb, var(--azu-hue) 12%, #e9e6ff),
-    0.375rem 0.375rem 0 -1px color-mix(in srgb, var(--azu-hue) 20%, #b9b3e6);
+    0.1875rem 0.1875rem 0 -1px color-mix(in srgb, var(--azu-hue) 12%, #f1efe9),
+    0.375rem 0.375rem 0 -1px color-mix(in srgb, var(--azu-hue) 20%, #bcb8ae);
   color: var(--azu-ink);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -5750,7 +5789,7 @@ body {
   fill: color-mix(in srgb, var(--azu-gold) 65%, var(--azu-ink));
 }
 .azu-art-pages {
-  fill: color-mix(in srgb, var(--azu-gold) 15%, #d8d4f5);
+  fill: color-mix(in srgb, var(--azu-gold) 15%, #e4e1d9);
 }
 .azu-continue {
   margin-top: 0.75rem;
@@ -8156,10 +8195,21 @@ body {
   position: absolute;
 }
 
-/* An open habit is an empty box; the tick comes with doing it */
+/* An open habit is an empty box; the tick comes with doing it. As with the check mark, a clipped
+   border loses its corners, so ::before is the hole. */
 .azu-habit-check:not([aria-pressed='true']) {
+  background: var(--azu-accent);
+}
+.azu-habit-check:not([aria-pressed='true'])::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: calc(1rem - 2px);
   background: var(--azu-surface);
-  box-shadow: inset 0 0 0 2px var(--azu-accent);
+}
+:root:not([data-style]) .azu-habit-check:not([aria-pressed='true'])::before {
+  border-radius: 0;
+  clip-path: var(--azu-cut);
 }
 .azu-habit-note {
   margin-top: 1rem;

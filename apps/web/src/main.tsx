@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ensureDeviceState, normalizeSql } from '@azu/storage-sqlite';
 import { AccountGate, AzuApp, applyTheme, parseAvatar, type AvatarPref } from '@azu/ui';
-import '@azu/ui/azu.css';
+import '@azu/ui/ui.css';
 import {
   browserAccounts,
   createAzuApi,

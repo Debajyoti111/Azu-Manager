@@ -414,7 +414,7 @@ describe('Onboarding', () => {
     const { api } = await testApi(undefined, { onboarded: false });
     const profile = { ...api.profile(), hasPassword };
     render(<AzuApp api={{ ...api, cloud, profile: () => profile }} appVersion="t" />);
-    await screen.findByRole('heading', { name: 'Start with a habit' });
+    await screen.findByRole('heading', { name: 'Want a habit or two?' });
     click('Skip');
     return calls;
   };

@@ -9,13 +9,16 @@ One React 19 + plain CSS interface (`packages/ui`) runs inside Tauri v2 on Andro
 
 The canonical spec is `docs/DESIGN.md` §11.2 (screens and visual design) and §7 (gamification). Read them before changing a screen.
 
-## Direction: Neon
+## Direction: five styles
 
-Neon is the only style (owner decision, 2026-12-14). It has two variants: dark and light. No accent choices and no other themes without the owner asking.
+Handheld (the default), The Line, Squared Paper, Neon and Minimal, each dark and light (owner decision, 2026-12-28). `docs/DESIGN.md` §11.2, block v2.0, says what each one is. No other themes without the owner asking.
 
-- Cyan accent (`--azu-accent`) and magenta second accent (`--azu-accent-2`).
-- Cut corners with `--azu-cut`, `--azu-cut-sm`, `--azu-cut-lg`. A clipped element needs an inward focus ring.
-- Orbitron for headings and reward moments (`--azu-font-display`), Oxanium for everything else. Both are bundled in `packages/ui/src/fonts`.
+- The list and the default are in `packages/ui/src/looks.ts`. `azu.css` is the base and holds Neon and Minimal, `themes/drawn.css` what the other three share, and `themes/<style>.css` the rest. Check a changed screen in all five.
+- Fonts are bundled in `packages/ui/src/fonts` and declared in `fonts.css`. Use `--azu-font-display` and `--azu-font-text`.
+- Cut corners use `--azu-cut`, `--azu-cut-sm`, `--azu-cut-lg`. A clipped element needs an inward focus ring.
+- `--azu-now` marks the current item or day and nothing else.
+- No purple with cyan and pink, no gradients behind content, no landscapes as filler.
+- Words say what a thing does. No slogans, praise, lists of three or "all in one place".
 
 Reward moments are big; everything else stays calm. A list the user opens many times a day does not perform for them.
 

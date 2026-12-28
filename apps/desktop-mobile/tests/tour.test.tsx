@@ -26,7 +26,7 @@ describe('the first-time tour', () => {
     const { unmount } = render(<AzuApp api={env.api} appVersion="t" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add these habits' }));
     // This api has no reminders, backup or sync, so the first run ends here.
-    await screen.findByRole('dialog', { name: 'Your quest for today' });
+    await screen.findByRole('dialog', { name: 'A task' });
     const titles: string[] = [];
     for (;;) {
       const dialog = await screen.findByRole('dialog');
@@ -35,9 +35,9 @@ describe('the first-time tour', () => {
       press('Next');
     }
     expect(titles).toEqual([
-      'Your quest for today',
+      'A task',
       'Look at any day',
-      'Add something new',
+      'Add',
       'Habits',
       'Projects',
       'Logs',

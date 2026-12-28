@@ -61,8 +61,8 @@ export function LevelsScreen() {
               ))}
             </ul>
             <p className="azu-muted">
-              Two tasks and two habits make a full day of {DAILY} XP. You can go on after that; it
-              still counts for your streak and your projects.
+              Two tasks and two habits make a full day of {DAILY} XP. More than that gives no extra
+              XP.
             </p>
           </section>
         </div>

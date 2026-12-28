@@ -156,7 +156,7 @@ function Fields({
                   toast({
                     message: marked
                       ? `“${m.shortName}” is open again.`
-                      : `Milestone reached: “${m.shortName}”. Well done!`,
+                      : `“${m.shortName}” reached.`,
                   });
                 });
               }}

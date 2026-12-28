@@ -1309,6 +1309,17 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 - Uses the bundled fonts (system fallback) and respects the user's font-size setting up to 200% without clipping.
 - Cold start to an interactive Today screen under 2 seconds on a mid-range phone (measured in M8, [`PHASE1_PLAN.md`](PHASE1_PLAN.md)).
 
+**[v2.0 CHANGED] Five styles.** Where this block and the ones above differ, this block is current. The first run asks for a style and Settings can change it; each has a light and a dark variant. The list is `packages/ui/src/looks.ts`.
+- **Handheld** (the default). A handheld console: Jersey 15 for headings, Atkinson Hyperlegible Next for text, hard edges, and a project drawn as a board with one square a day.
+- **The Line.** A transit map: Overpass, petrol, and signal yellow that only ever means "now".
+- **Squared Paper.** An exercise book: Grandstander and Andika, ink on a squared page, hatched bars.
+- **Neon.** Tilt Neon for headings, Atkinson Hyperlegible Next for text. Its dark variant is coal with blue and orange, no longer violet with cyan and magenta.
+- **Minimal.** As before.
+- **Shared rules.** `azu.css` is the base (Neon and Minimal), `themes/drawn.css` holds what the three new styles share, and each has its own file for the rest. No gradients, glows or landscapes in the three; a project without a picture shows its first letter. Text contrast is at least 4.5:1 in all five, checked in `packages/ui/tests/tokens.test.ts`.
+- **Words.** Plain statements in the app and the store texts: what a thing does, no slogans, no praise, no lists of three.
+- A profile made before this version keeps its style.
+- *Why:* owner decision, 28 December 2026, after testers said that the look and the words seemed AI-made.
+
 ---
 
 ## 12. Verification Checklist for External Reviewers / Other Models

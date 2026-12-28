@@ -57,6 +57,9 @@ fn io(e: impl std::fmt::Display) -> AccountError {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Style {
+    Handheld,
+    Line,
+    Paper,
     Neon,
     Minimal,
 }
@@ -674,7 +677,7 @@ pub(crate) fn create_imported<R: Runtime>(
         username.clone(),
         username,
         serde_json::json!({ "kind": "none" }),
-        Style::Neon,
+        Style::Handheld,
         Some(password),
         Some(profile_id.to_string()),
     )

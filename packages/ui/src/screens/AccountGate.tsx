@@ -10,6 +10,8 @@ import {
 import { Avatar, PictureChooser } from '../components/Avatar.js';
 import { Intro } from '../components/Intro.js';
 import { Logo } from '../components/Logo.js';
+import { StylePicker } from '../components/StylePicker.js';
+import { DEFAULT_STYLE } from '../looks.js';
 import { applyStyle } from './AppearanceSection.js';
 import { ImportProfile } from '../sync/ImportProfile.js';
 import { RecoveryKeySetup } from '../sync/parts.js';
@@ -401,11 +403,6 @@ function ResetWithKey({
 
 type Step = 'style' | 'name' | 'picture' | 'lock';
 
-const STYLE_CHOICES: readonly { style: UiStyle; name: string; text: string }[] = [
-  { style: 'neon', name: 'Neon', text: 'Dark, glowing, cut corners, game-like.' },
-  { style: 'minimal', name: 'Minimal', text: 'Calm, rounded and plain. Nothing in the way.' },
-];
-
 function CreateAccount({
   state,
   accounts,
@@ -426,7 +423,7 @@ function CreateAccount({
     ...(accounts.passwords ? ['lock' as const] : []),
   ];
   const [index, setIndex] = useState(0);
-  const [style, setStyle] = useState<UiStyle>('neon');
+  const [style, setStyle] = useState<UiStyle>(DEFAULT_STYLE);
   /** Null follows the nickname. */
   const [ownUsername, setUsername] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
@@ -509,44 +506,21 @@ function CreateAccount({
         <>
           <h1>Pick a style</h1>
           <p className="azu-muted">You can change it later in Settings.</p>
-          <div className="azu-style-cards" role="radiogroup" aria-label="Style">
-            {STYLE_CHOICES.map((c) => (
-              <button
-                key={c.style}
-                type="button"
-                role="radio"
-                aria-checked={style === c.style}
-                className={`azu-style-card is-${c.style}`}
-                onClick={() => {
-                  setStyle(c.style);
-                }}
-              >
-                <span className="azu-style-sample" aria-hidden="true">
-                  <span className="azu-style-sample-bar" />
-                  <span className="azu-style-sample-row" />
-                  <span className="azu-style-sample-row" />
-                  <span className="azu-style-sample-btn" />
-                </span>
-                <strong>{c.name}</strong>
-                <span className="azu-muted">{c.text}</span>
-              </button>
-            ))}
-          </div>
+          <StylePicker value={style} onPick={setStyle} />
         </>
       )}
       {step === 'name' && (
         <>
           <h1>{first ? 'Welcome to Questline' : 'Who is this for?'}</h1>
-          {first && <p className="azu-lead">Plan your day. Tick things off. Level up as you go.</p>}
           <label className="azu-field">
-            <span>What should we call you?</span>
+            <span>Your name</span>
             <input
               data-autofocus
               autoFocus
               className="azu-input"
               value={nickname}
               maxLength={40}
-              placeholder="Your name or a nickname"
+              placeholder="Or a nickname"
               onChange={(e) => {
                 setNickname(e.target.value);
                 setError(null);
@@ -554,9 +528,7 @@ function CreateAccount({
             />
           </label>
           {touched && nickError && (
-            <p className="azu-error">
-              {nickname.trim() === '' ? 'Add a name, any name will do.' : nickError}
-            </p>
+            <p className="azu-error">{nickname.trim() === '' ? 'Type a name first.' : nickError}</p>
           )}
           {ownUsername === null ? (
             nickname.trim() !== '' && (
@@ -603,8 +575,7 @@ function CreateAccount({
         <>
           <h1>Pick a picture</h1>
           <p className="azu-muted">
-            One of these three, your own photo, or none. Levels unlock more avatars and frames as
-            you go.
+            One of these three, your own photo, or none. You get more at higher levels.
           </p>
           <PictureChooser value={avatar} onChange={setAvatar} />
         </>

@@ -89,9 +89,7 @@ export function About({ version }: { readonly version: string }) {
       <h2 id="azu-about" className="azu-group-title">
         About
       </h2>
-      <p className="azu-muted">
-        Questline {version}. What you write stays on this device unless you turn on sync.
-      </p>
+      <p className="azu-muted">Questline {version}.</p>
       <div className="azu-links">
         <button type="button" className="azu-text-button" onClick={page('privacy')}>
           Privacy policy

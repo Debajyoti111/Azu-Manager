@@ -134,7 +134,7 @@ describe('account screen', () => {
     render(<AccountGate accounts={fakeAccounts(created, [])} onOpen={() => undefined} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add account' }));
 
-    fireEvent.change(await screen.findByLabelText('What should we call you?'), {
+    fireEvent.change(await screen.findByLabelText('Your name'), {
       target: { value: 'Trin' },
     });
     // A username is made from the name; it can be changed.

@@ -1,0 +1,445 @@
+:root[data-style='handheld'] {
+  --azu-surface: #d5dea6;
+  --azu-raised: #cbd59a;
+  --azu-text: #1a2c1e;
+  --azu-muted: #354f31;
+  --azu-accent: #1a2c1e;
+  --azu-accent-2: #1a2c1e;
+  --azu-on-accent: #d5dea6;
+  --azu-danger: #8f1a10;
+  --azu-border: #a9b87a;
+  --azu-lift: #bfca8d;
+  --azu-line: #a9b87a;
+  --azu-gold: #1a2c1e;
+  --azu-now: #c42b1c;
+  --azu-on-now: #ffffff;
+  --azu-hue-1: #4f7042;
+  --azu-hue-2: #1f4d57;
+  --azu-hue-3: #7a5a12;
+  --azu-hue-4: #8a3f2c;
+  --azu-hue-5: #5d6b1c;
+  --azu-hue-6: #44506f;
+  --azu-font-display: 'Jersey 15', 'Atkinson Hyperlegible Next', monospace;
+  --azu-font-text: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style='handheld']:not([data-theme='light']) {
+    --azu-surface: #17271c;
+    --azu-raised: #1e3224;
+    --azu-text: #e2efb6;
+    --azu-muted: #adc88f;
+    --azu-accent: #e2efb6;
+    --azu-accent-2: #e2efb6;
+    --azu-on-accent: #17271c;
+    --azu-danger: #ff9d8c;
+    --azu-border: #34543f;
+    --azu-lift: #294532;
+    --azu-line: #34543f;
+    --azu-gold: #e2efb6;
+    --azu-now: #ff5a45;
+    --azu-on-now: #17271c;
+    --azu-hue-1: #7ba765;
+    --azu-hue-2: #6fb3b0;
+    --azu-hue-3: #d0ad52;
+    --azu-hue-4: #de8a6a;
+    --azu-hue-5: #b6c65c;
+    --azu-hue-6: #93a7d8;
+  }
+}
+:root[data-style='handheld'][data-theme='dark'] {
+  --azu-surface: #17271c;
+  --azu-raised: #1e3224;
+  --azu-text: #e2efb6;
+  --azu-muted: #adc88f;
+  --azu-accent: #e2efb6;
+  --azu-accent-2: #e2efb6;
+  --azu-on-accent: #17271c;
+  --azu-danger: #ff9d8c;
+  --azu-border: #34543f;
+  --azu-lift: #294532;
+  --azu-line: #34543f;
+  --azu-gold: #e2efb6;
+  --azu-now: #ff5a45;
+  --azu-on-now: #17271c;
+  --azu-hue-1: #7ba765;
+  --azu-hue-2: #6fb3b0;
+  --azu-hue-3: #d0ad52;
+  --azu-hue-4: #de8a6a;
+  --azu-hue-5: #b6c65c;
+  --azu-hue-6: #93a7d8;
+}
+
+/* Handheld: four tones and one red light, on a grid of 4 px pixels. Words are set in a face made
+   for reading; the pixel face is for headings, numbers and buttons. */
+[data-style='handheld']
+  :is(
+    .azu-tab,
+    .azu-button,
+    .azu-outline-button,
+    .azu-text-button,
+    .azu-segmented button,
+    .azu-parts button,
+    .azu-lens-row .azu-chip,
+    .azu-row-time,
+    .azu-rail-n,
+    .azu-group-title,
+    .azu-fab-label,
+    .azu-brand
+  ) {
+  font-family: var(--azu-font-display);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+[data-style='handheld']
+  :is(
+    .azu-button,
+    .azu-outline-button,
+    .azu-text-button,
+    .azu-lens-row .azu-chip,
+    .azu-group-title
+  ) {
+  font-size: 1.3125rem;
+}
+[data-style='handheld'] :is(h1, h2, h3, .azu-dial-text strong, .azu-strength strong) {
+  font-weight: 400;
+}
+[data-style='handheld'] .azu-header h1 {
+  font-size: min(2.375rem, 10vw);
+  line-height: 1;
+  letter-spacing: 0;
+}
+[data-style='handheld'] .azu-sheet-head h2 {
+  font-family: var(--azu-font-display);
+  font-size: 1.75rem;
+}
+[data-style='handheld'] .azu-icon {
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  stroke-width: 2.5;
+}
+
+/* The day's count: one block for each thing to do. */
+[data-style='handheld'] .azu-day-marks > span {
+  flex: 1;
+  max-width: 2.75rem;
+  height: 0.875rem;
+  border: 3px solid var(--azu-text);
+}
+[data-style='handheld'] .azu-day-marks > .is-done {
+  background: var(--azu-text);
+}
+[data-style='handheld'] .azu-day-marks strong {
+  font-size: 1.75rem;
+  font-weight: 400;
+}
+
+[data-style='handheld'] .azu-rail-day {
+  height: 4rem;
+}
+[data-style='handheld'] .azu-rail-n {
+  font-size: 1.625rem;
+  line-height: 1;
+}
+[data-style='handheld'] .azu-rail-bar {
+  height: 0.25rem;
+}
+
+[data-style='handheld'] .azu-quest::before,
+[data-style='handheld'] .azu-quest::after {
+  content: none;
+}
+[data-style='handheld'] .azu-row-time {
+  font-size: 1.4375rem;
+  line-height: 1;
+}
+[data-style='handheld'] .azu-row-time small {
+  font-size: 1.125rem;
+}
+/* A pixel box: the corners are empty pixels. */
+[data-style='handheld'] :is(.azu-check-mark, .azu-dot-mark),
+[data-style='handheld'] .azu-check-mark::before {
+  clip-path: none;
+}
+[data-style='handheld'] .azu-check-mark {
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--azu-text);
+}
+[data-style='handheld'] .azu-check-mark::before {
+  inset: 3px;
+}
+[data-style='handheld'] .is-done .azu-check-mark::after {
+  inset: 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  background: var(--azu-surface);
+  clip-path: polygon(
+    12.5% 50%,
+    25% 50%,
+    25% 62.5%,
+    37.5% 62.5%,
+    37.5% 50%,
+    50% 50%,
+    50% 37.5%,
+    62.5% 37.5%,
+    62.5% 25%,
+    87.5% 25%,
+    87.5% 37.5%,
+    75% 37.5%,
+    75% 50%,
+    62.5% 50%,
+    62.5% 62.5%,
+    50% 62.5%,
+    50% 75%,
+    25% 75%,
+    25% 62.5%,
+    12.5% 62.5%
+  );
+  transform: none;
+}
+/* The next thing is the open window, with the cursor on it. */
+[data-style='handheld'] .azu-quest.is-next {
+  margin: 0.375rem 0 0.5rem;
+  border: 4px solid var(--azu-text);
+  box-shadow:
+    inset 0 0 0 4px var(--azu-surface),
+    inset 0 0 0 6px var(--azu-text);
+  padding: 0.5rem 0.625rem 0.5rem 1.375rem;
+}
+[data-style='handheld'] .azu-quest.is-next::before {
+  content: '';
+  left: 0.75rem;
+  top: calc(50% - 0.625rem);
+  bottom: auto;
+  width: 0.75rem;
+  height: 1.25rem;
+  background: var(--azu-now);
+  clip-path: polygon(
+    0 0,
+    33% 0,
+    33% 20%,
+    66% 20%,
+    66% 40%,
+    100% 40%,
+    100% 60%,
+    66% 60%,
+    66% 80%,
+    33% 80%,
+    33% 100%,
+    0 100%
+  );
+  animation: azu-cursor 1s steps(2, jump-none) 3 reverse;
+}
+@keyframes azu-cursor {
+  to {
+    opacity: 0.15;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-style='handheld'] .azu-quest.is-next::before {
+    animation: none;
+  }
+}
+
+/* Habits: seven blocks. A day off is a low one. */
+[data-style='handheld'] .azu-week {
+  max-width: 28rem;
+  gap: 0.25rem;
+}
+[data-style='handheld'] .azu-dot:not(:last-child)::after {
+  content: none;
+}
+[data-style='handheld'] .azu-dot-mark,
+[data-style='handheld'] .azu-dot.is-not_due .azu-dot-mark {
+  width: 100%;
+  height: 1.5rem;
+  margin: 0;
+  background: var(--azu-line);
+  transform: none;
+}
+[data-style='handheld'] .azu-dot-mark::before {
+  inset: 3px;
+  clip-path: none;
+  background: var(--azu-surface);
+}
+[data-style='handheld'] .azu-dot.is-done .azu-dot-mark {
+  background: var(--azu-text);
+}
+[data-style='handheld'] .azu-dot.is-open .azu-dot-mark {
+  background: var(--azu-now);
+}
+[data-style='handheld'] .azu-dot.is-not_due .azu-dot-mark {
+  height: 0.5rem;
+  margin: 0.5rem 0;
+}
+[data-style='handheld'] .azu-strength strong {
+  font-size: 1.625rem;
+}
+[data-style='handheld'] .azu-habit-check {
+  border: 3px solid var(--azu-text);
+  background: none;
+  color: transparent;
+}
+[data-style='handheld'] .azu-habit-check[aria-pressed='true'] {
+  background: var(--azu-text);
+  color: var(--azu-surface);
+}
+
+/* Projects */
+[data-style='handheld'] .azu-project-share {
+  font-size: 1.625rem;
+  font-weight: 400;
+  line-height: 1;
+}
+[data-style='handheld'] .azu-trail {
+  height: 0.75rem;
+  margin-inline: 0;
+  background: repeating-linear-gradient(90deg, var(--azu-line) 0 0.75rem, transparent 0.75rem 1rem);
+}
+[data-style='handheld'] .azu-trail-lit {
+  background: repeating-linear-gradient(90deg, var(--azu-hue) 0 0.75rem, transparent 0.75rem 1rem);
+  transform: none;
+  clip-path: inset(0 calc(100% - var(--at) * 100%) 0 0);
+}
+[data-style='handheld'] .azu-trail-stop {
+  display: none;
+}
+[data-style='handheld'] .has-cover > .azu-project-title h1 {
+  font-size: min(2.25rem, 10vw);
+  font-weight: 400;
+  line-height: 1;
+}
+.azu-dayboard {
+  margin-bottom: 1rem;
+}
+.azu-dayboard-squares {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(1.75rem, 1fr));
+  gap: 0.25rem;
+}
+.azu-dayboard-squares > span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: var(--azu-line);
+}
+.azu-dayboard-squares > .is-past {
+  background: var(--azu-hue);
+}
+.azu-dayboard-squares > .is-flag {
+  box-shadow: inset 0 0 0 3px var(--azu-text);
+  background: none;
+}
+.azu-dayboard-squares > .is-flag.is-done {
+  background: var(--azu-text);
+  color: var(--azu-surface);
+}
+.azu-dayboard-squares > .is-today {
+  background: var(--azu-now);
+  color: var(--azu-on-now);
+}
+.azu-dayboard .azu-icon {
+  width: 1rem;
+  height: 1rem;
+}
+.azu-dayboard > p {
+  margin: 0.5rem 0;
+  font-size: 0.9375rem;
+}
+.azu-dayboard-flags {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 0 2rem;
+}
+.azu-dayboard-flags button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: var(--azu-touch);
+  padding: 0;
+  border: 0;
+  border-top: 3px solid var(--azu-line);
+  background: none;
+  text-align: left;
+}
+.azu-dayboard-flags strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.azu-dayboard-flags .is-now .azu-icon {
+  color: var(--azu-now);
+}
+.azu-dayboard-flags .is-done {
+  color: var(--azu-muted);
+}
+
+/* The bar along the bottom is the dark case under the screen. */
+[data-style='handheld'] .azu-tabs {
+  border-color: var(--azu-text);
+  background: var(--azu-text);
+  color: var(--azu-surface);
+}
+[data-style='handheld']
+  .azu-tabs
+  :is(.azu-tab, .azu-tab:hover, .azu-tab[aria-current], .azu-brand) {
+  color: var(--azu-surface);
+}
+[data-style='handheld'] .azu-tabs .azu-tab {
+  font-size: min(1.25rem, 5.2vw);
+}
+[data-style='handheld'] .azu-tabs .azu-tab:not(.azu-tab-me)[aria-current='page'] {
+  box-shadow: inset 0 -4px var(--azu-surface);
+}
+[data-style='handheld'] .azu-tabs .azu-fab {
+  background: var(--azu-surface);
+  color: var(--azu-text);
+}
+[data-style='handheld'] .azu-tabs .azu-muted {
+  color: inherit;
+}
+[data-style='handheld'] :is(.azu-sheet, .azu-confirm, .azu-menu, .azu-toast) {
+  border: 4px solid var(--azu-text);
+  background: var(--azu-surface);
+  color: var(--azu-text);
+}
+[data-style='handheld'] .azu-page {
+  border: 4px solid var(--azu-text);
+  background: var(--azu-surface);
+}
+[data-style='handheld'] .azu-page-date > strong {
+  font-size: 3.25rem;
+  font-weight: 400;
+}
+[data-style='handheld'] :is(.azu-heatmap-grid, .azu-side-card) {
+  background: none;
+}
+[data-style='handheld'] .azu-note-card {
+  border: 3px solid var(--azu-line);
+  background: none;
+}
+[data-style='handheld'] .azu-habit-check:not([aria-pressed='true']) {
+  background: none;
+}
+[data-style='handheld'] .azu-habit-check:not([aria-pressed='true'])::before {
+  content: none;
+}
+[data-style='handheld'] :is(.azu-parts button, .azu-segmented button) {
+  font-size: 1.25rem;
+}
+[data-style='handheld'] .azu-book-cover {
+  background: var(--azu-hue);
+  color: var(--azu-on-accent);
+  padding-left: 0.75rem;
+}
+[data-style='handheld'] .azu-book-cover > strong {
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.05;
+}
+[data-style='handheld'] .azu-book-new .azu-book-cover {
+  background: none;
+  color: var(--azu-muted);
+}

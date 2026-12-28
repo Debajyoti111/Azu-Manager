@@ -56,7 +56,7 @@ export function FilesTab({
   return (
     <>
       {files.length === 0 && (
-        <Empty icon="file" title="Keep the files here">
+        <Empty icon="file" title="No files yet">
           <p className="azu-muted">
             Pictures and documents up to 10 MB each. They sync and back up with the project.
           </p>

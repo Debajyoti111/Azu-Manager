@@ -60,7 +60,7 @@ export function TipCard() {
       <Icon name="heart" />
       <div>
         <h2 id="azu-tip-card">Feed my AI tokens</h2>
-        <p className="azu-muted">Questline is free, with everything in it. Tips keep it going.</p>
+        <p className="azu-muted">Questline is free. Tips are welcome.</p>
       </div>
       <button
         type="button"

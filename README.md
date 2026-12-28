@@ -117,7 +117,7 @@ These files come from other projects and keep their own licences:
 
 | Files | Licence |
 | :--- | :--- |
-| Orbitron and Oxanium fonts, in `packages/ui/src/fonts` | SIL Open Font License 1.1, with the texts beside them |
+| Andika, Atkinson Hyperlegible Next, Grandstander, Jersey 15, Overpass and Tilt Neon fonts, in `packages/ui/src/fonts` | SIL Open Font License 1.1, with the texts beside them |
 | Gradle wrapper, in `apps/desktop-mobile/src-tauri/gen/android` | Apache-2.0 |
 | Other generated Android project files in that folder, from the Tauri template | Apache-2.0 or MIT |
 | `frontend-design`, in `.agents/skills` | Apache-2.0, text in its folder |

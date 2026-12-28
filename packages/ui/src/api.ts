@@ -91,8 +91,8 @@ export type AvatarPref = (
   readonly frame?: string;
 };
 
-/** The two looks (§11.2): Neon (cut corners, glow) and Minimal (rounded, plain). */
-export type UiStyle = 'neon' | 'minimal';
+/** The looks (§11.2). Names, order and the one a new profile gets are in looks.ts. */
+export type UiStyle = 'handheld' | 'line' | 'paper' | 'neon' | 'minimal';
 
 /** One account on this device. Each has its own database; the hash never reaches the UI. */
 export interface AccountProfile {

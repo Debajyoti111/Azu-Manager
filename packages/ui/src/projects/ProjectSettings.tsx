@@ -73,7 +73,7 @@ function Settings({ view }: { readonly view: ProjectView }) {
   return (
     <div className="azu-project-settings">
       <div className="azu-cover-frame">
-        <Cover id={project.id} thumb={view.coverThumb} />
+        <Cover id={project.id} title={project.title} thumb={view.coverThumb} />
         <div className="azu-cover-actions">
           {project.coverId && (
             <button

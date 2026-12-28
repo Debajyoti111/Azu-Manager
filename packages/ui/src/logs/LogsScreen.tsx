@@ -102,9 +102,9 @@ export function LogsScreen() {
         {data.state === 'loading' && <Loading />}
         {data.state === 'error' && <p role="alert">{data.error}</p>}
         {none && (
-          <Empty icon="notes" title="Write it down">
+          <Empty icon="notes" title="No notes yet">
             <p className="azu-muted">
-              A note for an idea or a list. A diary for the days: every page gets its date.
+              A note is one page. A diary gets a new dated page each day you write.
             </p>
             <button
               type="button"
@@ -206,7 +206,7 @@ function WeekStrip({ all }: { readonly all: LogsView }) {
       <span>
         <strong>{plural(total, 'page')} this week</strong>
         <span className="azu-row-detail">
-          {today ? 'Today has its page' : `Write today in ${latest.note.title}`}
+          {today ? 'Written today' : `Write today in ${latest.note.title}`}
         </span>
       </span>
       <span className="azu-week-bars" aria-hidden="true">

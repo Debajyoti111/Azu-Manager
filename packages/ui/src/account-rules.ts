@@ -1,4 +1,5 @@
 import type { AvatarPref, UiStyle } from './api.js';
+import { STYLES } from './looks.js';
 
 /**
  * The account fields' rules. The Rust side checks the same rules again at its own edge
@@ -69,4 +70,6 @@ export function parseAvatar(v: unknown): AvatarPref {
   return { kind: 'none', ...frame };
 }
 
-export const parseStyle = (v: unknown): UiStyle => (v === 'minimal' ? 'minimal' : 'neon');
+/** Neon when unreadable: profiles from before there was a choice were all Neon. */
+export const parseStyle = (v: unknown): UiStyle =>
+  STYLES.find((s) => s.style === v)?.style ?? 'neon';

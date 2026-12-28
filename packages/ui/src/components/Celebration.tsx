@@ -84,7 +84,7 @@ export function useCelebration(
       setReward({
         kind: 'goal',
         title: 'Daily goal!',
-        text: `${String(XP.dailyCap)} XP, all a day can give. See you tomorrow.`,
+        text: `${String(XP.dailyCap)} XP. That’s the most you can get in a day.`,
         level,
         also: sweep ? ['Daily sweep'] : [],
       });
@@ -92,7 +92,7 @@ export function useCelebration(
       setReward({
         kind: 'sweep',
         title: 'Daily sweep!',
-        text: 'Everything on Today is done.',
+        text: 'Nothing left today.',
         level,
       });
     else return;
