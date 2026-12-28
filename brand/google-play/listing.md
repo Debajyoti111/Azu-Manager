@@ -62,6 +62,19 @@ Everything is included: as many projects, diaries and profiles as you like, and 
 
 The screenshots show sample data. Upload them in the order of their numbers.
 
+Alt text for each picture (140 characters at most):
+
+| Picture | Alt text |
+| :--- | :--- |
+| `1-today` | Today screen with tasks and habits on one line, 3 of 8 done and 50 of 100 XP |
+| `2-handwriting` | A handwritten note with a sketch of a home page, and the pen, marker and colour tools |
+| `3-avatars-and-frames` | Avatars and picture frames with the levels that unlock them |
+| `4-dark-and-light` | The Today screen, half in dark colours and half in light colours |
+| `5-habits` | Habits with the last seven days, planned days off and a strength for each |
+| `6-project` | A project with its milestones on a road to the goal and the next tasks |
+| `7-diary` | A diary page with typed text and a handwritten drawing |
+| `8-add` | A new task typed as "Dinner with Noor tomorrow 7pm" with its date and time filled in |
+
 ## App content
 
 | Form | Answer |
