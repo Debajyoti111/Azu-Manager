@@ -3,8 +3,9 @@ import { describeSchedule, type Milestone, type Steps, type Task } from '@azu/co
 import { useComplete } from '../components/complete.js';
 import { Icon } from '../components/Icon.js';
 import { Menu } from '../components/Menu.js';
+import { useToast } from '../components/UndoToast.js';
 import { useApp } from '../context.js';
-import { sparkBurst } from '../effects.js';
+import { sparkBurst, useWide } from '../effects.js';
 import { tick } from '../haptics.js';
 import { useNav } from '../navigation.js';
 
@@ -14,6 +15,20 @@ const COLUMNS: readonly { readonly stage: Stage; readonly label: string }[] = [
   { stage: 'in_progress', label: 'Doing' },
   { stage: 'completed', label: 'Done' },
 ];
+/** Three columns fit from here; a narrower screen shows one at a time. */
+const COLUMNS_PX = 600;
+/** What a card's own button does on a phone: the usual next step. */
+const FORWARD: Record<Stage, { readonly to: Stage; readonly label: string }> = {
+  pending: { to: 'in_progress', label: 'Start' },
+  in_progress: { to: 'completed', label: 'Done' },
+  completed: { to: 'pending', label: 'Reopen' },
+};
+const EMPTY: Record<Stage, string> = {
+  pending: 'Nothing waiting here.',
+  in_progress: 'Press Start on a task and it moves here.',
+  completed: 'Finished tasks show here.',
+};
+const labelOf = (s: Stage): string => COLUMNS.find((c) => c.stage === s)?.label ?? '';
 const stageOf = (t: Task): Stage =>
   t.status === 'completed' || t.status === 'in_progress' ? t.status : 'pending';
 
@@ -40,7 +55,10 @@ interface Drag {
   frame: number;
 }
 
-/** The project's tasks in three columns. Cards are dragged, or moved with their own menu. */
+/**
+ * The project's tasks by stage: three columns, or on a phone one full-width stage at a time.
+ * Cards are dragged (on a phone onto a stage's tab), or moved with their own buttons.
+ */
 export function Board({
   tasks,
   steps,
@@ -55,24 +73,34 @@ export function Board({
   const { refresh } = useApp();
   const nav = useNav();
   const complete = useComplete();
+  const toast = useToast();
+  const columns = useWide(COLUMNS_PX);
+  const [at, setAt] = useState<Stage>('pending');
   const board = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const [lifted, setLifted] = useState<string | null>(null);
   const [over, setOver] = useState<Stage | null>(null);
   const [landed, setLanded] = useState<string | null>(null);
-  const [said, setSaid] = useState('');
   const [allDone, setAllDone] = useState(false);
   const dragged = useRef(false);
 
   const move = (task: Task, stage: Stage, from: Element) => {
-    if (stageOf(task) === stage) return;
+    const before = stageOf(task);
+    if (before === stage) return;
     if (stage === 'completed') tick();
     const box = from.isConnected ? from : null;
     void complete(task, stage).then((moved) => {
       if (!moved) return;
       if (stage === 'completed' && box) sparkBurst(box);
       setLanded(task.id);
-      setSaid(`${task.title}: ${COLUMNS.find((c) => c.stage === stage)?.label ?? ''}`);
+      toast({
+        message: `“${task.title}” moved to ${labelOf(stage)}.`,
+        undo: () => {
+          void complete(task, before).then((back) => {
+            if (back) refresh();
+          });
+        },
+      });
       refresh();
     });
   };
@@ -103,6 +131,11 @@ export function Board({
   }, []);
 
   const columnAt = (x: number, y: number): Stage | null => {
+    for (const c of board.current?.querySelectorAll<HTMLElement>('[data-drop]') ?? []) {
+      const b = c.getBoundingClientRect();
+      if (x >= b.left && x <= b.right && y >= b.top - 16 && y <= b.bottom + 16)
+        return c.dataset['drop'] as Stage;
+    }
     for (const c of board.current?.querySelectorAll<HTMLElement>('[data-stage]') ?? []) {
       const b = c.getBoundingClientRect();
       if (x >= b.left && x <= b.right && y >= b.top - 80) return c.dataset['stage'] as Stage;
@@ -149,7 +182,7 @@ export function Board({
       if (
         e.button !== 0 ||
         drag.current ||
-        (e.target as Element).closest('.azu-actions-menu, .azu-menu')
+        (e.target as Element).closest('.azu-actions-menu, .azu-menu, .azu-board-next')
       )
         return;
       drag.current = {
@@ -197,11 +230,29 @@ export function Board({
   });
 
   return (
-    <div ref={board} className={`azu-board${lifted ? ' is-dragging' : ''}`}>
-      <p className="azu-sr" role="status">
-        {said}
-      </p>
-      {COLUMNS.map(({ stage, label }) => {
+    <div
+      ref={board}
+      className={`azu-board${columns ? '' : ' is-narrow'}${lifted ? ' is-dragging' : ''}`}
+    >
+      {!columns && (
+        <div className="azu-segmented azu-stages" role="group" aria-label="Show">
+          {COLUMNS.map(({ stage, label }) => (
+            <button
+              key={stage}
+              type="button"
+              data-drop={stage}
+              className={over === stage && lifted ? 'is-over' : undefined}
+              aria-pressed={at === stage}
+              onClick={() => {
+                setAt(stage);
+              }}
+            >
+              {label} <span>{tasks.filter((t) => stageOf(t) === stage).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {COLUMNS.filter((c) => columns || c.stage === at).map(({ stage, label }) => {
         const own = tasks.filter((t) => stageOf(t) === stage);
         const shown = stage === 'completed' && !allDone ? own.slice(0, DONE_SHOWN) : own;
         return (
@@ -211,7 +262,7 @@ export function Board({
             className={`azu-column${over === stage ? ' is-over' : ''}`}
             aria-label={label}
           >
-            <h2>
+            <h2 className={columns ? undefined : 'azu-sr'}>
               <span className="azu-diamond" aria-hidden="true" />
               {label} <span className="azu-muted">{own.length}</span>
             </h2>
@@ -250,6 +301,18 @@ export function Board({
                         )}
                       </span>
                     </button>
+                    {!columns && (
+                      <button
+                        type="button"
+                        className="azu-outline-button azu-board-next"
+                        aria-label={`${FORWARD[stage].label}: ${t.title}`}
+                        onClick={(e) => {
+                          move(t, FORWARD[stage].to, e.currentTarget);
+                        }}
+                      >
+                        {FORWARD[stage].label}
+                      </button>
+                    )}
                     <Menu
                       label={`Move ${t.title}`}
                       items={COLUMNS.filter((c) => c.stage !== stage).map((c) => ({
@@ -281,9 +344,13 @@ export function Board({
                 Add task
               </button>
             )}
-            {own.length === 0 && stage !== 'pending' && (
+            {own.length === 0 && (!columns || stage !== 'pending') && (
               <p className="azu-column-empty azu-muted">
-                {stage === 'in_progress' ? 'Drag a card here when you start.' : 'Nothing yet.'}
+                {!columns
+                  ? EMPTY[stage]
+                  : stage === 'in_progress'
+                    ? 'Drag a card here when you start.'
+                    : 'Nothing yet.'}
               </p>
             )}
           </section>

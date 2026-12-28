@@ -35,14 +35,14 @@ export function CloudNotice() {
   if (view.state === 'signin_needed' && provider !== 'drive') {
     // A project sign-in needs an email and a code or password: that form is in Settings.
     id = 'signin';
-    text = `Sign in to ${short} to keep syncing: Progress, Developer options`;
+    text = `Sign in to ${short} to keep syncing: Settings, Developer options`;
   } else if (view.state === 'setup' && !view.switchingTo) {
     id = 'setup';
     text = `One step left to turn on ${short} sync`;
     action = {
       label: 'Finish',
       run: () => {
-        nav.open({ kind: 'progress', at: 'sync' });
+        nav.open({ kind: 'settings', at: 'sync' });
       },
     };
   } else if (view.state === 'signin_needed') {

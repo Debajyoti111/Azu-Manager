@@ -20,7 +20,7 @@ import { LevelGem } from './LevelGem.js';
 import { levelShare, rankName, RANKS } from './ranks.js';
 
 const DAILY = String(XP.dailyCap);
-/** An easy day: two habits, and the sweep they make. */
+/** An easy day: two habits, and the bonus they make. */
 const EASY = 2 * XP.occurrence + XP.dailySweep;
 
 const FIRST_MOVING = Math.min(
@@ -30,7 +30,7 @@ const FIRST_MOVING = Math.min(
 const WAYS: readonly { icon: IconName; text: string; xp: number }[] = [
   { icon: 'today', text: 'Finish a task', xp: XP.onceTask },
   { icon: 'habits', text: 'Check off a habit', xp: XP.occurrence },
-  { icon: 'star', text: 'Do all of a day’s habits, two or more', xp: XP.dailySweep },
+  { icon: 'star', text: 'Habit bonus: all of a day’s habits, two or more', xp: XP.dailySweep },
   { icon: 'checklist', text: 'Finish a step of a task', xp: XP.subtask },
 ];
 

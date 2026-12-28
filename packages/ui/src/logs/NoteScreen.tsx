@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon.js';
 import { Menu } from '../components/Menu.js';
 import { useRemove } from '../components/remove.js';
 import { Loading } from '../components/Screen.js';
+import { useToast } from '../components/UndoToast.js';
 import { useApp, useData } from '../context.js';
 import { useNav } from '../navigation.js';
 import { GrowingText, SaveNote } from './parts.js';
@@ -68,8 +69,9 @@ function NoteEditor({
   const { api } = useApp();
   const nav = useNav();
   const remove = useRemove();
+  const toast = useToast();
   const body = useRef<HTMLDivElement>(null);
-  const subtitle = useRef<HTMLDivElement>(null);
+  const [hasSubtitle, setHasSubtitle] = useState(Boolean(note?.subtitle));
   const log = useLog(note, { kind: 'note', projectId: projectId ?? null });
   const [blocks] = useState(() => (note ? noteBlocks(note) : []));
   const { saved, isClean } = log;
@@ -100,6 +102,16 @@ function NoteEditor({
         <p className="azu-content azu-muted">This note was deleted.</p>
       </div>
     );
+  /** Stores the note and goes back, saying what became of it. */
+  const done = async () => {
+    if (!(await log.settle())) return;
+    const id = await log.flush();
+    if (!log.isClean()) return;
+    nav.close();
+    toast({
+      message: id === undefined ? 'Nothing was written, so no note was made.' : 'Note saved.',
+    });
+  };
   return (
     <div className="azu-screen-layer azu-log" role="region" aria-label="Note">
       <header className="azu-header azu-log-head">
@@ -129,26 +141,49 @@ function NoteEditor({
         >
           <Icon name="pin" />
         </button>
-        {saved && (
+        {(saved !== null || !hasSubtitle) && (
           <Menu
             label="More"
             items={[
-              {
-                label: 'Move to Trash',
-                icon: 'trash',
-                danger: true,
-                run: () => {
-                  void log
-                    .flush()
-                    .then(() => remove('note', saved.id, 'Note'))
-                    .then((done) => {
-                      if (done) nav.close();
-                    });
-                },
-              },
+              ...(hasSubtitle
+                ? []
+                : [
+                    {
+                      label: 'Add a subtitle',
+                      icon: 'text' as const,
+                      run: () => {
+                        setHasSubtitle(true);
+                      },
+                    },
+                  ]),
+              ...(saved
+                ? [
+                    {
+                      label: 'Move to Trash',
+                      icon: 'trash' as const,
+                      danger: true,
+                      run: () => {
+                        void log
+                          .flush()
+                          .then(() => remove('note', saved.id, 'Note'))
+                          .then((done) => {
+                            if (done) nav.close();
+                          });
+                      },
+                    },
+                  ]
+                : []),
             ]}
           />
         )}
+        <button
+          type="button"
+          className="azu-button azu-head-done"
+          title="Save and go back"
+          onClick={() => void done()}
+        >
+          Done
+        </button>
       </header>
       <div className="azu-log-page">
         <GrowingText
@@ -158,18 +193,19 @@ function NoteEditor({
           autoFocus={note === null}
           value={note?.title ?? ''}
           onChange={log.setTitle}
-          onEnter={() => subtitle.current?.querySelector('textarea')?.focus()}
+          onEnter={() => body.current?.querySelector<HTMLElement>('.azu-editor')?.focus()}
         />
-        <div ref={subtitle}>
+        {hasSubtitle && (
           <GrowingText
             className="azu-log-subtitle"
             label="Subtitle"
             placeholder="Add a subtitle"
             value={note?.subtitle ?? ''}
             onChange={log.setSubtitle}
+            autoFocus={!note?.subtitle}
             onEnter={() => body.current?.querySelector<HTMLElement>('.azu-editor')?.focus()}
           />
-        </div>
+        )}
         <ProjectPicker
           value={project}
           onChange={(id) => {

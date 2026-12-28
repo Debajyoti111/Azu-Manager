@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import {
   parseWallTime,
   type Reminder,
   type ReminderDelivery,
   type ReminderTrigger,
+  type Result,
   type TaskSchedule,
 } from '@azu/core';
 import { errorText, type ReminderAccess, type TaskDetail } from '../api.js';
 import { useApp } from '../context.js';
 import { useConfirm } from '../components/Confirm.js';
+import { useToast } from '../components/UndoToast.js';
 
 type When = 'at_start' | 'before' | 'at_due' | 'at_time';
 
@@ -58,12 +60,16 @@ const WHEN_LABEL: Record<When, string> = {
 export function RemindersSection({
   detail,
   onChanged,
+  openRef,
 }: {
   readonly detail: TaskDetail;
   readonly onChanged: () => void;
+  /** Filled while a reminder is chosen here but not added, so that Save adds it too. */
+  readonly openRef: RefObject<(() => Promise<Result<Reminder, string>>) | null>;
 }) {
   const { api } = useApp();
   const confirm = useConfirm();
+  const toast = useToast();
   const schedule = detail.task.schedule;
   const choices = choicesFor(schedule);
   const [delivery, setDelivery] = useState<ReminderDelivery>('notification');
@@ -72,6 +78,7 @@ export function RemindersSection({
   const [time, setTime] = useState('09:00');
   const [error, setError] = useState<string | null>(null);
   const [access, setAccess] = useState<ReminderAccess | null>(null);
+  const [chosen, setChosen] = useState(false);
   const notifications = api.notifications;
 
   useEffect(() => {
@@ -86,9 +93,6 @@ export function RemindersSection({
       live = false;
     };
   }, [notifications, detail]);
-
-  if (schedule.horizon === 'unscheduled')
-    return <p className="azu-muted">Give this task a date to add reminders.</p>;
 
   const trigger = (): ReminderTrigger | string => {
     switch (when) {
@@ -107,21 +111,31 @@ export function RemindersSection({
     }
   };
 
-  const add = async () => {
+  const add = async (): Promise<Result<Reminder, string>> => {
     const t = trigger();
-    if (typeof t === 'string') {
-      setError(t);
-      return;
-    }
+    if (typeof t === 'string') return { ok: false, error: t };
     // Asked when the user first saves a reminder, after the one-line reason (§8.1.1).
     if (notifications && access && !access.notificationsEnabled) {
       await notifications.requestPermission();
       setAccess(await notifications.status());
     }
     const r = await api.addReminder(detail.task.id, { delivery, trigger: t });
-    if (r.ok) onChanged();
-    else setError(errorText(r.error));
+    if (!r.ok) return { ok: false, error: errorText(r.error) };
+    setChosen(false);
+    onChanged();
+    toast({ message: `Reminder added: ${describeReminder(r.value)}.` });
+    return r;
   };
+
+  useEffect(() => {
+    openRef.current = chosen ? add : null;
+    return () => {
+      openRef.current = null;
+    };
+  });
+
+  if (schedule.horizon === 'unscheduled')
+    return <p className="azu-muted">Give this task a date to add reminders.</p>;
 
   return (
     <fieldset className="azu-field">
@@ -143,8 +157,10 @@ export function RemindersSection({
                   });
                   if (!sure) return;
                   const res = await api.deleteReminder(detail.task.id, r.id);
-                  if (res.ok) onChanged();
-                  else setError(errorText(res.error));
+                  if (res.ok) {
+                    onChanged();
+                    toast({ message: 'Reminder removed.' });
+                  } else setError(errorText(res.error));
                 })();
               }}
             >
@@ -175,12 +191,16 @@ export function RemindersSection({
             aria-pressed={delivery === d}
             onClick={() => {
               setDelivery(d);
+              setChosen(true);
             }}
           >
             {d === 'alarm' ? 'Alarm' : 'Notification'}
           </button>
         ))}
       </div>
+      <p className="azu-muted azu-under">
+        {delivery === 'alarm' ? 'An alarm rings until you stop it.' : 'A notification shows once.'}
+      </p>
       {delivery === 'alarm' && access && !access.exactAlarms && (
         <p className="azu-muted">
           Alarms may be a few minutes late. Turn on <em>Alarms &amp; reminders</em> for Questline.{' '}
@@ -201,6 +221,7 @@ export function RemindersSection({
             aria-pressed={when === c}
             onClick={() => {
               setWhen(c);
+              setChosen(true);
             }}
           >
             {WHEN_LABEL[c]}
@@ -215,6 +236,7 @@ export function RemindersSection({
             value={before}
             onChange={(e) => {
               setBefore(Number(e.target.value));
+              setChosen(true);
             }}
           >
             {BEFORE_OPTIONS.map((m) => (
@@ -236,6 +258,7 @@ export function RemindersSection({
             value={time}
             onChange={(e) => {
               setTime(e.target.value);
+              setChosen(true);
             }}
           />
         </label>
@@ -250,7 +273,9 @@ export function RemindersSection({
         className="azu-text-button"
         onClick={() => {
           setError(null);
-          void add();
+          void add().then((r) => {
+            setError(r.ok ? null : r.error);
+          });
         }}
       >
         Add reminder

@@ -14,6 +14,21 @@ export function usernameProblem(raw: string): string | null {
   return null;
 }
 
+/** A free username made from a nickname, so that nobody has to think of one. */
+export function usernameFor(nickname: string, taken: readonly string[]): string {
+  const plain = nickname
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 16);
+  const base = plain.length >= 3 ? plain : plain === '' ? 'player' : `${plain}_me`;
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? base : `${base}_${String(n)}`;
+    if (!taken.includes(name)) return name;
+  }
+}
+
 /** Counted in code points, as the Rust side's `chars().count()` counts them. */
 const codePoints = (s: string): number => Array.from(s).length;
 

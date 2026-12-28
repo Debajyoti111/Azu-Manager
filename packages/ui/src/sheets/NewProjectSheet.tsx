@@ -1,15 +1,17 @@
 import { useState, type SyntheticEvent } from 'react';
-import { parseCivilDate } from '@azu/core';
+import { type EntityId, parseCivilDate } from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp } from '../context.js';
 import { Sheet } from '../components/Sheet.js';
+import { Advanced } from './Advanced.js';
+import { ClearableInput } from './task-form.js';
 
 export function NewProjectSheet({
   onClose,
   onCreated,
 }: {
   readonly onClose: () => void;
-  readonly onCreated: () => void;
+  readonly onCreated: (id: EntityId) => void;
 }) {
   const { api } = useApp();
   const today = api.quickAddContext().today;
@@ -33,7 +35,7 @@ export function NewProjectSheet({
     void api
       .createProject({ title, dates: { start: s.value, end: en?.value ?? null } })
       .then((r) => {
-        if (r.ok) onCreated();
+        if (r.ok) onCreated(r.value.id);
         else setError(errorText(r.error));
       });
   };
@@ -52,33 +54,20 @@ export function NewProjectSheet({
             }}
           />
         </label>
-        <label className="azu-field">
-          <span>Starts</span>
-          <input
-            type="date"
-            className="azu-input"
-            value={start}
-            onChange={(e) => {
-              setStart(e.target.value);
-            }}
-          />
-        </label>
-        <label className="azu-field">
-          <span>Ends (optional, leave empty for an ongoing project)</span>
-          <input
-            type="date"
-            className="azu-input"
-            value={end}
-            onChange={(e) => {
-              setEnd(e.target.value);
-            }}
-          />
-        </label>
+        <Advanced what="Start and end date">
+          <div className="azu-pair azu-times">
+            <ClearableInput type="date" label="First day" value={start} onChange={setStart} />
+            <ClearableInput type="date" label="Last day (optional)" value={end} onChange={setEnd} />
+          </div>
+        </Advanced>
         {error && (
           <p className="azu-error" role="alert">
             {error}
           </p>
         )}
+        <p className="azu-happens">
+          The project opens next. Add its tasks, milestones and files there.
+        </p>
         <button type="submit" className="azu-button" disabled={title.trim() === ''}>
           Create project
         </button>

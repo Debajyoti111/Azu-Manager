@@ -15,6 +15,12 @@ export function applyTheme(t: ThemePref): void {
   else root.dataset['theme'] = t.mode;
 }
 
+const isDark = (t: ThemePref): boolean =>
+  t.mode === 'dark' ||
+  (t.mode === 'system' &&
+    typeof matchMedia === 'function' &&
+    matchMedia('(prefers-color-scheme: dark)').matches);
+
 const STYLES: readonly { style: UiStyle; label: string }[] = [
   { style: 'neon', label: 'Neon' },
   { style: 'minimal', label: 'Minimal' },
@@ -33,6 +39,17 @@ export function useSavedTheme(): void {
   useEffect(() => {
     applyTheme(api.theme());
     applyStyle(api.profile().style);
+    // The phone's own bars follow the app's theme, not only the phone's.
+    const bars = () => {
+      api.device?.setBarStyle(isDark(api.theme())).catch(() => undefined);
+    };
+    bars();
+    const scheme =
+      typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+    scheme?.addEventListener('change', bars);
+    return () => {
+      scheme?.removeEventListener('change', bars);
+    };
   }, [api]);
 }
 
@@ -44,6 +61,7 @@ export function AppearanceSection() {
     setTheme(t);
     api.setTheme(t);
     applyTheme(t);
+    api.device?.setBarStyle(isDark(t)).catch(() => undefined);
   };
   return (
     <section className="azu-group" aria-labelledby="azu-appearance">

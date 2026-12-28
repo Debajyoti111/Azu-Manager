@@ -519,6 +519,8 @@ export interface DeviceApi {
   share(text: string): Promise<void>;
   /** The app's system settings page, where battery use is set. */
   openAppSettings(): Promise<void>;
+  /** Light icons in the phone's status and navigation bars, for a dark app; or dark ones. */
+  setBarStyle(dark: boolean): Promise<void>;
 }
 
 /** Reads handwriting into text, on the device itself. */
@@ -617,7 +619,10 @@ export interface AzuApi {
   habits(): Promise<HabitView[]>;
   projects(): Promise<ProjectView[]>;
   projectTasks(projectId: EntityId): Promise<Task[]>;
+  /** Open tasks without a date. */
   inbox(): Promise<Task[]>;
+  /** Open one-off tasks that start after today, soonest first. */
+  planned(): Promise<Task[]>;
   /** What can still be restored, newest first. */
   trash(): Promise<TrashItem[]>;
   search(text: string): Promise<Task[]>;
@@ -719,8 +724,10 @@ export interface AzuApi {
   setDeveloperOptions(on: boolean): void;
   /** The open account: name, picture, style. */
   profile(): AccountProfile;
-  /** Ids of avatars and frames worn before the level that unlocks them; they stay wearable. */
+  /** Ids of avatars and frames once earned or worn; they stay wearable when XP is taken back. */
   keptLooks(): readonly string[];
+  /** Keeps what this level and the ones below unlock. True the first time it is reached. */
+  reachLevel(level: number): boolean;
   updateProfile(patch: ProfilePatch): Promise<AccountResult>;
   /** Sets (next), changes or removes (null) the open account's password. */
   setPassword(current: string | null, next: string | null): Promise<AccountResult>;

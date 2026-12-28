@@ -42,3 +42,22 @@ export function useComplete(): (
     [api, confirm, toast],
   );
 }
+
+/** Says that a tick was taken back, with the XP that went with it, and offers to undo that. */
+export function useSayUndone(): (title: string, xpBefore: number, undo: () => void) => void {
+  const { api } = useApp();
+  const toast = useToast();
+  return useCallback(
+    (title, xpBefore, undo) => {
+      void api.stats().then(
+        ({ totalXp }) => {
+          const lost = xpBefore - totalXp;
+          const xp = lost > 0 ? ` \u2212${String(lost)} XP.` : '';
+          toast({ message: `\u201c${title}\u201d is marked not done.${xp}`, undo });
+        },
+        () => undefined,
+      );
+    },
+    [api, toast],
+  );
+}

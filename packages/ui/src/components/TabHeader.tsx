@@ -6,6 +6,7 @@ import { TipButton } from '../tips/tips.js';
 import { AccountMenu } from './AccountMenu.js';
 import { Avatar, useAvatar } from './Avatar.js';
 import { Dial } from './Dial.js';
+import { Icon } from './Icon.js';
 
 /** The top of a tab: what it is, one line on where things stand, and the level badge. */
 export function TabHeader({
@@ -15,8 +16,10 @@ export function TabHeader({
 }: {
   readonly title: ReactNode;
   readonly subtitle?: string | undefined;
+  /** In place of the search for everything. */
   readonly actions?: ReactNode;
 }) {
+  const nav = useNav();
   return (
     <header className="azu-header azu-tab-head">
       <div className="azu-tab-head-text">
@@ -24,7 +27,19 @@ export function TabHeader({
         {subtitle && <p className="azu-muted">{subtitle}</p>}
       </div>
       <TipButton place="head" />
-      {actions}
+      {actions ?? (
+        <button
+          type="button"
+          className="azu-icon-button"
+          aria-label="Search"
+          title="Search (Ctrl+F)"
+          onClick={() => {
+            nav.open({ kind: 'search' });
+          }}
+        >
+          <Icon name="search" />
+        </button>
+      )}
       <LevelBadge />
     </header>
   );
@@ -42,7 +57,7 @@ function LevelBadge() {
       className="azu-level"
       placement="down"
       label={`Level ${String(level)}, ${String(s?.totalXp ?? 0)} XP. Profiles and settings`}
-      onSettings={() => {
+      onProfile={() => {
         nav.open({ kind: 'progress' });
       }}
     >

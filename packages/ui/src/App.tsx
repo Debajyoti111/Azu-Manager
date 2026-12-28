@@ -1,8 +1,9 @@
+import type { CivilDate, EntityId, Task } from '@azu/core';
 import type { AzuApi } from './api.js';
 import { TipButton, TipSheet } from './tips/tips.js';
 import { AppProvider, useApp, useData } from './context.js';
 import { NavigationProvider, useNav, type Overlay, type Tab } from './navigation.js';
-import { ToastProvider } from './components/UndoToast.js';
+import { ToastProvider, useToast } from './components/UndoToast.js';
 import { ConfirmProvider } from './components/Confirm.js';
 import { Avatar, useAvatar } from './components/Avatar.js';
 import { AccountMenu } from './components/AccountMenu.js';
@@ -13,6 +14,7 @@ import { Intro } from './components/Intro.js';
 import { Logo } from './components/Logo.js';
 import { HabitsScreen } from './screens/HabitsScreen.js';
 import { InboxScreen } from './screens/InboxScreen.js';
+import { SettingsScreen } from './screens/SettingsScreen.js';
 import { ProgressScreen } from './screens/ProgressScreen.js';
 import { SearchScreen } from './screens/SearchScreen.js';
 import { PictureScreen } from './screens/PictureScreen.js';
@@ -32,9 +34,10 @@ import { MilestoneSheet } from './projects/MilestoneSheet.js';
 import { ProjectScreen } from './projects/ProjectScreen.js';
 import { ProjectSettings } from './projects/ProjectSettings.js';
 import { ProjectsScreen } from './projects/ProjectsScreen.js';
-import { TodayScreen } from './screens/TodayScreen.js';
+import { HOME, type Home, TodayScreen } from './screens/TodayScreen.js';
 import { NewProjectSheet } from './sheets/NewProjectSheet.js';
 import { QuickAddSheet } from './sheets/QuickAddSheet.js';
+import { placeOf as whereIs } from './sheets/what-happens.js';
 import { TaskEditorSheet } from './sheets/TaskEditorSheet.js';
 import { Onboarding } from './sheets/Onboarding.js';
 import { Tour } from './tour/Tour.js';
@@ -49,14 +52,39 @@ const TABS: readonly { tab: Tab; label: string }[] = [
   { tab: 'profile', label: 'Profile' },
 ];
 
+/** What a new item on Today is: what the chips show, on the day on screen. */
+function addOnToday({ picked, lens }: Home, today: CivilDate): { label: string; overlay: Overlay } {
+  if (lens.kind === 'habits')
+    return { label: 'Add habit', overlay: { kind: 'quickAdd', make: 'habit' } };
+  if (lens.kind === 'all')
+    return { label: 'Add task', overlay: { kind: 'quickAdd', day: picked ?? today } };
+  return {
+    label: 'Add task',
+    overlay: {
+      kind: 'quickAdd',
+      make: 'task',
+      projectId: lens.id,
+      ...(lens.milestone ? { milestoneId: lens.milestone } : {}),
+      day: picked ?? today,
+    },
+  };
+}
+
 /** The + button makes the thing the current tab lists. */
-const ADD: Record<Tab, { label: string; overlay: Overlay }> = {
-  today: { label: 'Add task', overlay: { kind: 'quickAdd' } },
-  habits: { label: 'Add habit', overlay: { kind: 'quickAdd', habit: true } },
-  projects: { label: 'Add project', overlay: { kind: 'newProject' } },
-  logs: { label: 'New log', overlay: { kind: 'newLog' } },
-  profile: { label: 'Add task', overlay: { kind: 'quickAdd' } },
-};
+function addOn(tab: Tab, home: Home, today: CivilDate): { label: string; overlay: Overlay } {
+  switch (tab) {
+    case 'today':
+      return addOnToday(home, today);
+    case 'habits':
+      return { label: 'Add habit', overlay: { kind: 'quickAdd', make: 'habit' } };
+    case 'projects':
+      return { label: 'Add project', overlay: { kind: 'newProject' } };
+    case 'logs':
+      return { label: 'New log', overlay: { kind: 'newLog' } };
+    case 'profile':
+      return { label: 'Add task', overlay: { kind: 'quickAdd' } };
+  }
+}
 
 const placeOf = (tab: Tab): number => TABS.findIndex((t) => t.tab === tab);
 
@@ -68,16 +96,69 @@ function OverlayView({
   readonly appVersion: string;
 }) {
   const nav = useNav();
-  const { refresh } = useApp();
-  const created = () => {
+  const toast = useToast();
+  const { api, refresh } = useApp();
+  /** Says where the new task went, and shows it there when this page does not. */
+  const added = (task: Task, muted: boolean) => {
     refresh();
+    const { place, text: where } = whereIs(task, api.quickAddContext().today);
+    const text = muted ? `${where} Notifications are blocked, so it can not remind you.` : where;
+    const settings = {
+      label: 'Open settings',
+      run: () => void api.notifications?.openNotificationSettings(),
+    };
+    const onProject = nav.stack.some((o) => o.overlay.kind === 'project');
+    const onInbox = nav.stack.some((o) => o.overlay.kind === 'inbox');
+    const shown =
+      onProject ||
+      onInbox ||
+      (overlay.kind === 'quickAdd' &&
+        task.schedule.horizon === 'dated' &&
+        task.schedule.date === overlay.day &&
+        overlay.day > api.quickAddContext().today);
+    if (place === 'inbox' && !shown) {
+      nav.replace({ kind: 'inbox', added: task.id });
+      toast({ message: text, ...(muted ? { action: settings } : {}) });
+      return;
+    }
     nav.close();
+    toast({
+      message: text,
+      ...(muted
+        ? { action: settings }
+        : place === 'inbox' && !onInbox
+          ? {
+              action: {
+                label: 'Open Inbox',
+                run: () => {
+                  nav.open({ kind: 'inbox', added: task.id });
+                },
+              },
+            }
+          : place === 'habits' && nav.tab !== 'habits' && !onProject
+            ? {
+                action: {
+                  label: 'Open Habits',
+                  run: () => {
+                    nav.setTab('habits');
+                  },
+                },
+              }
+            : {}),
+    });
+  };
+  const projectMade = (id: EntityId) => {
+    refresh();
+    // Straight into it: that is where its first task is added.
+    nav.replace({ kind: 'project', projectId: id });
   };
   switch (overlay.kind) {
     case 'inbox':
-      return <InboxScreen />;
+      return <InboxScreen added={overlay.added} />;
     case 'progress':
-      return <ProgressScreen version={appVersion} at={overlay.at} />;
+      return <ProgressScreen />;
+    case 'settings':
+      return <SettingsScreen version={appVersion} at={overlay.at} />;
     case 'project':
       return <ProjectScreen projectId={overlay.projectId} />;
     case 'quickAdd':
@@ -86,15 +167,28 @@ function OverlayView({
           projectId={overlay.projectId}
           milestoneId={overlay.milestoneId}
           initialText={overlay.text}
-          habit={overlay.habit}
+          kind={overlay.make}
+          day={overlay.day}
+          draft={overlay.draft}
           onClose={nav.close}
-          onCreated={created}
+          onCreated={added}
+          onDropped={(draft) => {
+            toast({
+              message: `“${draft.text.trim()}” was not added.`,
+              action: {
+                label: 'Keep writing',
+                run: () => {
+                  nav.open({ ...overlay, draft });
+                },
+              },
+            });
+          }}
         />
       );
     case 'editor':
       return <TaskEditorSheet taskId={overlay.taskId} onClose={nav.close} />;
     case 'newProject':
-      return <NewProjectSheet onClose={nav.close} onCreated={created} />;
+      return <NewProjectSheet onClose={nav.close} onCreated={projectMade} />;
     case 'milestone':
       return <MilestoneSheet projectId={overlay.projectId} milestoneId={overlay.milestoneId} />;
     case 'link':
@@ -112,7 +206,9 @@ function OverlayView({
     case 'note':
       return <NoteScreen noteId={overlay.noteId} projectId={overlay.projectId} />;
     case 'diary':
-      return <DiaryScreen diaryId={overlay.diaryId} write={overlay.write} />;
+      return (
+        <DiaryScreen diaryId={overlay.diaryId} write={overlay.write} pageId={overlay.pageId} />
+      );
     case 'diaryDetails':
       return <DiaryDetailsSheet diaryId={overlay.diaryId} projectId={overlay.projectId} />;
     case 'picture':
@@ -163,8 +259,13 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
     tab: nav.tab,
     from: null,
   });
-  if (shown.tab !== nav.tab)
+  // What Today shows is kept here, because the + button starts a new item from it.
+  const [home, setHome] = useState<Home>(HOME);
+  if (shown.tab !== nav.tab) {
     setShown({ tab: nav.tab, from: placeOf(nav.tab) > placeOf(shown.tab) ? 'right' : 'left' });
+    setHome(HOME);
+  }
+  const add = addOn(nav.tab, home, api.quickAddContext().today);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Escape closes the top sheet or screen, as the back gesture does on Android.
@@ -180,14 +281,14 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !onboarding && !covered) {
         e.preventDefault();
-        nav.open({ kind: 'quickAdd' });
+        nav.open(nav.tab === 'today' || nav.tab === 'habits' ? add.overlay : { kind: 'quickAdd' });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [covered, nav, onboarding]);
+  }, [add.overlay, covered, nav, onboarding]);
   if (onboarding)
     return (
       <div className="azu-app">
@@ -210,13 +311,21 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
         aria-hidden={covered}
         inert={covered}
       >
-        {nav.tab === 'today' && <TodayScreen />}
+        {nav.tab === 'today' && (
+          <TodayScreen
+            home={home}
+            onHome={setHome}
+            onAdd={() => {
+              nav.open(add.overlay);
+            }}
+          />
+        )}
         {nav.tab === 'habits' && <HabitsScreen />}
         {nav.tab === 'projects' && <ProjectsScreen />}
         {nav.tab === 'logs' && <LogsScreen />}
-        {nav.tab === 'profile' && <ProgressScreen version={appVersion} asTab />}
+        {nav.tab === 'profile' && <ProgressScreen asTab />}
       </main>
-      <TabBar covered={covered} />
+      <TabBar covered={covered} add={add} />
       {[...nav.stack, ...(nav.leaving ? [nav.leaving] : [])].map((o, i) => {
         const gone = o === nav.leaving;
         return (
@@ -237,9 +346,14 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
 }
 
 /** The bar at the bottom on phones, the sidebar on wide screens. + makes what the tab lists. */
-function TabBar({ covered }: { readonly covered: boolean }) {
+function TabBar({
+  covered,
+  add,
+}: {
+  readonly covered: boolean;
+  readonly add: { readonly label: string; readonly overlay: Overlay };
+}) {
   const nav = useNav();
-  const add = ADD[nav.tab];
   const bar = useRef<HTMLElement>(null);
   const glow = useRef<HTMLSpanElement>(null);
   // One lit shape slides between the tabs. Measured, so it fits both layouts and any text size.
@@ -306,7 +420,7 @@ function ProfileMenuTab() {
       current={nav.tab === 'profile'}
       placement="up"
       label={`${api.profile().nickname}: profiles and settings`}
-      onSettings={() => {
+      onProfile={() => {
         nav.setTab('profile');
       }}
     >

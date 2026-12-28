@@ -1,0 +1,18 @@
+<resources>
+    <!-- The colours of the app's dark theme (azu.css). -->
+    <color name="azu_alarm_scrim">#B8020617</color>
+    <color name="azu_alarm_card">#12102A</color>
+    <color name="azu_alarm_accent">#5EF2FF</color>
+    <color name="azu_alarm_on_accent">#07060F</color>
+    <color name="azu_alarm_text">#F1EEFF</color>
+    <color name="azu_alarm_muted">#B3ABDC</color>
+
+    <!-- A card over whatever was on screen, dimmed. -->
+    <style name="AzuAlarm" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@color/azu_alarm_scrim</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

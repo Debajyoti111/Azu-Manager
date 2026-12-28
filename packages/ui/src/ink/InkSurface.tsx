@@ -116,6 +116,10 @@ export function InkSurface({
     let now: Gesture | null = null;
     let penLeft = -Infinity;
     let lastType = '';
+    // Where a finger writes it cannot scroll, so two fingers do.
+    const fingers = new Map<number, number>();
+    let panning = false;
+    const scroller = el.closest('.azu-screen-layer');
 
     const place = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
@@ -162,9 +166,11 @@ export function InkSurface({
       lastType = e.pointerType;
       if (e.pointerType === 'pen') props.current.onPen?.();
       if (e.pointerType === 'touch') {
-        if (now?.type === 'touch') {
+        fingers.set(e.pointerId, e.clientY);
+        if (fingers.size > 1) {
           // A second finger: this is a gesture, not writing.
-          drop();
+          if (now?.type === 'touch') drop();
+          panning = props.current.finger && !now;
           return;
         }
         if (now || !props.current.finger || e.timeStamp - penLeft < PALM_MS) return;
@@ -193,6 +199,11 @@ export function InkSurface({
       take(now, e);
     };
     const move = (e: PointerEvent) => {
+      const was = fingers.get(e.pointerId);
+      if (was !== undefined) {
+        fingers.set(e.pointerId, e.clientY);
+        if (panning && scroller) scroller.scrollTop -= (e.clientY - was) / fingers.size;
+      }
       if (now?.pointer !== e.pointerId) return;
       e.preventDefault();
       const from = now.points.length / 3;
@@ -200,7 +211,12 @@ export function InkSurface({
       for (const one of all.length > 0 ? all : [e]) take(now, one);
       if (!now.erase) paint(now, from, false);
     };
+    const lift = (e: PointerEvent) => {
+      fingers.delete(e.pointerId);
+      if (fingers.size === 0) panning = false;
+    };
     const up = (e: PointerEvent) => {
+      lift(e);
       if (e.pointerType === 'pen') penLeft = e.timeStamp;
       if (now?.pointer !== e.pointerId) return;
       const g = now;
@@ -216,6 +232,7 @@ export function InkSurface({
       if (!props.current.onStrokes(next)) draw.current(strokes);
     };
     const cancel = (e: PointerEvent) => {
+      lift(e);
       // The system took the pen away in mid-stroke: what is written stays.
       if (e.pointerType === 'pen') up(e);
       else if (now?.pointer === e.pointerId) drop();

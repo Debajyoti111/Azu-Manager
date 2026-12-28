@@ -18,6 +18,8 @@ export type DateOrder = 'DMY' | 'MDY' | 'YMD';
 export interface QuickAddContext {
   readonly today: CivilDate;
   readonly dateOrder: DateOrder;
+  /** The day a time without a date belongs to, when another day than today is on screen. */
+  readonly day?: CivilDate;
 }
 
 export interface QuickAddResult {
@@ -236,6 +238,10 @@ export function parseQuickAdd(
         parseNumericDate(next, ctx) !== null;
       if (isTimeOrDay) continue;
     }
+    // "tue and thu": the word between two days goes with them.
+    const before = i > 0 ? norm(words[i - 1] ?? '') : '';
+    if ((w === 'and' || w === '&') && next !== undefined && before in WEEKDAYS && next in WEEKDAYS)
+      continue;
     if (w === 'every' && next !== undefined && (next in WEEKDAYS || next === 'day')) {
       recurringHint = true;
       if (next === 'day') {
@@ -342,7 +348,7 @@ export function parseQuickAdd(
     const ahead = (target - weekdayOf(ctx.today) + 7) % 7;
     date = addDays(ctx.today, ahead);
   }
-  if (date === null && startTime !== null) date = ctx.today;
+  if (date === null && startTime !== null) date = ctx.day ?? ctx.today;
   if (date === null)
     return ok({ title, schedule: { kind: 'once', horizon: 'unscheduled' }, ...extras });
   return ok({

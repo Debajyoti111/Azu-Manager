@@ -22,7 +22,7 @@ const STOPS: readonly Stop[] = [
   {
     target: 'add',
     title: 'Add something new',
-    text: 'Type it the way you would say it, like “Gym tomorrow 7am”.',
+    text: 'A name is enough. On another page, this button adds what belongs there.',
   },
   {
     target: 'habits',

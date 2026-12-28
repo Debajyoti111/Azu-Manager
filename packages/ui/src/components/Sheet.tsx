@@ -10,6 +10,7 @@ interface SheetProps {
 /** Past this distance, or thrown faster than this, letting go closes the sheet. */
 const CLOSE_PX = 110;
 const CLOSE_PX_PER_MS = 0.6;
+const STAYS_MS = 400;
 
 /** Lets a finger pull the sheet down by its head; it follows 1:1 and springs back if let go early. */
 function usePullDown(onClose: () => void) {
@@ -19,11 +20,16 @@ function usePullDown(onClose: () => void) {
     const p = pull.current;
     pull.current = null;
     if (!p || !sheet.current) return;
-    if (p.dy > CLOSE_PX || (p.dy > 24 && p.v > CLOSE_PX_PER_MS)) onClose();
-    else {
+    const back = () => {
+      if (!sheet.current) return;
       sheet.current.style.transition = '';
       sheet.current.style.transform = '';
-    }
+    };
+    if (p.dy > CLOSE_PX || (p.dy > 24 && p.v > CLOSE_PX_PER_MS)) {
+      onClose();
+      // Still here when what it holds could not be saved.
+      setTimeout(back, STAYS_MS);
+    } else back();
   };
   const head = {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {

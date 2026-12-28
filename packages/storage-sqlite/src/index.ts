@@ -21,6 +21,7 @@ export {
   loadPages,
   loadProjectPage,
   loadInbox,
+  loadPlanned,
   loadProjects,
   loadProjectTasks,
   loadStats,

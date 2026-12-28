@@ -33,6 +33,7 @@ import {
   purgeFiles,
   loadHabits,
   loadInbox,
+  loadPlanned,
   loadTrash,
   loadMilestones,
   loadNotes,
@@ -180,6 +181,7 @@ const DEVELOPER = 'azu.developer';
 /** For the whole device: someone's second profile did not start later than their first. */
 const FIRST_USE = 'azu.firstUse';
 const KEPT_LOOKS = 'azu.looks.kept';
+const BEST_LEVEL = 'azu.level.best';
 /** Whole weeks of the activity history, a little over a year. */
 const HISTORY_DAYS = 53 * 7;
 const MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
@@ -315,6 +317,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
   const tour = deps.account ? `${TOUR}.${profile.id}` : TOUR;
   const developer = deps.account ? `${DEVELOPER}.${profile.id}` : DEVELOPER;
   const keptKey = deps.account ? `${KEPT_LOOKS}.${profile.id}` : KEPT_LOOKS;
+  const bestKey = deps.account ? `${BEST_LEVEL}.${profile.id}` : BEST_LEVEL;
   const keptLooks = () => parseKept(prefs.get(keptKey));
   const storage = new SqliteStore(db, clock);
   const projects = new ProjectService({ storage, clock, ids: deps.ids });
@@ -381,6 +384,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     projects: () => loadProjects(db),
     projectTasks: (id) => loadProjectTasks(db, id),
     inbox: () => loadInbox(db),
+    planned: () => loadPlanned(db, today()),
     trash: () => loadTrash(db),
     search: (text) => searchTasks(db, text),
     stats: () => loadStats(db, today()),
@@ -487,6 +491,14 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
     },
     profile: () => profile,
     keptLooks,
+    reachLevel(level) {
+      const best = Number(prefs.get(bestKey) ?? 0);
+      if (level <= best) return false;
+      prefs.set(bestKey, String(level));
+      const earned = [...AVATARS, ...FRAMES].filter((l) => mayWear(l, level)).map((l) => l.id);
+      prefs.set(keptKey, JSON.stringify([...new Set([...keptLooks(), ...earned])]));
+      return true;
+    },
     async updateProfile(patch) {
       let kept: readonly string[] | null = null;
       if (patch.avatar) {

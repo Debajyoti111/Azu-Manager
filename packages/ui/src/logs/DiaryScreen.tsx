@@ -5,6 +5,7 @@ import {
   useState,
   type CSSProperties,
   type PointerEvent,
+  type RefObject,
 } from 'react';
 import {
   type CivilDate,
@@ -22,13 +23,14 @@ import { Menu } from '../components/Menu.js';
 import { useRemove } from '../components/remove.js';
 import { RichView } from '../components/RichView.js';
 import { Loading } from '../components/Screen.js';
+import { useToast } from '../components/UndoToast.js';
 import { useApp, useData } from '../context.js';
 import { dayName, monthYear, plural } from '../dates.js';
 import { motionAllowed, useWide } from '../effects.js';
 import { useNav } from '../navigation.js';
 import { RichEditor } from './NoteScreen.js';
 import { GrowingText, SaveNote } from './parts.js';
-import { type SaveState, useLog } from './use-log.js';
+import { type OpenLog, type SaveState, useLog } from './use-log.js';
 
 /** A page that is stored, or the new one that is not written on yet. */
 type Page =
@@ -45,9 +47,12 @@ const SWIPE_PX = 56;
 export function DiaryScreen({
   diaryId,
   write = false,
+  pageId,
 }: {
   readonly diaryId: EntityId;
   readonly write?: boolean | undefined;
+  /** The page to open on; the last one when left out. */
+  readonly pageId?: EntityId | undefined;
 }) {
   const nav = useNav();
   const data = useData(
@@ -67,40 +72,49 @@ export function DiaryScreen({
         {data.state === 'ready' && <p className="azu-content azu-muted">This diary was deleted.</p>}
       </div>
     );
-  return <Diary diary={data.data.diary} pages={data.data.pages} write={write} />;
+  return <Diary diary={data.data.diary} pages={data.data.pages} write={write} pageId={pageId} />;
 }
 
 function Diary({
   diary,
   pages: stored,
   write,
+  pageId,
 }: {
   readonly diary: Note;
   readonly pages: readonly Note[];
   readonly write: boolean;
+  readonly pageId: EntityId | undefined;
 }) {
   const { api, refresh } = useApp();
   const nav = useNav();
   const confirm = useConfirm();
   const remove = useRemove();
+  const toast = useToast();
   const wide = useWide(1100);
   const { today } = api.quickAddContext();
   // Opened to write: today's page when it is there, else a new one.
   const [start] = useState((): { key: string; fresh: boolean; edit: boolean } => {
     const own = stored.find((p) => p.pageDate === today);
-    const at = write ? own : stored.at(-1);
+    const at = write ? own : (stored.find((p) => p.id === pageId) ?? stored.at(-1));
     return at ? { key: at.id, fresh: false, edit: write } : { key: 'new', fresh: true, edit: true };
   });
   const [fresh, setFresh] = useState(start.fresh);
   const [current, setCurrent] = useState(start.key);
   // The id a new page got. The page under it stays until the list has it.
   const [made, setMade] = useState<EntityId | null>(null);
+  // The writer asked for another new page after that one.
+  const [again, setAgain] = useState(false);
+  const [editing, setEditing] = useState<string | null>(start.edit ? start.key : null);
   if (made !== null && stored.some((p) => p.id === made)) {
     setMade(null);
-    setFresh(false);
-    if (current === 'new') setCurrent(made);
+    setAgain(false);
+    setFresh(again);
+    if (again) setEditing('new');
+    else if (current === 'new') setCurrent(made);
   }
-  const [editing, setEditing] = useState<string | null>(start.edit ? start.key : null);
+  /** The page that is written on now. */
+  const openRef = useRef<Pick<OpenLog, 'settle' | 'flush' | 'isClean'> | null>(null);
   const [mode, setMode] = useState<'pages' | 'scroll'>('pages');
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' });
   const [turn, setTurn] = useState<{
@@ -148,18 +162,51 @@ function Diary({
     setCurrent('new');
     setEditing('new');
   };
-  /** Back to reading. The page it was on is stored by now, or was left empty. */
-  const doneWriting = async (flush: () => Promise<EntityId | undefined>) => {
-    const id = await flush();
+  /** Stores the open page. False when that failed: it stays open, so nothing is lost. */
+  const store = async (): Promise<{ readonly id: EntityId | undefined } | false> => {
+    const log = openRef.current;
+    if (!log) return { id: undefined };
+    if (!(await log.settle())) return false;
+    const id = await log.flush();
+    return log.isClean() && { id };
+  };
+  const done = async () => {
+    const page = await store();
+    if (!page) return;
     refresh();
-    if (editing === 'new') {
-      if (id !== undefined) setMade(id);
-      else if (stored.length > 0) {
-        setFresh(false);
-        setCurrent(stored.at(-1)?.id ?? 'new');
-      }
+    nav.close();
+    toast({
+      message:
+        page.id === undefined
+          ? 'That page was empty, so it was not added.'
+          : `Page saved in “${diary.title}”.`,
+    });
+  };
+  const previousPage = async (to: number) => {
+    if (!(await store())) return;
+    // The new page is stored by now, or it was empty and there is no such page.
+    if (editing === 'new') setFresh(false);
+    refresh();
+    go(to);
+  };
+  /** From writing on to the page after it; after the last one that is a new page. */
+  const nextPage = async () => {
+    const page = await store();
+    if (!page) return;
+    if (editing !== 'new') {
+      refresh();
+      if (index + 1 < pages.length) go(index + 1);
+      else newPage();
+      return;
     }
+    if (page.id === undefined) {
+      toast({ message: 'This page is still empty. Write on it first.' });
+      return;
+    }
+    setAgain(true);
+    setMade(page.id);
     setEditing(null);
+    refresh();
   };
 
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -191,7 +238,11 @@ function Diary({
           diaryId={diary.id}
           page={p}
           onState={setSaveState}
-          onDone={(flush) => void doneWriting(flush)}
+          openRef={openRef}
+          place={`Page ${String(i + 1)} of ${String(pages.length)}`}
+          nextIsNew={i + 1 >= pages.length}
+          onPrevious={i > 0 ? () => void previousPage(i - 1) : undefined}
+          onNext={() => void nextPage()}
         />
       ) : (
         <PageView
@@ -277,6 +328,16 @@ function Diary({
             },
           ]}
         />
+        {!canRead && (
+          <button
+            type="button"
+            className="azu-button azu-head-done"
+            title="Save and go back"
+            onClick={() => void done()}
+          >
+            Done
+          </button>
+        )}
       </header>
 
       {mode === 'scroll' ? (
@@ -360,20 +421,27 @@ function Diary({
               </label>
               <button
                 type="button"
-                className="azu-icon-button"
+                className="azu-outline-button azu-next-page"
                 aria-label="Next page"
                 disabled={first + step >= pages.length}
                 onClick={() => {
                   go(first + step);
                 }}
               >
+                Next
                 <Icon name="next" />
               </button>
             </>
           )}
-          <button type="button" className="azu-button azu-new-page" onClick={newPage}>
+          <button
+            type="button"
+            className="azu-button azu-new-page"
+            aria-label="New page"
+            title="New page"
+            onClick={newPage}
+          >
             <Icon name="plus" />
-            Page
+            New
           </button>
         </footer>
       )}
@@ -434,12 +502,22 @@ function PageEditor({
   diaryId,
   page,
   onState,
-  onDone,
+  openRef,
+  place,
+  nextIsNew,
+  onPrevious,
+  onNext,
 }: {
   readonly diaryId: EntityId;
   readonly page: Page;
   readonly onState: (s: SaveState) => void;
-  readonly onDone: (flush: () => Promise<EntityId | undefined>) => void;
+  /** Filled while this page is open, for the buttons around it. */
+  readonly openRef: RefObject<Pick<OpenLog, 'settle' | 'flush' | 'isClean'> | null>;
+  /** Which page this is, for a person who is writing. */
+  readonly place: string;
+  readonly nextIsNew: boolean;
+  readonly onPrevious: (() => void) | undefined;
+  readonly onNext: () => void;
 }) {
   const { api } = useApp();
   const nav = useNav();
@@ -448,7 +526,14 @@ function PageEditor({
   const [blocks] = useState(() => (note ? noteBlocks(note) : []));
   const [date, setDate] = useState<CivilDate>(dateOf(page));
   const body = useRef<HTMLDivElement>(null);
-  const { state } = log;
+  const { state, settle, flush, isClean } = log;
+  useEffect(() => {
+    const me = { settle, flush, isClean };
+    openRef.current = me;
+    return () => {
+      if (openRef.current === me) openRef.current = null;
+    };
+  }, [openRef, settle, flush, isClean]);
   useEffect(() => {
     onState(state);
   }, [onState, state]);
@@ -469,18 +554,28 @@ function PageEditor({
             }}
           />
         </label>
+        {onPrevious && (
+          <button
+            type="button"
+            className="azu-icon-button azu-previous-page"
+            aria-label="Previous page"
+            title="Save, then go to the page before"
+            onClick={onPrevious}
+          >
+            <Icon name="back" />
+          </button>
+        )}
         <button
           type="button"
-          className="azu-button"
-          onClick={() => {
-            void log.settle().then((stored) => {
-              if (stored) onDone(log.flush);
-            });
-          }}
+          className="azu-outline-button azu-next-page"
+          title={nextIsNew ? 'Save, then start a new page' : 'Save, then open the next page'}
+          onClick={onNext}
         >
-          Done
+          {nextIsNew ? 'New page' : 'Next page'}
+          <Icon name={nextIsNew ? 'plus' : 'next'} />
         </button>
       </div>
+      <p className="azu-muted azu-page-place">{place}</p>
       <GrowingText
         className="azu-page-title"
         label="Page title"

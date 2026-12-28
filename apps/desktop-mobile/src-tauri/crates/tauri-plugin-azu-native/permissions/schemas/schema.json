@@ -439,6 +439,18 @@
           "markdownDescription": "Denies the scan_qr command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_bar_style command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-bar-style",
+          "markdownDescription": "Enables the set_bar_style command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_bar_style command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-bar-style",
+          "markdownDescription": "Denies the set_bar_style command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_window command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-window",
@@ -499,10 +511,10 @@
           "markdownDescription": "Denies the tip_list command without any pre-configured scope."
         },
         {
-          "description": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting, tips and the first use.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-tip-list`\n- `allow-tip-give`\n- `allow-recall-first-use`\n- `allow-keep-first-use`",
+          "description": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting, tips, the first use and the colour of the status bar icons.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-tip-list`\n- `allow-tip-give`\n- `allow-recall-first-use`\n- `allow-keep-first-use`\n- `allow-set-bar-style`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting, tips and the first use.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-tip-list`\n- `allow-tip-give`\n- `allow-recall-first-use`\n- `allow-keep-first-use`"
+          "markdownDescription": "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting, tips, the first use and the colour of the status bar icons.\n#### This default permission set includes:\n\n- `allow-set-window`\n- `allow-take-pending-events`\n- `allow-notification-status`\n- `allow-request-notification-permission`\n- `allow-open-exact-alarm-settings`\n- `allow-open-notification-settings`\n- `allow-open-full-screen-settings`\n- `allow-open-app-settings`\n- `allow-device-info`\n- `allow-share-text`\n- `allow-scan-qr`\n- `allow-prepare-handwriting`\n- `allow-read-handwriting`\n- `allow-tip-list`\n- `allow-tip-give`\n- `allow-recall-first-use`\n- `allow-keep-first-use`\n- `allow-set-bar-style`"
         }
       ]
     }

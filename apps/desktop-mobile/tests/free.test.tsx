@@ -103,7 +103,7 @@ describe('avatars and frames', () => {
   it('show what is yours and which level brings the rest', async () => {
     const api = await atLevel(12);
     render(<AzuApp api={api} appVersion="test" />);
-    await openMenu('Settings');
+    await openMenu('Profile and activity');
     fireEvent.click(await screen.findByRole('button', { name: 'Avatars and frames' }));
     expect(await screen.findByText('Yours · 6 of 22')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Mika, unlocks at level 15' }));

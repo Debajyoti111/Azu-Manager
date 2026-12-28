@@ -3,6 +3,7 @@ import { type EntityId, parseCivilDate, type ProjectEdit, type ProjectView } fro
 import { errorText } from '../api.js';
 import { useConfirm } from '../components/Confirm.js';
 import { Cover } from '../components/Cover.js';
+import { Icon } from '../components/Icon.js';
 import { useRemove } from '../components/remove.js';
 import { Loading, Screen } from '../components/Screen.js';
 import { useApp, useData } from '../context.js';
@@ -183,6 +184,7 @@ function Settings({ view }: { readonly view: ProjectView }) {
           });
         }}
       >
+        <Icon name="trash" />
         Move project to Trash
       </button>
     </div>

@@ -1541,3 +1541,19 @@ Owner requests of 24 December 2026, built for beta 11.
 | 1 | Layout | Tablet layout with a rail, upright and on its side. | §11.2 |
 | 2 | Logs | Handwritten sheets in notes and diaries. | §6.6, §11.2 |
 | 3 | Text | Handwriting to text on Android, in logs and in a task's notes. | §6.6 |
+
+## Appendix I: Change Log for beta 23
+
+Tester feedback and owner requests of 28 December 2026.
+
+| # | Area | Change | Section |
+| :-- | :-- | :-- | :-- |
+| 1 | Adding | The plus button follows the page, the chosen project and the day in view. Forms start with the basics; the rest is under Advanced. A repeating title offers a habit and never makes one by itself. | §11.2 |
+| 2 | Inbox | Also lists open tasks planned for a later day. The assistant's `list_inbox` still means tasks without a date. | §11.2 |
+| 3 | Tasks | Start and end time in the form and on the row. | §11.2 |
+| 4 | Projects | On phones the board shows one stage at a time, with a button for the next stage. | §11.2 |
+| 5 | Logs | Done saves and goes back; a diary has its own button for the next page; a handwritten sheet opens at half the screen. | §11.2 |
+| 6 | Android | The ringing alarm is a card over a dimmed screen. The status bar's icons follow the app's theme. | §8.1.1 |
+| 7 | Safety | Closing the editor saves, with Undo. Settings has its own page, backups first. One search covers tasks, habits, projects, notes and diaries. | §11.2 |
+| 8 | Rewards | What a level unlocked stays when XP is taken back, and each level is celebrated once. A daily sweep needs something finished. | §7.2 |
+| 9 | Setup | Asks for a name; the username is made from it and can be changed. | §11.2 |

@@ -14,7 +14,7 @@ export function AccountMenu({
   className,
   current = false,
   placement,
-  onSettings,
+  onProfile,
   children,
 }: {
   /** The button's accessible name. */
@@ -24,7 +24,7 @@ export function AccountMenu({
   readonly current?: boolean;
   /** Up from the sidebar's foot, down from the header. */
   readonly placement: 'up' | 'down';
-  readonly onSettings: () => void;
+  readonly onProfile: () => void;
   readonly children: ReactNode;
 }) {
   const { api } = useApp();
@@ -101,6 +101,15 @@ export function AccountMenu({
         {children}
       </button>
       {open && (
+        <div
+          className="azu-scrim"
+          aria-hidden="true"
+          onClick={() => {
+            setOpen(false);
+          }}
+        />
+      )}
+      {open && (
         <div className="azu-menu" role="menu" aria-label="Accounts">
           <div className="azu-menu-me">
             <Avatar pref={me.avatar} size="md" />
@@ -148,6 +157,17 @@ export function AccountMenu({
             type="button"
             role="menuitem"
             className="azu-menu-item"
+            onClick={choose(onProfile)}
+          >
+            <span className="azu-menu-icon" aria-hidden="true">
+              <Icon name="profile" />
+            </span>
+            Profile and activity
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="azu-menu-item"
             onClick={choose(() => {
               nav.open({ kind: 'levels' });
             })}
@@ -174,7 +194,22 @@ export function AccountMenu({
             type="button"
             role="menuitem"
             className="azu-menu-item"
-            onClick={choose(onSettings)}
+            onClick={choose(() => {
+              nav.open({ kind: 'trash' });
+            })}
+          >
+            <span className="azu-menu-icon" aria-hidden="true">
+              <Icon name="trash" />
+            </span>
+            Trash
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="azu-menu-item"
+            onClick={choose(() => {
+              nav.open({ kind: 'settings' });
+            })}
           >
             <svg
               className="azu-menu-icon"

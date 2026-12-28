@@ -5,10 +5,13 @@ import {
   describeSchedule,
   type CivilDate,
   type Task,
+  type TaskSchedule,
   type TodayItem,
   XP,
 } from '@azu/core';
+import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
+import { monthYear, plural } from '../dates.js';
 import { useCountUp, useWide } from '../effects.js';
 import { tick } from '../haptics.js';
 import { levelShare } from '../levels/ranks.js';
@@ -18,8 +21,8 @@ import { Heatmap } from '../components/Heatmap.js';
 import { Icon } from '../components/Icon.js';
 import { Empty, Loading, ProgressBar } from '../components/Screen.js';
 import { TabHeader } from '../components/TabHeader.js';
-import { TaskRow } from '../components/TaskRow.js';
-import { useComplete } from '../components/complete.js';
+import { endTimeOf, TaskRow } from '../components/TaskRow.js';
+import { useComplete, useSayUndone } from '../components/complete.js';
 import { useToast } from '../components/UndoToast.js';
 import { daysSince, lastBackupText } from './BackupSection.js';
 import { CloudNotice } from '../sync/CloudNotice.js';
@@ -30,45 +33,52 @@ import { ALL, Lens, matchesLens, type LensValue } from '../components/Lens.js';
 function Group({
   title,
   count,
-  collapsible = false,
+  action,
   children,
 }: {
   readonly title: string;
   readonly count: number;
-  readonly collapsible?: boolean;
+  readonly action?: ReactNode;
   readonly children: ReactNode;
 }) {
-  const [open, setOpen] = useState(!collapsible);
   if (count === 0) return null;
   return (
     <section className="azu-group">
-      {collapsible ? (
-        <button
-          type="button"
-          className="azu-group-title azu-group-toggle"
-          aria-expanded={open}
-          onClick={() => {
-            setOpen(!open);
-          }}
-        >
-          {title} ({count})
-        </button>
-      ) : (
+      <div className="azu-group-head">
         <h2 className="azu-group-title">{title}</h2>
-      )}
-      {open && <ul className="azu-list">{children}</ul>}
+        {action}
+      </div>
+      <ul className="azu-list">{children}</ul>
     </section>
   );
 }
 
-export function TodayScreen() {
+/** What Today shows: a day (null follows the real today) and what it is narrowed to. */
+export interface Home {
+  readonly picked: CivilDate | null;
+  readonly lens: LensValue;
+}
+export const HOME: Home = { picked: null, lens: ALL };
+
+export function TodayScreen({
+  home,
+  onHome,
+  onAdd,
+}: {
+  readonly home: Home;
+  readonly onHome: (h: Home) => void;
+  /** Does what the + button does. */
+  readonly onAdd: () => void;
+}) {
   const { api, refresh, now } = useApp();
   const nav = useNav();
   const toast = useToast();
   const complete = useComplete();
-  // null = follow the real today, so the screen rolls over at midnight by itself.
-  const [picked, setPicked] = useState<CivilDate | null>(null);
-  const [lens, setLens] = useState<LensValue>(ALL);
+  const sayUndone = useSayUndone();
+  const { picked, lens } = home;
+  const setPicked = (day: CivilDate | null) => {
+    onHome({ ...home, picked: day });
+  };
   const [mapOpen, setMapOpen] = useState(false);
   const data = useData((a) => a.today(picked ?? undefined), `today-${picked ?? ''}`);
   const realToday = data.state === 'ready' ? data.data.today : null;
@@ -92,13 +102,13 @@ export function TodayScreen() {
               : null;
       if (!next) return;
       e.preventDefault();
-      setPicked(next === realToday ? null : next);
+      onHome({ ...home, picked: next === realToday ? null : next });
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [picked, realToday, mapOpen]);
+  }, [home, onHome, picked, realToday, mapOpen]);
   const backup = useData((a) => a.backups?.status() ?? Promise.resolve(null), 'backup-status');
   const ready = data.state === 'ready' ? data.data : null;
   const wide = useWide(960);
@@ -106,11 +116,14 @@ export function TodayScreen() {
   const projectNames = new Map(
     projects.state === 'ready' ? projects.data.map((p) => [p.project.id, p.project.title]) : [],
   );
+  const planned = useData((a) => a.planned(), 'planned');
   const xpToday = useCountUp(ready ? ready.stats.xpToday : null);
 
   if (data.state === 'loading') return <Loading />;
   if (data.state === 'error') return <p role="alert">Could not load Today: {data.error}</p>;
-  const { stats, inboxCount, today } = data.data;
+  const { stats, today } = data.data;
+  // What the Inbox screen lists: tasks without a date and those for a later day.
+  const waiting = data.data.inboxCount + (planned.state === 'ready' ? planned.data.length : 0);
   const isToday = data.data.view.date === today;
   const keep = (i: TodayItem) => matchesLens(i.task, lens);
   const full = data.data.view;
@@ -122,22 +135,52 @@ export function TodayScreen() {
     done: full.done.filter(keep),
   };
 
-  const run = (p: Promise<{ ok: boolean; error?: unknown }>) => {
-    void p.then((r) => {
-      if (r.ok) refresh();
-      else toast({ message: 'That did not work. Try again.' });
-    });
-  };
   const toggle = (item: TodayItem, done: boolean) => {
     if (done) tick();
     const t = item.task;
-    if (t.schedule.kind === 'recurring')
-      run(api.setOccurrence(t.id, view.date, done ? 'done' : null));
-    else
-      void complete(t, done ? 'completed' : 'pending').then((changed) => {
-        if (changed) refresh();
-      });
+    void (
+      t.schedule.kind === 'recurring'
+        ? api.setOccurrence(t.id, view.date, done ? 'done' : null).then((r) => {
+            if (!r.ok) toast({ message: errorText(r.error) });
+            return r.ok;
+          })
+        : complete(t, done ? 'completed' : 'pending')
+    ).then((changed) => {
+      if (!changed) return;
+      refresh();
+      if (!done)
+        sayUndone(t.title, stats.totalXp, () => {
+          toggle(item, true);
+        });
+    });
   };
+  // Tasks for one day that has passed; the ones over several days keep their dates.
+  const late = view.overdue.filter((t) => t.schedule.horizon === 'dated');
+  const bringUp = late.length > 0 && (
+    <button
+      type="button"
+      className="azu-text-button"
+      onClick={() => {
+        const move = (to: (t: Task) => TaskSchedule) =>
+          Promise.all(late.map((t) => api.updateTask(t.id, { schedule: to(t) }))).then((all) => {
+            refresh();
+            return all.every((r) => r.ok);
+          });
+        void move((t) =>
+          t.schedule.horizon === 'dated' ? { ...t.schedule, date: today } : t.schedule,
+        ).then((ok) => {
+          if (!ok) toast({ message: 'Some tasks could not be moved. Try again.' });
+          else
+            toast({
+              message: `${plural(late.length, 'task')} moved to today.`,
+              undo: () => void move((t) => t.schedule),
+            });
+        });
+      }}
+    >
+      Move to today
+    </button>
+  );
   // Done items keep their place, so the line lights up where the work was and nothing jumps.
   const isDone = new Set(view.done.map((i) => i.task.id));
   const scheduled = [...view.timed, ...view.done.filter((i) => i.startTime)].sort(
@@ -160,6 +203,7 @@ export function TodayScreen() {
         title={item.task.title}
         detail={project ?? (item.task.schedule.kind === 'recurring' ? 'Habit' : undefined)}
         time={item.startTime ?? undefined}
+        end={endTimeOf(item.task)}
         done={done}
         next={item === next}
         onToggle={() => {
@@ -204,24 +248,13 @@ export function TodayScreen() {
                 setMapOpen(true);
               }}
             >
-              <span className="azu-date-main">{isToday ? 'Today' : describeDate(view.date)}</span>
+              <span className="azu-date-main">
+                {isToday ? 'Today' : describeDate(view.date).replace(/ \D+$/, '')}
+              </span>
               <span className="azu-date-sub">
-                {isToday ? describeDate(view.date) : 'Open the calendar'}
+                {isToday ? describeDate(view.date) : monthYear(view.date)}
                 <Icon name="down" />
               </span>
-            </button>
-          }
-          actions={
-            <button
-              type="button"
-              className="azu-icon-button"
-              aria-label="Search"
-              title="Search (Ctrl+F)"
-              onClick={() => {
-                nav.open({ kind: 'search' });
-              }}
-            >
-              <Icon name="search" />
             </button>
           }
         />
@@ -267,7 +300,7 @@ export function TodayScreen() {
                     {due - view.done.length} to go for a <em>daily sweep</em>
                   </>
                 ) : (
-                  `${String(due - view.done.length)} to go`
+                  `${String(due - view.done.length)} ${view.date < today ? 'not done' : 'to go'}`
                 )}
               </p>
               {isToday && (
@@ -282,13 +315,18 @@ export function TodayScreen() {
                   >
                     <span>Level {stats.level}</span>
                     <span>
-                      {xpToday} / {XP.dailyCap} XP today
+                      {stats.xpForNextLevel === null
+                        ? 'The highest'
+                        : `${String(stats.xpForNextLevel - stats.xpIntoLevel)} XP to level ${String(stats.level + 1)}`}
                     </span>
                   </button>
                   <ProgressBar
                     value={levelShare(stats)}
                     label={`Level ${String(stats.level)} progress`}
                   />
+                  <p className="azu-day-hero-daily azu-muted">
+                    {xpToday} / {XP.dailyCap} XP today
+                  </p>
                 </>
               )}
             </div>
@@ -297,7 +335,12 @@ export function TodayScreen() {
         {wide && <Activity />}
       </aside>
       <div className="azu-today-rest">
-        <Lens value={lens} onChange={setLens}>
+        <Lens
+          value={lens}
+          onChange={(next) => {
+            onHome({ ...home, lens: next });
+          }}
+        >
           <button
             type="button"
             className="azu-chip"
@@ -306,7 +349,7 @@ export function TodayScreen() {
             }}
           >
             <Icon name="inbox" />
-            Inbox{inboxCount > 0 ? ` ${String(inboxCount)}` : ''}
+            Inbox{waiting > 0 ? ` ${String(waiting)}` : ''}
           </button>
         </Lens>
         {mapOpen && (
@@ -324,8 +367,9 @@ export function TodayScreen() {
             backup.data !== null &&
             (() => {
               const days = daysSince(backup.data.lastBackupUtc, now());
-              // After 7 days, or once there is something worth keeping and no backup yet (§11.1).
-              const due = days === null ? stats.totalXp > 0 : days >= 7;
+              // After 7 days, or with no backup yet once an earlier day is worth keeping (§11.1), so
+              // it never pushes the list down under the first ticks.
+              const due = days === null ? stats.totalXp > stats.xpToday : days >= 7;
               return due ? (
                 <div className="azu-banner" role="note">
                   <span>{lastBackupText(days)}</span>
@@ -333,7 +377,7 @@ export function TodayScreen() {
                     type="button"
                     className="azu-text-button"
                     onClick={() => {
-                      nav.open({ kind: 'progress' });
+                      nav.open({ kind: 'settings', at: 'backup' });
                     }}
                   >
                     Back up
@@ -352,19 +396,17 @@ export function TodayScreen() {
                     : `Nothing planned for ${describeDate(view.date)}`
               }
             >
-              <button
-                type="button"
-                className="azu-button"
-                onClick={() => {
-                  nav.open({ kind: 'quickAdd' });
-                }}
-              >
-                Add a task or habit
+              <button type="button" className="azu-button" onClick={onAdd}>
+                {lens.kind === 'all'
+                  ? 'Add a task or habit'
+                  : lens.kind === 'habits'
+                    ? 'Add a habit'
+                    : 'Add a task'}
               </button>
             </Empty>
           ) : (
             <>
-              <Group title="Overdue" count={view.overdue.length} collapsible>
+              <Group title="Overdue" count={view.overdue.length} action={bringUp}>
                 {view.overdue.map(overdueRow)}
               </Group>
               <Group title="Scheduled" count={scheduled.length}>
