@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { orbs, sparks, trace, type Point } from './motion/fx.js';
 
 /** True where motion is wanted. Without matchMedia (tests) nothing moves. */
 export function motionAllowed(): boolean {
@@ -47,45 +48,19 @@ export function useXpFloat(totalXp: number | null): void {
   }, [totalXp]);
 }
 
-const ORB_MS = 720;
-
-/** The XP itself: orbs of light that arc from the check into the level's ring, which swells. */
-function xpOrbs(from: { readonly x: number; readonly y: number }, xp: number): void {
+/** The XP itself, on its way from the check into the level's ring, which swells. */
+function xpOrbs(from: Point, xp: number): void {
   // The header's badge on phones, the sidebar's on wide screens: whichever is on show.
   const ring = [...document.querySelectorAll('.azu-level .azu-dial, .azu-tab-me .azu-dial')].find(
     (el) => el.getClientRects().length > 0,
   );
   if (!ring) return;
-  const box = ring.getBoundingClientRect();
-  const to = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-  const count = Math.max(4, Math.min(12, Math.round(xp / 3)));
-  for (let i = 0; i < count; i++) {
-    const orb = document.createElement('span');
-    orb.className = 'azu-xp-orb';
-    orb.setAttribute('aria-hidden', 'true');
-    orb.style.left = `${String(from.x)}px`;
-    orb.style.top = `${String(from.y)}px`;
-    document.body.append(orb);
-    const angle = (i / count) * 2 * Math.PI;
-    const out = `${String(Math.cos(angle) * 48)}px, ${String(Math.sin(angle) * 48)}px`;
-    const flight = orb.animate(
-      [
-        { transform: 'translate(0, 0) scale(0)', easing: 'ease-out' },
-        { transform: `translate(${out}) scale(1)`, offset: 0.35, easing: 'ease-in' },
-        {
-          transform: `translate(${String(to.x - from.x)}px, ${String(to.y - from.y)}px) scale(0.5)`,
-        },
-      ],
-      { duration: ORB_MS, delay: i * 35, fill: 'both' },
-    );
-    flight.onfinish = flight.oncancel = () => {
-      orb.remove();
-    };
-  }
-  ring.animate([{ transform: 'none' }, { transform: 'scale(1.35)' }, { transform: 'none' }], {
-    duration: 480,
-    delay: ORB_MS + 60,
-    easing: 'ease-out',
+  orbs(from, middleOf(ring), Math.max(4, Math.min(12, Math.round(xp / 3))), () => {
+    sparks(middleOf(ring), 8, 200);
+    ring.animate([{ transform: 'none' }, { transform: 'scale(1.35)' }, { transform: 'none' }], {
+      duration: 480,
+      easing: 'ease-out',
+    });
   });
 }
 
@@ -109,39 +84,57 @@ export function useWide(minWidth: number): boolean {
   return wide;
 }
 
-const SPARKS = [
-  [0, -26],
-  [22, -14],
-  [24, 14],
-  [0, 28],
-  [-22, 14],
-  [-24, -14],
-] as const;
+/** Long enough for a ticked list to be read again, so the way to the next task is right. */
+const SETTLE_MS = 260;
 
 /**
- * A short particle burst over an element. The sparks live on <body>, not in the row, because a
- * checked-off row leaves its list at once.
+ * What follows a tick: sparks fly off the check, and the quest line runs from it to the next open
+ * one. They are drawn above the page, not in the row, because a ticked row can leave its list at
+ * once.
  */
 export function sparkBurst(origin: Element): void {
   if (!motionAllowed()) return;
-  const box = origin.getBoundingClientRect();
-  lastCheck = { x: box.left + box.width / 2, y: box.top, at: performance.now() };
-  for (const [x, y] of SPARKS) {
-    const spark = document.createElement('span');
-    spark.className = 'azu-spark';
-    spark.setAttribute('aria-hidden', 'true');
-    spark.style.left = `${String(box.left + box.width / 2 - 3)}px`;
-    spark.style.top = `${String(box.top + box.height / 2 - 3)}px`;
-    document.body.append(spark);
-    const flight = spark.animate(
-      [{ opacity: 1 }, { transform: `translate(${String(x)}px, ${String(y)}px)`, opacity: 0 }],
-      { duration: 420, easing: 'ease-out', fill: 'forwards' },
+  let from = middleOf(origin);
+  lastCheck = { x: from.x, y: from.y - 12, at: performance.now() };
+  sparks(from);
+  const kind = origin.classList[0];
+  if (!kind) return;
+  // The same kind of check further down, or back at the top of the list.
+  const all = [...document.querySelectorAll<HTMLElement>(`button.${CSS.escape(kind)}`)];
+  const at = all.indexOf(origin as HTMLElement);
+  const next = [...all.slice(at + 1), ...all.slice(0, Math.max(0, at))].find(
+    (el) => el.getAttribute('aria-pressed') === 'false' && inView(el),
+  );
+  if (!next) return;
+  let to = middleOf(next);
+  setTimeout(() => {
+    trace(
+      () => (from = origin.isConnected ? middleOf(origin) : from),
+      () => (to = next.isConnected ? middleOf(next) : to),
+      () => {
+        sparks(to, 9, 220);
+        if (next.isConnected)
+          next.animate(
+            [{ transform: 'none' }, { transform: 'scale(1.3)' }, { transform: 'none' }],
+            {
+              duration: 340,
+              easing: 'ease-out',
+            },
+          );
+      },
     );
-    flight.onfinish = flight.oncancel = () => {
-      spark.remove();
-    };
-  }
+  }, SETTLE_MS);
 }
+
+const middleOf = (el: Element): Point => {
+  const box = el.getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+};
+/** On screen and not on a page that a sheet or another screen covers. */
+const inView = (el: HTMLElement): boolean => {
+  const { x, y } = middleOf(el);
+  return x > 0 && y > 0 && x < innerWidth && y < innerHeight && el.closest('[inert]') === null;
+};
 
 /** The shown number runs to the real one. The first loaded value (after null) shows at once. */
 export function useCountUp(value: number | null, ms = 400): number {

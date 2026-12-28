@@ -8,12 +8,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Icon, type IconName } from './Icon.js';
 
 interface ConfirmRequest {
   readonly title: string;
   readonly message?: string;
   /** Names the action, e.g. "Delete"; never a bare "OK". */
   readonly confirmLabel: string;
+  readonly icon?: IconName;
   /** What the question is about, one per line. */
   readonly items?: readonly string[];
   /** Says what stays as it is; "Cancel" when left out. */
@@ -121,6 +123,7 @@ function ConfirmDialog({
               onAnswer(true);
             }}
           >
+            {request.icon && <Icon name={request.icon} />}
             {request.confirmLabel}
           </button>
         </div>

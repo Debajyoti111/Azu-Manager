@@ -334,3 +334,6 @@
   .azu-row-title {
   color: var(--azu-text);
 }
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-confirm {
+  box-shadow: none;
+}

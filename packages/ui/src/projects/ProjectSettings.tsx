@@ -179,6 +179,7 @@ function Settings({ view }: { readonly view: ProjectView }) {
             message:
               'Its tasks, milestones, logs, files and links go with it. You can restore it for 30 days.',
             confirmLabel: 'Move to Trash',
+            icon: 'trash',
           }).then(async (yes) => {
             if (yes && (await remove('project', project.id, 'Project'))) nav.close();
           });

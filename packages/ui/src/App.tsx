@@ -345,6 +345,22 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
   );
 }
 
+/**
+ * Makes the names in the bar as much smaller as the widest one needs. The phone's own text size
+ * comes on top of any size set in CSS, so only a measurement can tell.
+ */
+function fitLabels(bar: HTMLElement | null): void {
+  if (!bar || typeof Range.prototype.getBoundingClientRect !== 'function') return;
+  bar.style.removeProperty('--azu-tab-fit');
+  const wide = [...bar.querySelectorAll<HTMLElement>('[data-tab]')].map((tab) => {
+    const name = document.createRange();
+    if (tab.lastChild) name.selectNode(tab.lastChild);
+    return tab.clientWidth === 0 ? 0 : name.getBoundingClientRect().width / (tab.clientWidth - 6);
+  });
+  const most = Math.max(...wide);
+  if (most > 1) bar.style.setProperty('--azu-tab-fit', (1 / most).toFixed(3));
+}
+
 /** The bar at the bottom on phones, the sidebar on wide screens. + makes what the tab lists. */
 function TabBar({
   covered,
@@ -356,9 +372,11 @@ function TabBar({
   const nav = useNav();
   const bar = useRef<HTMLElement>(null);
   const glow = useRef<HTMLSpanElement>(null);
+  const { style } = useApp().api.profile();
   // One lit shape slides between the tabs. Measured, so it fits both layouts and any text size.
   useLayoutEffect(() => {
     const place = () => {
+      fitLabels(bar.current);
       const at = bar.current?.querySelector<HTMLElement>('[data-tab][aria-current="page"]');
       const g = glow.current;
       if (!g) return;
@@ -369,13 +387,15 @@ function TabBar({
       g.style.transform = `translate(${String(at.offsetLeft)}px, ${String(at.offsetTop)}px)`;
     };
     place();
+    // The style's own typeface can arrive after the first drawing. The test DOM has no fonts.
+    (document.fonts as FontFaceSet | undefined)?.ready.then(place, () => undefined);
     if (typeof ResizeObserver !== 'function' || !bar.current) return;
     const watch = new ResizeObserver(place);
     watch.observe(bar.current);
     return () => {
       watch.disconnect();
     };
-  }, [nav.tab]);
+  }, [nav.tab, style]);
   const tabs = TABS.filter((t) => t.tab !== 'profile').map(({ tab, label }) => (
     <TabButton key={tab} tab={tab} label={label} />
   ));

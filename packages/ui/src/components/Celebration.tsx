@@ -4,6 +4,7 @@ import { motionAllowed, useCountUp } from '../effects.js';
 import { buzz } from '../haptics.js';
 import { LevelGem } from '../levels/LevelGem.js';
 import { rankAt, rankName } from '../levels/ranks.js';
+import { Flight } from '../motion/Flight.js';
 import { Burst } from './Burst.js';
 import { Icon } from './Icon.js';
 
@@ -141,6 +142,7 @@ export function Celebration({ reward }: { readonly reward: Reward | null }) {
     <div role="status" aria-live="polite">
       {reward && (
         <div className={`azu-reward is-${reward.kind}`}>
+          {reward.kind === 'level' && <Flight kind="level" />}
           <span className="azu-reward-rays" aria-hidden="true" />
           <Shockwaves />
           <Burst rounds={1} />

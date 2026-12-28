@@ -230,18 +230,6 @@ writeFileSync(
   vector(24, 24, placed(24, 0.054, androidMono)),
 );
 
-// ---- shapes for the app's own logo and opening animation ----
-writeFileSync(
-  at('packages/ui/src/components/logo-shapes.ts'),
-  `// Written by scripts/make-icons.mjs; change the logo there.
-export const LOGO = {
-  ring: '${FULL.ring}',
-  trail: '${FULL.trail}',
-  star: '${FULL.star}',
-} as const;
-`,
-);
-
 // ---- PNG, ICO and ICNS ----
 const temp = mkdtempSync(join(tmpdir(), 'questline-icons-'));
 const cli = at('node_modules/@tauri-apps/cli/tauri.js');

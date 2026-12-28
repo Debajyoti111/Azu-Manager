@@ -1,5 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { motionAllowed } from '../effects.js';
+import { readPaint } from '../motion/paint.js';
+import { drawScrap, snap } from '../motion/scrap.js';
 
 interface Bit {
   x: number;
@@ -14,10 +16,10 @@ interface Bit {
 }
 
 const GRAVITY = 900;
-const TONES = ['--azu-accent', '--azu-accent-2', '--azu-gold-fill', '--azu-text'];
 
 /**
- * Confetti over the whole screen, on one canvas so that hundreds of pieces cost one layer.
+ * Confetti over the whole screen, on one canvas so that hundreds of pieces cost one layer. Each
+ * style throws its own: pixels, tickets, torn paper, cut corners or dots.
  * `gatherMs` first draws light in towards the middle, then lets it go. Nothing moves, and nothing
  * is drawn, under prefers-reduced-motion.
  */
@@ -46,8 +48,8 @@ export function Burst({
     canvas.width = w * scale;
     canvas.height = h * scale;
     g.scale(scale, scale);
-    const style = getComputedStyle(canvas);
-    const colours = TONES.map((t) => style.getPropertyValue(t).trim());
+    const paint = readPaint();
+    const colours = [paint.accent, paint.now, paint.text];
     const box = aim?.current?.getBoundingClientRect();
     const cx = box ? box.left + box.width / 2 : w / 2;
     const cy = box ? box.top + box.height / 2 : h * 0.4;
@@ -93,7 +95,10 @@ export function Burst({
           const d = m.from * (1 - p * p);
           g.fillStyle = m.colour;
           g.globalAlpha = p;
-          g.fillRect(cx + Math.cos(m.angle) * d - 2, cy + Math.sin(m.angle) * d - 2, 4, 4);
+          g.save();
+          g.translate(cx + Math.cos(m.angle) * d, cy + Math.sin(m.angle) * d);
+          drawScrap(g, paint, 3);
+          g.restore();
         }
       while (fired < rounds && t >= gatherMs + fired * 500) {
         if (fired === 0) bits.push(...fly(cx, cy, pieces, -Math.PI / 2, 2 * Math.PI));
@@ -113,15 +118,17 @@ export function Burst({
         b.turn += b.spin * dt;
         g.save();
         g.globalAlpha = Math.min(1, b.life * 2);
-        g.translate(b.x, b.y);
-        g.rotate(b.turn);
         g.fillStyle = b.colour;
-        g.fillRect(
-          -b.size / 2,
-          -b.size / 4,
-          b.size,
-          (b.size / 2) * Math.abs(Math.cos(b.turn * 2)) + 1,
-        );
+        if (paint.look === 'handheld') {
+          // Whole pixels: they sit on the grid, never turn, and blink out instead of fading.
+          g.globalAlpha = b.life < 0.5 && Math.floor(b.life * 16) % 2 === 1 ? 0 : 1;
+          g.translate(snap(b.x), snap(b.y));
+        } else {
+          g.translate(b.x, b.y);
+          g.rotate(b.turn);
+          g.scale(1, Math.cos(b.turn * 2));
+        }
+        drawScrap(g, paint, b.size * 0.8);
         g.restore();
       }
       g.globalAlpha = 1;

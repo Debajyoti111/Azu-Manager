@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ensureDeviceState } from '@azu/storage-sqlite';
-import { AccountGate, AzuApp, applyTheme, parseAvatar, type AvatarPref } from '@azu/ui';
+import { AccountGate, AzuApp, applyTheme, guardWorld, parseAvatar, type AvatarPref } from '@azu/ui';
 import '@azu/ui/ui.css';
 import './opening.css';
 import {
@@ -24,6 +24,7 @@ import {
   playFirstUse,
   playTips,
 } from './adapters/native.js';
+import { worldGuard } from './adapters/world-guard.js';
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 import { invoke } from '@tauri-apps/api/core';
@@ -56,6 +57,7 @@ async function start(): Promise<void> {
     return;
   }
   applyTheme(savedTheme(webviewPrefs));
+  guardWorld(worldGuard(webviewPrefs));
   const state = await tauriAccounts.state();
   // A switch restarts here with the flag set: the list ("1") or the chosen account's id.
   const flag = sessionStorage.getItem(PICK_FLAG);
@@ -75,6 +77,7 @@ async function start(): Promise<void> {
             initialAvatar={earlierAvatar()}
             {...(target ? { startWith: target.id } : {})}
             intro={!pick}
+            {...(android ? { device: androidDevice } : {})}
             onOpen={() => {
               boot(false).catch(failed);
             }}

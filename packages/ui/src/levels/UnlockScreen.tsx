@@ -7,6 +7,7 @@ import { Also, Shockwaves } from '../components/Celebration.js';
 import { useApp } from '../context.js';
 import { motionAllowed } from '../effects.js';
 import { buzz } from '../haptics.js';
+import { Flight } from '../motion/Flight.js';
 import { useNav } from '../navigation.js';
 import { LevelGem } from './LevelGem.js';
 import { rankAt, rankName, RANKS } from './ranks.js';
@@ -91,6 +92,7 @@ export function UnlockScreen({
   };
   return (
     <div className="azu-unlock" role="dialog" aria-modal="true" aria-labelledby="azu-unlock-title">
+      <Flight kind="unlock" />
       <Burst
         aim={stage}
         pieces={ranked ? 220 : 150}

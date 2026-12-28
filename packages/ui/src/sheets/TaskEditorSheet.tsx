@@ -207,6 +207,7 @@ function EditorForm({
       title: `Move “${detail.task.title}” to Trash?`,
       message: 'You can restore it from Trash for 30 days.',
       confirmLabel: 'Move to Trash',
+      icon: 'trash',
     });
     if (!sure) return;
     void api.deleteTask(id).then((r) => {
