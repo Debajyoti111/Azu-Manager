@@ -109,7 +109,7 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
               <h1 id="azu-onb-title">Reminders</h1>
               <p className="azu-lead">
                 Questline can remind you and ring alarms for tasks with a time. Your phone or PC
-                will ask if that’s all right.
+                will ask for permission.
               </p>
               {api.notifications.limitation && (
                 <p className="azu-callout">{api.notifications.limitation}</p>

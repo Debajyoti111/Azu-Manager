@@ -229,6 +229,7 @@
   font-weight: 800;
 }
 [data-style='line'] .azu-trail {
+  margin-inline: 0.5625rem;
   height: 10px;
   box-sizing: border-box;
   border: solid var(--azu-hue);

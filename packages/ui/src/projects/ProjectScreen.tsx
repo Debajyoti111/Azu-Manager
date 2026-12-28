@@ -296,7 +296,7 @@ function Overview({
             </ul>
           ) : (
             <Hint
-              text={tasks.length === 0 ? 'What is the first step?' : 'All tasks done.'}
+              text={tasks.length === 0 ? 'No tasks yet.' : 'All tasks done.'}
               icon="plus"
               action="Add a task"
               onAction={onAdd}

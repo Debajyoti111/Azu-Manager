@@ -73,10 +73,18 @@ function ProjectCard({ view }: { readonly view: ProjectView }) {
       <span className="azu-project-head">
         <span className="azu-project-name">{project.title}</span>
         <strong className="azu-project-share">
-          {Math.round(view.progress * 100)}%<span className="azu-sr"> done</span>
+          {Math.round(view.progress * 100)}%
+          <small>
+            {' '}
+            of tasks<span className="azu-sr"> done</span>
+          </small>
         </strong>
       </span>
-      <span className="azu-trail" aria-hidden="true" style={{ '--at': share } as CSSProperties}>
+      <span
+        className="azu-trail"
+        aria-hidden="true"
+        style={{ '--at': share, '--done': view.progress } as CSSProperties}
+      >
         <span className="azu-trail-lit" />
         {milestones.map((m, i) => (
           <span

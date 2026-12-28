@@ -3334,6 +3334,7 @@ body {
   grid-template-rows: repeat(7, 1rem);
   padding: 0 0 0.75rem;
   border: 0;
+  border-radius: 0;
 }
 
 /* Only some styles count the day in marks. */
@@ -4836,6 +4837,12 @@ body {
   font-weight: 650;
   overflow-wrap: anywhere;
 }
+.azu-project-share small {
+  color: var(--azu-muted);
+  font-family: var(--azu-font-text);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
 .azu-project-share {
   flex: none;
   color: color-mix(in srgb, var(--azu-hue) 45%, var(--azu-text));
@@ -5707,6 +5714,7 @@ body {
   white-space: nowrap;
 }
 .azu-note-preview {
+  white-space: pre-line;
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;

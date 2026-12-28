@@ -145,7 +145,7 @@
 [data-style='paper'] .azu-rail-day.is-selected::after {
   content: '';
   position: absolute;
-  inset: 1.25rem 0.125rem 0.625rem;
+  inset: 1.375rem -0.125rem 0.5rem;
   background: var(--azu-now);
   -webkit-mask: var(--azu-loop) center / 100% 100% no-repeat;
   mask: var(--azu-loop) center / 100% 100% no-repeat;

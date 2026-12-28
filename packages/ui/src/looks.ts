@@ -14,7 +14,11 @@ export const STYLES: readonly {
     name: 'Handheld',
     text: 'Green screen and pixels, like an old pocket console.',
   },
-  { style: 'line', name: 'The Line', text: 'Your day as stops on a train line. Yellow is now.' },
+  {
+    style: 'line',
+    name: 'The Line',
+    text: 'Your day as stops on a train line. The yellow stop is next.',
+  },
   { style: 'paper', name: 'Squared Paper', text: 'A school notebook, ticked off in pen.' },
   { style: 'neon', name: 'Neon', text: 'Bright signs and cut corners. Best in the dark.' },
   { style: 'minimal', name: 'Minimal', text: 'Plain and rounded.' },

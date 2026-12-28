@@ -308,3 +308,28 @@
   :is(.azu-onb-icon, .azu-tour-light, .azu-tour-card) {
   border-radius: 0;
 }
+/* The drawing on empty screens: straight pieces and square stops. */
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-path path {
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-path-rest, .azu-path-lit) {
+  d: path('M16 118L64 118L112 78L160 78L214 44');
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-path-node {
+  d: path('M4 106h24v24h-24z');
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-path-node
+  ~ .azu-path-node {
+  d: path('M100 66h24v24h-24z');
+}
+:is([data-style='handheld'], [data-style='line']) .azu-page-add > .azu-fab {
+  box-shadow: 0 0 0 4px var(--azu-surface);
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-pick.is-done
+  .azu-row-title {
+  color: var(--azu-text);
+}

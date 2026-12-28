@@ -189,7 +189,7 @@ describe('Phase 1 screens on the real api', () => {
     act(() => {
       window.history.back();
     });
-    const card = await screen.findByRole('button', { name: /Move house.*0%\s*done/ });
+    const card = await screen.findByRole('button', { name: /Move house.*0%\s*of tasks\s*done/ });
     expect(within(card).getByText('No tasks yet')).toBeTruthy();
   });
 

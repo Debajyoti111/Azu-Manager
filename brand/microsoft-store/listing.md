@@ -58,7 +58,7 @@ Upload `Questline.msix`. Device family: Windows 10/11 Desktop only.
 **Short description** (270 at most)
 
 ```text
-A planner for tasks, habits, projects and notes. The day is one list, you get XP for what you finish, and habits can have days off. Works offline, without an account or ads.
+A planner for tasks, habits, projects and notes. Habits can have days off, and you get XP for what you finish. It works offline and needs no account.
 ```
 
 **Description** (10,000 at most)

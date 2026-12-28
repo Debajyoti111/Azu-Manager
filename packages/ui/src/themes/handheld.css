@@ -300,7 +300,7 @@
 [data-style='handheld'] .azu-trail-lit {
   background: repeating-linear-gradient(90deg, var(--azu-hue) 0 0.75rem, transparent 0.75rem 1rem);
   transform: none;
-  clip-path: inset(0 calc(100% - var(--at) * 100%) 0 0);
+  clip-path: inset(0 calc(100% - var(--done) * 100%) 0 0);
 }
 [data-style='handheld'] .azu-trail-stop {
   display: none;
@@ -446,4 +446,7 @@
 /* Jersey has one weight: a bold made up by the browser smears its pixels. */
 :root[data-style='handheld'] {
   font-synthesis-weight: none;
+}
+[data-style='handheld'] :is(.azu-path-rest, .azu-path-lit) {
+  d: path('M16 118H64V78H168V44H214');
 }
