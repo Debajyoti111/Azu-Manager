@@ -82,7 +82,7 @@ function Page({ page }: { readonly page: ProjectPage }) {
     picker.current?.click();
   };
   const addTask = () => {
-    nav.open({ kind: 'quickAdd', projectId: project.id });
+    nav.open({ kind: 'quickAdd', make: 'task', projectId: project.id });
   };
   const newLog = () => {
     nav.open({ kind: 'newLog', projectId: project.id, diaries: project.diariesOn });
@@ -482,6 +482,7 @@ function Tasks({ page, onAdd }: { readonly page: ProjectPage; readonly onAdd: ()
                       if (milestone)
                         nav.open({
                           kind: 'quickAdd',
+                          make: 'task',
                           projectId: milestone.projectId,
                           milestoneId: milestone.id,
                         });

@@ -1,6 +1,6 @@
 ## Default Permission
 
-Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting, tips and the first use.
+Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting, tips, the first use and the colour of the status bar icons.
 
 #### This default permission set includes the following:
 
@@ -21,6 +21,7 @@ Reminder window, pending events, the permission/settings screens, device info, t
 - `allow-tip-give`
 - `allow-recall-first-use`
 - `allow-keep-first-use`
+- `allow-set-bar-style`
 
 ## Permission Table
 
@@ -339,6 +340,32 @@ Enables the scan_qr command without any pre-configured scope.
 <td>
 
 Denies the scan_qr command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:allow-set-bar-style`
+
+</td>
+<td>
+
+Enables the set_bar_style command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`azu-native:deny-set-bar-style`
+
+</td>
+<td>
+
+Denies the set_bar_style command without any pre-configured scope.
 
 </td>
 </tr>

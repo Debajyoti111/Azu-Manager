@@ -9,6 +9,7 @@ import {
 import { errorText, type ReminderAccess, type TaskDetail } from '../api.js';
 import { useApp } from '../context.js';
 import { useConfirm } from '../components/Confirm.js';
+import { useToast } from '../components/UndoToast.js';
 
 type When = 'at_start' | 'before' | 'at_due' | 'at_time';
 
@@ -64,6 +65,7 @@ export function RemindersSection({
 }) {
   const { api } = useApp();
   const confirm = useConfirm();
+  const toast = useToast();
   const schedule = detail.task.schedule;
   const choices = choicesFor(schedule);
   const [delivery, setDelivery] = useState<ReminderDelivery>('notification');
@@ -119,8 +121,10 @@ export function RemindersSection({
       setAccess(await notifications.status());
     }
     const r = await api.addReminder(detail.task.id, { delivery, trigger: t });
-    if (r.ok) onChanged();
-    else setError(errorText(r.error));
+    if (r.ok) {
+      onChanged();
+      toast({ message: `Reminder added: ${describeReminder(r.value)}.` });
+    } else setError(errorText(r.error));
   };
 
   return (
@@ -143,8 +147,10 @@ export function RemindersSection({
                   });
                   if (!sure) return;
                   const res = await api.deleteReminder(detail.task.id, r.id);
-                  if (res.ok) onChanged();
-                  else setError(errorText(res.error));
+                  if (res.ok) {
+                    onChanged();
+                    toast({ message: 'Reminder removed.' });
+                  } else setError(errorText(res.error));
                 })();
               }}
             >
@@ -181,6 +187,9 @@ export function RemindersSection({
           </button>
         ))}
       </div>
+      <p className="azu-muted azu-under">
+        {delivery === 'alarm' ? 'An alarm rings until you stop it.' : 'A notification shows once.'}
+      </p>
       {delivery === 'alarm' && access && !access.exactAlarms && (
         <p className="azu-muted">
           Alarms may be a few minutes late. Turn on <em>Alarms &amp; reminders</em> for Questline.{' '}

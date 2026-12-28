@@ -36,39 +36,46 @@ export function TrashScreen() {
             </p>
           </Empty>
         ) : (
-          <ul className="azu-list">
-            {data.data.map((t) => {
-              const kind = KIND[t.kind];
-              const days = Math.floor((now() - t.deletedAtUtc) / DAY);
-              return (
-                <li key={t.root.id} className="azu-row">
-                  <div className="azu-row-body azu-row-pad">
-                    <span className="azu-row-title">{t.title}</span>
-                    <span className="azu-row-detail">
-                      {kind}
-                      {t.from ? ` from ${t.from}` : ''} · deleted{' '}
-                      {days === 0 ? 'today' : days === 1 ? 'yesterday' : `${String(days)} days ago`}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="azu-text-button"
-                    aria-label={`Restore ${t.title}`}
-                    onClick={() => {
-                      void api.restore(t.root).then((r) => {
-                        if (r.ok) {
-                          toast({ message: 'Restored.' });
-                          refresh();
-                        } else toast({ message: errorText(r.error) });
-                      });
-                    }}
-                  >
-                    Restore
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            <p className="azu-muted">Each item goes for good 30 days after you delete it.</p>
+            <ul className="azu-list">
+              {data.data.map((t) => {
+                const kind = KIND[t.kind];
+                const days = Math.floor((now() - t.deletedAtUtc) / DAY);
+                return (
+                  <li key={t.root.id} className="azu-row">
+                    <div className="azu-row-body azu-row-pad">
+                      <span className="azu-row-title">{t.title}</span>
+                      <span className="azu-row-detail">
+                        {kind}
+                        {t.from ? ` from ${t.from}` : ''} · deleted{' '}
+                        {days === 0
+                          ? 'today'
+                          : days === 1
+                            ? 'yesterday'
+                            : `${String(days)} days ago`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="azu-text-button"
+                      aria-label={`Restore ${t.title}`}
+                      onClick={() => {
+                        void api.restore(t.root).then((r) => {
+                          if (r.ok) {
+                            toast({ message: `“${t.title}” is back where it was.` });
+                            refresh();
+                          } else toast({ message: errorText(r.error) });
+                        });
+                      }}
+                    >
+                      Restore
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         ))}
     </Screen>
   );

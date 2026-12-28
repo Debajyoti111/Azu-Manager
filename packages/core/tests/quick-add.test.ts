@@ -109,4 +109,12 @@ describe('quick-add tokens', () => {
   it('keeps a lone # or ! in the title', () => {
     expect(parse('Buy # 2 pencils!').title).toBe('Buy # 2 pencils!');
   });
+
+  it('puts a time without a date on the day in view', () => {
+    const day = '2026-12-14' as typeof today;
+    const at = (text: string) =>
+      unwrap(parseQuickAdd(text, { today, day, dateOrder: 'DMY' })).schedule;
+    expect(at('Dentist 3pm')).toMatchObject({ date: day, startTime: '15:00' });
+    expect(at('Dentist tomorrow 3pm')).toMatchObject({ date: '2026-12-10' });
+  });
 });

@@ -12,7 +12,14 @@ import {
   type Project,
   type WallTime,
 } from '@azu/core';
-import { loadHabits, loadInbox, loadProjects, loadProjectTasks, loadStats } from '../src/index.js';
+import {
+  loadHabits,
+  loadInbox,
+  loadPlanned,
+  loadProjects,
+  loadProjectTasks,
+  loadStats,
+} from '../src/index.js';
 import { freshStore, T0 } from './support.js';
 
 const d = (s: string): CivilDate => unwrap(parseCivilDate(s));
@@ -31,6 +38,37 @@ async function setup() {
   });
   return { ...env, service };
 }
+
+describe('loadPlanned', () => {
+  it('holds open one-off tasks after today, soonest first', async () => {
+    const env = await setup();
+    const add = async (title: string, date: string, startTime: string | null = null) =>
+      unwrap(
+        await env.service.createTask({
+          title,
+          schedule: {
+            kind: 'once',
+            horizon: 'dated',
+            date: d(date),
+            startTime: startTime === null ? null : t(startTime),
+            endTime: null,
+          },
+        }),
+      );
+    await add('Today', '2026-12-09');
+    await add('Later', '2026-12-20');
+    await add('Tomorrow, any time', '2026-12-10');
+    await add('Tomorrow at 8', '2026-12-10', '08:00');
+    const done = await add('Finished', '2026-12-11');
+    unwrap(await env.service.setCompleted(done.id, true));
+    unwrap(await env.service.deleteTask((await add('In the Trash', '2026-12-11')).id));
+    expect((await loadPlanned(env.db, today)).map((x) => x.title)).toEqual([
+      'Tomorrow at 8',
+      'Tomorrow, any time',
+      'Later',
+    ]);
+  });
+});
 
 describe('loadHabits', () => {
   it('builds the week strip from the creation day, with misses and today open', async () => {

@@ -22,6 +22,7 @@ function fakeDevice(shared: string[]): DeviceApi {
       return Promise.resolve();
     },
     openAppSettings: () => Promise.resolve(),
+    setBarStyle: () => Promise.resolve(),
   };
 }
 

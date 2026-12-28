@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CivilDate } from '@azu/core';
 import { AzuApp, type BackupsApi } from '@azu/ui';
@@ -13,13 +13,14 @@ async function boot() {
   return env;
 }
 
-async function quickAdd(text: string) {
+async function quickAdd(text: string, kind: 'task' | 'habit' = 'task') {
   fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
   const dialog = await screen.findByRole('dialog', { name: 'New task' });
+  if (kind === 'habit') fireEvent.click(within(dialog).getByRole('button', { name: 'Habit' }));
   fireEvent.change(within(dialog).getByRole('textbox', { name: 'Title' }), {
     target: { value: text },
   });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: `Add ${kind}` }));
   await act(async () => {
     await new Promise((r) => setTimeout(r, 0));
   });
@@ -51,7 +52,7 @@ describe('Phase 1 screens on the real api', () => {
 
   it('ticks a habit off from the Habits tab, and back', async () => {
     const env = await boot();
-    await quickAdd('Read every day');
+    await quickAdd('Read every day', 'habit');
     fireEvent.click(screen.getByRole('button', { name: 'Habits' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Mark Read done today' }));
     await screen.findByText('1 of 1 done today');
@@ -69,7 +70,10 @@ describe('Phase 1 screens on the real api', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Title' }), {
       target: { value: 'Gym mon wed fri 7am' },
     });
-    expect(within(dialog).getByText(/Habit · Mon Wed Fri 07:00/)).toBeTruthy();
+    // It repeats, but a task becomes a habit only when asked to.
+    expect(screen.getByRole('dialog', { name: 'New task' })).toBe(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Make it a habit' }));
+    expect(within(dialog).getByText('Shows on Today every Mon, Wed and Fri.')).toBeTruthy();
     expect(screen.getByRole('dialog', { name: 'New habit' })).toBe(dialog);
     expect(
       within(dialog).getByRole('button', { name: 'Monday' }).getAttribute('aria-pressed'),
@@ -80,21 +84,24 @@ describe('Phase 1 screens on the real api', () => {
     expect(env.raw.prepare('SELECT count(*) AS n FROM tasks').get()).toEqual({ n: 0 });
   });
 
-  it('sets time, duration and a reminder while creating', async () => {
+  it('sets start, end and a reminder while creating', async () => {
     const env = await boot();
     fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
     const dialog = await screen.findByRole('dialog', { name: 'New task' });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Title' }), {
       target: { value: 'Dentist' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'On a day' }));
-    fireEvent.change(within(dialog).getByLabelText('Start time (optional)'), {
-      target: { value: '15:00' },
-    });
-    fireEvent.change(within(dialog).getByLabelText('Duration'), { target: { value: '60' } });
+    fireEvent.change(within(dialog).getByLabelText('Start time'), { target: { value: '14:00' } });
+    fireEvent.change(within(dialog).getByLabelText('End time'), { target: { value: '13:00' } });
+    expect(within(dialog).getByText('The end time must be after the start time.')).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('End time'), { target: { value: '15:00' } });
+    // Moving the start keeps the length.
+    fireEvent.change(within(dialog).getByLabelText('Start time'), { target: { value: '15:00' } });
+    expect(within(dialog).getByText('Takes 1 h.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Advanced/ }));
     fireEvent.change(within(dialog).getByLabelText('Reminder'), { target: { value: 'alarm' } });
     fireEvent.change(within(dialog).getByLabelText('Remind me'), { target: { value: '10' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add task' }));
     await screen.findByRole('button', { name: 'Mark Dentist done' });
     expect(env.raw.prepare('SELECT start_time AS s, end_time AS e FROM tasks').get()).toEqual({
       s: '15:00',
@@ -126,16 +133,16 @@ describe('Phase 1 screens on the real api', () => {
     const env = await boot();
     await quickAdd('Call bank today');
     fireEvent.click(await screen.findByRole('button', { name: /^Call bank/ }));
-    const editor = await screen.findByRole('dialog', { name: 'Edit' });
-    fireEvent.click(await within(editor).findByRole('button', { name: 'Delete' }));
+    const editor = await screen.findByRole('dialog', { name: 'Edit task' });
+    fireEvent.click(await within(editor).findByRole('button', { name: 'Move to Trash' }));
     // Cancel keeps it; only the confirm deletes.
-    let ask = await screen.findByRole('alertdialog', { name: 'Delete “Call bank”?' });
+    let ask = await screen.findByRole('alertdialog', { name: 'Move “Call bank” to Trash?' });
     fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(env.raw.prepare('SELECT deleted_at_utc AS d FROM tasks').get()).toEqual({ d: null });
-    fireEvent.click(within(editor).getByRole('button', { name: 'Delete' }));
-    ask = await screen.findByRole('alertdialog', { name: 'Delete “Call bank”?' });
-    fireEvent.click(within(ask).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Move to Trash' }));
+    ask = await screen.findByRole('alertdialog', { name: 'Move “Call bank” to Trash?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Move to Trash' }));
     const undo = await screen.findByRole('button', { name: 'Undo' });
     await screen.findByText('Nothing due today');
 
@@ -161,7 +168,7 @@ describe('Phase 1 screens on the real api', () => {
 
   it('shows habits with their week strip and projects with progress', async () => {
     await boot();
-    await quickAdd('Stretch every day');
+    await quickAdd('Stretch every day', 'habit');
     fireEvent.click(screen.getByRole('button', { name: 'Habits' }));
     await screen.findByText('Stretch');
     expect(screen.getByText('Wed: still open')).toBeTruthy();
@@ -173,6 +180,11 @@ describe('Phase 1 screens on the real api', () => {
     const sheet = await screen.findByRole('dialog', { name: 'New project' });
     fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Move house' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Create project' }));
+    // A new project opens at once; its card waits on the Projects page.
+    await screen.findByRole('heading', { name: 'Move house' });
+    act(() => {
+      window.history.back();
+    });
     const card = await screen.findByRole('button', { name: /Move house.*0%\s*done/ });
     expect(within(card).getByText('No tasks yet')).toBeTruthy();
   });
@@ -226,7 +238,7 @@ describe('Phase 1 screens on the real api', () => {
     const env = await boot();
     await quickAdd('Dentist today 3pm');
     fireEvent.click(await screen.findByRole('button', { name: /^Dentist/ }));
-    const editor = await screen.findByRole('dialog', { name: 'Edit' });
+    const editor = await screen.findByRole('dialog', { name: 'Edit task' });
     fireEvent.click(await within(editor).findByRole('button', { name: 'Alarm' }));
     fireEvent.click(within(editor).getByRole('button', { name: 'Before start' }));
     fireEvent.change(within(editor).getByLabelText('How long before'), { target: { value: '30' } });
@@ -317,5 +329,76 @@ describe('Phase 1 screens on the real api', () => {
     await screen.findByText('Restored 2 items.');
     expect(tried).toEqual(['wrong', 'right']);
     expect(screen.queryByLabelText('Password or recovery key')).toBeNull();
+  });
+
+  it('adds to the project and the day in view, and shows the Inbox for a later day', async () => {
+    const env = await testApi();
+    const thesis = await env.api.createProject({
+      title: 'Thesis',
+      dates: { start: '2026-12-01' as CivilDate, end: null },
+    });
+    if (!thesis.ok) throw new Error('project');
+    render(<AzuApp api={env.api} appVersion="test" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Thesis' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Fri 11 Dec/ }));
+    await screen.findByRole('button', { name: 'Fri 11 Dec' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
+    const dialog = await screen.findByRole('dialog', { name: /task/i });
+    expect(within(dialog).getByText(/Inbox, under Planned/).textContent).toContain('Thesis');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Title' }), {
+      target: { value: 'Write intro' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add task' }));
+
+    // The day in view shows it, so the page stays; the message leads to the Inbox.
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Inbox' }));
+    const inbox = await screen.findByRole('region', { name: 'Inbox' });
+    await within(inbox).findByText('Write intro');
+    expect(env.raw.prepare('SELECT project_id AS p, start_date AS d FROM tasks').get()).toEqual({
+      p: thesis.value.id,
+      d: '2026-12-11',
+    });
+  });
+
+  it('moves a task through the stages with one button, and back with Undo', async () => {
+    const env = await testApi();
+    const thesis = await env.api.createProject({
+      title: 'Thesis',
+      dates: { start: '2026-12-01' as CivilDate, end: null },
+    });
+    if (!thesis.ok) throw new Error('project');
+    await env.api.createTask({
+      title: 'Write intro',
+      projectId: thesis.value.id,
+      schedule: { kind: 'once', horizon: 'unscheduled' },
+    });
+    const status = () => env.raw.prepare('SELECT status AS s FROM tasks').get();
+    render(<AzuApp api={env.api} appVersion="test" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Projects' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Thesis|Thesis.*done/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Tasks/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start: Write intro' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    expect(status()).toEqual({ s: 'in_progress' });
+    fireEvent.click(undo);
+    await screen.findByRole('button', { name: 'Start: Write intro' });
+    expect(status()).toEqual({ s: 'pending' });
+  });
+
+  it('saves a note and goes back with Done', async () => {
+    const env = await boot();
+    fireEvent.click(screen.getByRole('button', { name: 'Logs' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'New log' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Note/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Title' }), {
+      target: { value: 'Packing list' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await screen.findByText('Note saved.');
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    });
+    expect(env.raw.prepare('SELECT title AS t FROM notes').all()).toEqual([{ t: 'Packing list' }]);
   });
 });

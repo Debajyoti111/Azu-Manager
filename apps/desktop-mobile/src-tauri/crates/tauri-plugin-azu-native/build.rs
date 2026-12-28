@@ -20,6 +20,7 @@ const COMMANDS: &[&str] = &[
     "tip_give",
     "recall_first_use",
     "keep_first_use",
+    "set_bar_style",
 ];
 
 fn main() {

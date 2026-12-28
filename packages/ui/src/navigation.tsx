@@ -7,14 +7,15 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { EntityId } from '@azu/core';
+import type { CivilDate, EntityId } from '@azu/core';
 import { motionAllowed } from './effects.js';
 
 export type Tab = 'today' | 'habits' | 'projects' | 'logs' | 'profile';
 
 /** Things that open above a tab. The system back gesture closes the top one first (§11.2). */
 export type Overlay =
-  | { readonly kind: 'inbox' }
+  /** `added` is a task that was just put there; its row is lit. */
+  | { readonly kind: 'inbox'; readonly added?: EntityId }
   /** `at` scrolls to the online sync section. */
   | { readonly kind: 'progress'; readonly at?: 'sync' }
   | { readonly kind: 'project'; readonly projectId: EntityId }
@@ -23,7 +24,10 @@ export type Overlay =
       readonly projectId?: EntityId;
       readonly milestoneId?: EntityId;
       readonly text?: string;
-      readonly habit?: boolean;
+      /** The one thing the page is about; without it the sheet offers task and habit. */
+      readonly make?: 'task' | 'habit';
+      /** The day on screen, for a new task to start on. */
+      readonly day?: CivilDate;
     }
   | { readonly kind: 'editor'; readonly taskId: EntityId }
   | { readonly kind: 'newProject' }

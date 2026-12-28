@@ -7,6 +7,7 @@ import { plural, shortDate } from '../dates.js';
 import { Avatar, useAvatar } from '../components/Avatar.js';
 import { levelShare, rankName } from '../levels/ranks.js';
 import { useNav } from '../navigation.js';
+import { Icon } from '../components/Icon.js';
 import { Loading, ProgressBar, Screen } from '../components/Screen.js';
 import { Heatmap, records } from '../components/Heatmap.js';
 import { AppearanceSection } from './AppearanceSection.js';
@@ -121,11 +122,12 @@ export function ProgressScreen({
       )}
       <button
         type="button"
-        className="azu-link-row"
+        className="azu-link-row azu-link-icon"
         onClick={() => {
           nav.open({ kind: 'trash' });
         }}
       >
+        <Icon name="trash" />
         Trash
       </button>
       <div className="azu-settings">

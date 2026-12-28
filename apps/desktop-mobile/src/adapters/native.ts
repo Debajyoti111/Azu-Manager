@@ -68,6 +68,9 @@ export const androidDevice: DeviceApi = {
   share: async (text) => {
     await invoke('plugin:azu-native|share_text', { text });
   },
+  setBarStyle: async (dark) => {
+    await invoke('plugin:azu-native|set_bar_style', { dark });
+  },
   openAppSettings: async () => {
     await invoke('plugin:azu-native|open_app_settings');
   },

@@ -17,6 +17,7 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import app.tauri.PermissionState
 import app.tauri.annotation.ActivityCallback
@@ -98,6 +99,11 @@ class TipArgs {
 @InvokeArg
 class FirstUseArgs {
   var time: Long = 0
+}
+
+@InvokeArg
+class BarStyleArgs {
+  var dark: Boolean = true
 }
 
 @InvokeArg
@@ -306,6 +312,23 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
       putExtra(Intent.EXTRA_TEXT, text)
     }
     activity.startActivity(Intent.createChooser(send, null))
+    invoke.resolve()
+  }
+
+  /**
+   * Light or dark icons in the system bars. Android picks them by the phone's theme, so they
+   * vanish against the app when its own theme is the other one.
+   */
+  @Command
+  fun setBarStyle(invoke: Invoke) {
+    val dark = invoke.parseArgs(BarStyleArgs::class.java).dark
+    activity.runOnUiThread {
+      val window = activity.window
+      WindowCompat.getInsetsController(window, window.decorView).apply {
+        isAppearanceLightStatusBars = !dark
+        isAppearanceLightNavigationBars = !dark
+      }
+    }
     invoke.resolve()
   }
 

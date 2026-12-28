@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { EMPTY_INK, INK, type Ink, type InkColour, type InkPaper, type InkStroke } from '@azu/core';
 import type { HandwritingApi } from '../api.js';
 import { Icon, type IconName } from '../components/Icon.js';
+import { motionAllowed } from '../effects.js';
 import { drawInk, themeColours } from './draw.js';
 import { InkSurface, type InkTool, paperStyle } from './InkSurface.js';
 import { penSeen } from './pen.js';
@@ -140,6 +141,17 @@ const FULL = 'This sheet is full. Press Done writing and add another one.';
 
 const isPhone = () => typeof matchMedia === 'function' && !matchMedia('(min-width: 600px)').matches;
 
+/** A sheet to write on takes about half of the screen, in sheet units. */
+const HALF = 0.5;
+const PAGE_PX = 720;
+const openHeight = (ink: Ink): number => {
+  const wide = Math.min(PAGE_PX, window.innerWidth - 32);
+  const half = Math.round((window.innerHeight * HALF * INK.width) / wide);
+  return Math.min(INK.maxHeight, Math.max(ink.height, half));
+};
+/** The keyboard goes away first; then the sheet is moved to where it can be seen. */
+const KEYBOARD_MS = 300;
+
 /** Lowest point of the writing. */
 const bottomOf = (strokes: readonly InkStroke[]) =>
   strokes.reduce((low, s) => s.points.reduce((l, v, i) => (i % 3 === 1 && v > l ? v : l), low), 0);
@@ -155,7 +167,8 @@ function InkPad({
   readonly place: InkPlace;
   readonly onDone: (ink: Ink) => void;
 }) {
-  const [ink, setInk] = useState(first);
+  const [opened] = useState<Ink>(() => ({ ...first, height: openHeight(first) }));
+  const [ink, setInk] = useState(opened);
   const [past, setPast] = useState<readonly Ink[]>([]);
   const [future, setFuture] = useState<readonly Ink[]>([]);
   const [tool, setTool] = useState<InkTool>('pen');
@@ -168,9 +181,20 @@ function InkPad({
   const [reading, setReading] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
 
-  const now = useRef(first);
+  const now = useRef(opened);
+  /** Without the empty paper below the writing, which was only there to write on. */
+  const kept = useRef((from: Ink): Ink => {
+    const height = Math.max(
+      INK.minHeight,
+      first.height,
+      Math.ceil(bottomOf(from.strokes) + INK.line * 2),
+    );
+    return { ...from, height: Math.min(from.height, height) };
+  });
   const dirty = useRef(false);
   const saves = useRef(Promise.resolve());
+  /** Right after the sheet, to find it by. */
+  const mark = useRef<HTMLSpanElement>(null);
   const live = useRef({ desk, place, onDone });
   useLayoutEffect(() => {
     live.current = { desk, place, onDone };
@@ -181,7 +205,9 @@ function InkPad({
       // An empty sheet is never stored; Done takes it out of the text.
       if (!dirty.current || now.current.strokes.length === 0) return;
       dirty.current = false;
-      const problem = await live.current.place.store(now.current).catch(() => 'Not stored.');
+      const problem = await live.current.place
+        .store(kept.current(now.current))
+        .catch(() => 'Not stored.');
       setMessage(problem);
       if (problem !== null) dirty.current = true;
       if (!dirty.current) live.current.desk.hold(null);
@@ -197,7 +223,7 @@ function InkPad({
         return true;
       }
       if (dirty.current) return false;
-      live.current.onDone(now.current);
+      live.current.onDone(kept.current(now.current));
       return true;
     },
   });
@@ -207,9 +233,18 @@ function InkPad({
     const { desk: d } = live.current;
     d.open(me);
     setSlot(d.tools());
+    // The text behind keeps the keyboard up, over the sheet.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const seen = setTimeout(() => {
+      mark.current?.previousElementSibling?.scrollIntoView({
+        block: 'center',
+        behavior: motionAllowed() ? 'smooth' : 'auto',
+      });
+    }, KEYBOARD_MS);
     const keep = setInterval(() => void settle.current(), KEEP_MS);
     return () => {
       clearInterval(keep);
+      clearTimeout(seen);
       d.closed(me);
     };
   }, []);
@@ -291,124 +326,130 @@ function InkPad({
   const sizes = SIZES[tool === 'marker' ? 'marker' : 'pen'];
   const tools = (
     <div className="azu-ink-tools" role="toolbar" aria-label="Handwriting">
-      <div className="azu-ink-set">
-        {button(
-          'pen',
-          'Pen',
-          () => {
-            setTool('pen');
-          },
-          { pressed: tool === 'pen' },
-        )}
-        {button(
-          'marker',
-          'Marker',
-          () => {
-            setTool('marker');
-          },
-          { pressed: tool === 'marker' },
-        )}
-        {button(
-          'eraser',
-          'Eraser',
-          () => {
-            setTool('eraser');
-          },
-          { pressed: tool === 'eraser' },
-        )}
+      <div className="azu-ink-row">
+        <div className="azu-ink-set">
+          {button(
+            'pen',
+            'Pen',
+            () => {
+              setTool('pen');
+            },
+            { pressed: tool === 'pen' },
+          )}
+          {button(
+            'marker',
+            'Marker',
+            () => {
+              setTool('marker');
+            },
+            { pressed: tool === 'marker' },
+          )}
+          {button(
+            'eraser',
+            'Eraser',
+            () => {
+              setTool('eraser');
+            },
+            { pressed: tool === 'eraser' },
+          )}
+        </div>
+        <div className="azu-ink-set">
+          {button(
+            'undo',
+            'Undo',
+            () => {
+              const last = past.at(-1);
+              if (!last) return;
+              setPast(past.slice(0, -1));
+              setFuture([ink, ...future]);
+              show(last);
+            },
+            { disabled: past.length === 0 },
+          )}
+          {button(
+            'redo',
+            'Redo',
+            () => {
+              const [next, ...rest] = future;
+              if (!next) return;
+              setPast([...past, ink]);
+              setFuture(rest);
+              show(next);
+            },
+            { disabled: future.length === 0 },
+          )}
+        </div>
+        <button
+          type="button"
+          className="azu-button azu-ink-done"
+          onClick={() => void pad.current.finish()}
+        >
+          Done writing
+        </button>
       </div>
-      <div className="azu-ink-set" role="group" aria-label="Colour">
-        {COLOURS.map((name, i) => (
-          <button
-            key={name}
-            type="button"
-            className={`azu-tool azu-ink-colour is-${String(i)}`}
-            aria-label={name}
-            title={name}
-            aria-pressed={colour === i}
-            onClick={() => {
-              setColour(i as InkColour);
-              if (tool === 'eraser') setTool('pen');
-            }}
-          >
-            <span />
-          </button>
-        ))}
+      <div className="azu-ink-row is-more">
+        <div className="azu-ink-set" role="group" aria-label="Colour">
+          {COLOURS.map((name, i) => (
+            <button
+              key={name}
+              type="button"
+              className={`azu-tool azu-ink-colour is-${String(i)}`}
+              aria-label={name}
+              title={name}
+              aria-pressed={colour === i}
+              onClick={() => {
+                setColour(i as InkColour);
+                if (tool === 'eraser') setTool('pen');
+              }}
+            >
+              <span />
+            </button>
+          ))}
+        </div>
+        <div className="azu-ink-set" role="group" aria-label="Thickness">
+          {(['Thin', 'Medium', 'Thick'] as const).map((name, i) => (
+            <button
+              key={name}
+              type="button"
+              className={`azu-tool azu-ink-size is-${String(i)}`}
+              aria-label={name}
+              title={name}
+              aria-pressed={size === i}
+              onClick={() => {
+                setSize(i);
+                if (tool === 'eraser') setTool('pen');
+              }}
+            >
+              <span />
+            </button>
+          ))}
+        </div>
+        <div className="azu-ink-set">
+          {button('paper', 'Paper: lines, dots or plain', () => {
+            change({ ...ink, paper: NEXT_PAPER[ink.paper] });
+          })}
+          {button(
+            'hand',
+            'Write with a finger too',
+            () => {
+              chosen.current = true;
+              setFinger(!finger);
+            },
+            { pressed: finger },
+          )}
+          {desk.handwriting && (
+            <button
+              type="button"
+              className="azu-tool-choice"
+              disabled={reading || ink.strokes.length === 0}
+              onClick={() => void toText()}
+            >
+              <Icon name="text" />
+              Turn into text
+            </button>
+          )}
+        </div>
       </div>
-      <div className="azu-ink-set" role="group" aria-label="Thickness">
-        {(['Thin', 'Medium', 'Thick'] as const).map((name, i) => (
-          <button
-            key={name}
-            type="button"
-            className={`azu-tool azu-ink-size is-${String(i)}`}
-            aria-label={name}
-            title={name}
-            aria-pressed={size === i}
-            onClick={() => {
-              setSize(i);
-              if (tool === 'eraser') setTool('pen');
-            }}
-          >
-            <span />
-          </button>
-        ))}
-      </div>
-      <div className="azu-ink-set">
-        {button(
-          'undo',
-          'Undo',
-          () => {
-            const last = past.at(-1);
-            if (!last) return;
-            setPast(past.slice(0, -1));
-            setFuture([ink, ...future]);
-            show(last);
-          },
-          { disabled: past.length === 0 },
-        )}
-        {button(
-          'redo',
-          'Redo',
-          () => {
-            const [next, ...rest] = future;
-            if (!next) return;
-            setPast([...past, ink]);
-            setFuture(rest);
-            show(next);
-          },
-          { disabled: future.length === 0 },
-        )}
-        {button('paper', 'Paper: lines, dots or plain', () => {
-          change({ ...ink, paper: NEXT_PAPER[ink.paper] });
-        })}
-        {button(
-          'hand',
-          'Write with a finger too',
-          () => {
-            chosen.current = true;
-            setFinger(!finger);
-          },
-          { pressed: finger },
-        )}
-        {desk.handwriting && (
-          <button
-            type="button"
-            className="azu-tool-choice"
-            disabled={reading || ink.strokes.length === 0}
-            onClick={() => void toText()}
-          >
-            <Icon name="text" />
-            Turn into text
-          </button>
-        )}
-      </div>
-      <button
-        type="button"
-        className="azu-button azu-ink-done"
-        onClick={() => void pad.current.finish()}
-      >
-        Done writing
-      </button>
       {message && (
         <p className={reading ? 'azu-muted' : 'azu-error'} role={reading ? 'status' : 'alert'}>
           {message}
@@ -430,10 +471,11 @@ function InkPad({
           if (finger && !chosen.current) setFinger(false);
         }}
       />
+      <span ref={mark} hidden />
       {ink.strokes.length === 0 && (
         <p className="azu-ink-hint">
           {finger
-            ? 'Write or draw here'
+            ? 'Write or draw here. Scroll with two fingers.'
             : 'Write here with your pen. To use a finger, press the hand.'}
         </p>
       )}

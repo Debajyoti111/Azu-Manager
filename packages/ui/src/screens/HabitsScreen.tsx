@@ -1,6 +1,9 @@
 import {
+  addDays,
   type CivilDate,
+  describeDate,
   describeSchedule,
+  diffDays,
   type HabitDay,
   type HabitView,
   maskDays,
@@ -47,7 +50,10 @@ function habitDays(s: TaskSchedule): string {
       : names.length > 1
         ? `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
         : names.join('');
-  return s.horizon === 'intraday' ? `${which} at ${s.startTime}` : which;
+  if (s.horizon !== 'intraday') return which;
+  return s.endTime === null
+    ? `${which} at ${s.startTime}`
+    : `${which}, ${s.startTime} to ${s.endTime}`;
 }
 
 /** The weekday it is next due on, for a habit that rests today. */
@@ -55,8 +61,16 @@ function nextDay(s: TaskSchedule, today: CivilDate): string | null {
   if (s.kind !== 'recurring') return null;
   const now = weekdayOf(today);
   const days = maskDays(s.weekdays);
-  const ahead = [1, 2, 3, 4, 5, 6, 7].find((n) => days.some((d) => d === (now + n) % 7));
+  // It may start later, or be over.
+  const { start, end } = s.activeDateRange ?? { start: null, end: null };
+  const wait = start === null ? 0 : Math.max(0, diffDays(start, today) - 1);
+  const ahead = [1, 2, 3, 4, 5, 6, 7]
+    .map((n) => n + wait)
+    .find((n) => days.some((d) => d === (now + n) % 7));
   if (ahead === undefined) return null;
+  const day = addDays(today, ahead);
+  if (end !== null && day > end) return null;
+  if (ahead > 7) return describeDate(day);
   return ahead === 1 ? 'tomorrow' : `on ${LONG_DAY[(now + ahead) % 7] ?? ''}`;
 }
 
@@ -172,7 +186,7 @@ export function HabitsScreen() {
               type="button"
               className="azu-outline-button"
               onClick={() => {
-                nav.open({ kind: 'quickAdd', habit: true });
+                nav.open({ kind: 'quickAdd', make: 'habit' });
               }}
             >
               Add a habit

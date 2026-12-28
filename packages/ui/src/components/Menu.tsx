@@ -98,23 +98,26 @@ export function Menu({
       </button>
       {open &&
         createPortal(
-          <div ref={list} className="azu-menu azu-menu-loose" role="menu" aria-label={label}>
-            {items.map((i) => (
-              <button
-                key={i.label}
-                type="button"
-                role="menuitem"
-                className={`azu-menu-item${i.danger ? ' azu-danger' : ''}`}
-                onClick={() => {
-                  setOpen(false);
-                  i.run();
-                }}
-              >
-                <Icon name={i.icon} />
-                {i.label}
-              </button>
-            ))}
-          </div>,
+          <>
+            <div className="azu-scrim" aria-hidden="true" />
+            <div ref={list} className="azu-menu azu-menu-loose" role="menu" aria-label={label}>
+              {items.map((i) => (
+                <button
+                  key={i.label}
+                  type="button"
+                  role="menuitem"
+                  className={`azu-menu-item${i.danger ? ' azu-danger' : ''}`}
+                  onClick={() => {
+                    setOpen(false);
+                    i.run();
+                  }}
+                >
+                  <Icon name={i.icon} />
+                  {i.label}
+                </button>
+              ))}
+            </div>
+          </>,
           document.body,
         )}
     </div>

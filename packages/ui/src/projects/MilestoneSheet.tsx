@@ -1,6 +1,7 @@
 import { useState, type SyntheticEvent } from 'react';
 import { addDays, type EntityId, type MilestoneView, parseCivilDate } from '@azu/core';
 import { errorText } from '../api.js';
+import { Icon } from '../components/Icon.js';
 import { useRemove } from '../components/remove.js';
 import { Sheet } from '../components/Sheet.js';
 import { useApp, useData } from '../context.js';
@@ -159,6 +160,7 @@ function Fields({
               });
             }}
           >
+            <Icon name="trash" />
             Move to Trash
           </button>
         </div>

@@ -18,6 +18,8 @@ export type DateOrder = 'DMY' | 'MDY' | 'YMD';
 export interface QuickAddContext {
   readonly today: CivilDate;
   readonly dateOrder: DateOrder;
+  /** The day a time without a date belongs to, when another day than today is on screen. */
+  readonly day?: CivilDate;
 }
 
 export interface QuickAddResult {
@@ -342,7 +344,7 @@ export function parseQuickAdd(
     const ahead = (target - weekdayOf(ctx.today) + 7) % 7;
     date = addDays(ctx.today, ahead);
   }
-  if (date === null && startTime !== null) date = ctx.today;
+  if (date === null && startTime !== null) date = ctx.day ?? ctx.today;
   if (date === null)
     return ok({ title, schedule: { kind: 'once', horizon: 'unscheduled' }, ...extras });
   return ok({

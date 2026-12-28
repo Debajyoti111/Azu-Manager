@@ -9,7 +9,15 @@ import { Sheet } from '../components/Sheet.js';
 import { useToast } from '../components/UndoToast.js';
 import { RemindersSection } from './RemindersSection.js';
 import { NotesField } from '../ink/NotesField.js';
-import { ProjectFields, scheduleFrom, WhenFields, whenFrom, type WhenForm } from './task-form.js';
+import {
+  MilestoneField,
+  ProjectField,
+  scheduleFrom,
+  WhenFields,
+  whenFrom,
+  type WhenForm,
+} from './task-form.js';
+import { placeOf } from './what-happens.js';
 
 interface Form {
   title: string;
@@ -27,7 +35,16 @@ export function TaskEditorSheet({
 }) {
   const detail = useData((a) => a.task(taskId), `task:${taskId}`);
   return (
-    <Sheet title="Edit" onClose={onClose}>
+    <Sheet
+      title={
+        detail.state !== 'ready' || detail.data === null
+          ? 'Edit'
+          : detail.data.task.schedule.kind === 'recurring'
+            ? 'Edit habit'
+            : 'Edit task'
+      }
+      onClose={onClose}
+    >
       {detail.state === 'loading' && <Loading />}
       {detail.state === 'error' && <p role="alert">{detail.error}</p>}
       {detail.state === 'ready' &&
@@ -69,7 +86,7 @@ function EditorForm({
 
   const save = (e: SyntheticEvent) => {
     e.preventDefault();
-    const schedule = scheduleFrom(when, detail.task.schedule);
+    const schedule = scheduleFrom(when);
     if (!schedule.ok) {
       setError(schedule.error);
       return;
@@ -89,14 +106,18 @@ function EditorForm({
         }
         refresh();
         onClose();
+        const moved = JSON.stringify(schedule.value) !== JSON.stringify(detail.task.schedule);
+        toast({
+          message: moved && !habit ? `Saved. ${placeOf(r.value, today).text}` : 'Saved.',
+        });
       });
   };
 
   const remove = async () => {
     const sure = await confirm({
-      title: `Delete “${detail.task.title}”?`,
-      message: 'It moves to Trash, where you can restore it for 30 days.',
-      confirmLabel: 'Delete',
+      title: `Move “${detail.task.title}” to Trash?`,
+      message: 'You can restore it from Trash for 30 days.',
+      confirmLabel: 'Move to Trash',
     });
     if (!sure) return;
     void api.deleteTask(id).then((r) => {
@@ -107,7 +128,7 @@ function EditorForm({
       refresh();
       onClose();
       toast({
-        message: `Deleted “${detail.task.title}”`,
+        message: `“${detail.task.title}” moved to Trash.`,
         undo: () => {
           void api.restore({ type: 'task', id }).then(refresh);
         },
@@ -144,14 +165,25 @@ function EditorForm({
 
       <WhenFields
         form={when}
-        allowKind={false}
         onChange={(patch) => {
           setWhen((w) => ({ ...w, ...patch }));
           setError(null);
         }}
       />
 
-      <ProjectFields projectId={form.projectId} milestoneId={form.milestoneId} onChange={set} />
+      <ProjectField
+        projectId={form.projectId}
+        onChange={(projectId) => {
+          set({ projectId, milestoneId: '' });
+        }}
+      />
+      <MilestoneField
+        projectId={form.projectId}
+        milestoneId={form.milestoneId}
+        onChange={(milestoneId) => {
+          set({ milestoneId });
+        }}
+      />
 
       <NotesField
         label="Notes"
@@ -217,7 +249,11 @@ function EditorForm({
           type="button"
           className="azu-text-button"
           onClick={() => {
-            after(api.setOccurrence(id, today, detail.todayState === 'skipped' ? null : 'skipped'));
+            const skip = detail.todayState !== 'skipped';
+            after(api.setOccurrence(id, today, skip ? 'skipped' : null));
+            toast({
+              message: skip ? 'Skipped for today. It is back on its next day.' : 'Back on Today.',
+            });
           }}
         >
           {detail.todayState === 'skipped' ? 'Undo skip for today' : 'Skip today'}
@@ -237,7 +273,8 @@ function EditorForm({
             void remove();
           }}
         >
-          Delete
+          <Icon name="trash" />
+          Move to Trash
         </button>
         <button type="submit" className="azu-button">
           Save

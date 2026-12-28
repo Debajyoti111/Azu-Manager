@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon.js';
 import { Menu } from '../components/Menu.js';
 import { useRemove } from '../components/remove.js';
 import { Loading } from '../components/Screen.js';
+import { useToast } from '../components/UndoToast.js';
 import { useApp, useData } from '../context.js';
 import { useNav } from '../navigation.js';
 import { GrowingText, SaveNote } from './parts.js';
@@ -68,6 +69,7 @@ function NoteEditor({
   const { api } = useApp();
   const nav = useNav();
   const remove = useRemove();
+  const toast = useToast();
   const body = useRef<HTMLDivElement>(null);
   const subtitle = useRef<HTMLDivElement>(null);
   const log = useLog(note, { kind: 'note', projectId: projectId ?? null });
@@ -100,6 +102,16 @@ function NoteEditor({
         <p className="azu-content azu-muted">This note was deleted.</p>
       </div>
     );
+  /** Stores the note and goes back, saying what became of it. */
+  const done = async () => {
+    if (!(await log.settle())) return;
+    const id = await log.flush();
+    if (!log.isClean()) return;
+    nav.close();
+    toast({
+      message: id === undefined ? 'Nothing was written, so no note was made.' : 'Note saved.',
+    });
+  };
   return (
     <div className="azu-screen-layer azu-log" role="region" aria-label="Note">
       <header className="azu-header azu-log-head">
@@ -149,6 +161,14 @@ function NoteEditor({
             ]}
           />
         )}
+        <button
+          type="button"
+          className="azu-button azu-head-done"
+          title="Save and go back"
+          onClick={() => void done()}
+        >
+          Done
+        </button>
       </header>
       <div className="azu-log-page">
         <GrowingText

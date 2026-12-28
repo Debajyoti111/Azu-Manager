@@ -63,7 +63,7 @@ export function SaveNote({ state }: { readonly state: SaveState }) {
           ? 'Saving…'
           : state.kind === 'saved'
             ? 'Saved'
-            : ''}
+            : 'Saves by itself'}
     </span>
   );
 }

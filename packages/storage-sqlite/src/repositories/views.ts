@@ -353,6 +353,18 @@ export async function loadInbox(db: SqlRunner): Promise<Task[]> {
   ).map(rowToTask);
 }
 
+/** Open one-off tasks that start after `today`, soonest first: the Inbox's Planned part. */
+export async function loadPlanned(db: SqlRunner, today: CivilDate): Promise<Task[]> {
+  return (
+    await db.query(
+      `SELECT * FROM tasks WHERE kind = 'once' AND start_date > ?
+       AND deleted_at_utc IS NULL AND status IN ('pending', 'in_progress')
+       ORDER BY start_date, start_time IS NULL, start_time, sort_key`,
+      [today],
+    )
+  ).map(rowToTask);
+}
+
 /** What each day counts for, oldest first; days without XP are left out. */
 async function countedDays(db: SqlRunner, from: CivilDate | '', to?: CivilDate): Promise<DayXp[]> {
   const rows = await db.query(

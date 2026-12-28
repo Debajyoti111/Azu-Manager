@@ -4725,7 +4725,7 @@ body {
   outline-offset: -4px;
 }
 .azu-outline-button > .azu-icon,
-.azu-text-button > .azu-icon {
+.azu-danger > .azu-icon {
   width: 1.125rem;
   height: 1.125rem;
   margin-right: 0.5rem;
@@ -7858,4 +7858,303 @@ body {
 /* Clear of the header, which stays in place. */
 [data-tour] {
   scroll-margin-top: calc(var(--azu-top) + 6.5rem);
+}
+
+/* Beta 23: what tester feedback changed */
+
+/* Things slide in from the right. Without this they widen the page for a moment, Android's
+   WebView zooms out to fit, and the fixed bar at the bottom dips. `clip` keeps sticky heads. */
+.azu-app,
+.azu-main,
+.azu-part,
+.azu-overlay {
+  overflow-x: clip;
+}
+html,
+body {
+  overscroll-behavior: none;
+}
+.azu-screen-layer,
+.azu-sheet {
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+/* The phone's status bar has a solid ground, and the head of a tab stops under it. */
+.azu-main::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 4;
+  height: var(--azu-top);
+  background: var(--azu-surface);
+}
+.azu-main .azu-header {
+  top: var(--azu-top);
+}
+/* The parts of a project stick at the same line, and cover what scrolls behind it. */
+.azu-parts {
+  box-shadow:
+    inset 0 -1px var(--azu-line),
+    0 calc(-1 * var(--azu-top)) 0 var(--azu-surface);
+}
+.azu-project-top {
+  position: relative;
+  z-index: 7;
+}
+@media (max-width: 959.98px) {
+  /* Only so that the head sticks for the whole of Today, not for this box alone. */
+  .azu-today-top {
+    display: contents;
+  }
+}
+
+/* Whatever opens on top dims what is behind it. */
+.azu-backdrop,
+.azu-scrim {
+  background: rgb(2 6 23 / 72%);
+}
+.azu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  animation: azu-fade-in 160ms ease-out;
+}
+.azu-menu-anchor > .azu-scrim {
+  z-index: 29;
+}
+.azu-header:has(.azu-scrim),
+.azu-tabs:has(.azu-scrim) {
+  z-index: 19;
+}
+
+/* An icon in front of a line's words. */
+.azu-link-icon,
+.azu-text-button.azu-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+.azu-link-icon {
+  display: flex;
+}
+.azu-link-icon .azu-icon,
+.azu-danger > .azu-icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* The board on a phone: one stage at a time, over the full width. */
+.azu-board.is-narrow {
+  display: block;
+  margin: 0;
+  padding: 0 0 0.5rem;
+  overflow: visible;
+}
+.azu-stages {
+  position: sticky;
+  z-index: 5;
+  top: calc(var(--azu-touch) - 1px);
+  margin-bottom: 0.75rem;
+}
+.azu-stages button {
+  min-height: var(--azu-touch);
+}
+.azu-stages button.is-over {
+  outline: 2px dashed var(--azu-accent);
+  outline-offset: -4px;
+  color: var(--azu-accent);
+}
+.is-narrow .azu-column {
+  min-width: 0;
+}
+.is-narrow .azu-board-card {
+  align-items: center;
+}
+.azu-board-next {
+  flex: none;
+  min-width: 4.5rem;
+  margin-left: 0.5rem;
+  padding-inline: 0.75rem;
+}
+
+/* Forms: the basics first, the rest behind Advanced, and what will happen above the button. */
+.azu-clearable {
+  position: relative;
+  min-width: 0;
+}
+.azu-clearable > .azu-icon-button {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  color: var(--azu-muted);
+}
+.azu-clearable:has(> .azu-icon-button) .azu-input {
+  padding-right: var(--azu-touch);
+}
+.azu-times {
+  grid-template-columns: 1fr 1fr;
+}
+.azu-under {
+  margin: 0;
+  font-size: 0.875rem;
+}
+.azu-in-project {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--azu-accent);
+}
+.azu-in-project .azu-icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.azu-advanced {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--azu-touch);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--azu-border);
+  background: none;
+  text-align: left;
+  font-weight: 600;
+}
+.azu-advanced > span {
+  flex: 1;
+}
+.azu-advanced small {
+  display: block;
+  color: var(--azu-muted);
+  font-weight: 400;
+}
+.azu-advanced .azu-icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.azu-advanced[aria-expanded='true'] > .azu-icon:last-child {
+  transform: rotate(180deg);
+}
+.azu-offer {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--azu-border);
+  background: var(--azu-accent-soft);
+}
+.azu-offer p {
+  margin: 0;
+}
+.azu-offer .azu-outline-button {
+  gap: 0.5rem;
+  min-height: var(--azu-touch);
+}
+.azu-offer .azu-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.azu-happens {
+  margin: 0;
+  color: var(--azu-muted);
+  font-size: 0.9375rem;
+}
+.azu-submit-bar > .azu-happens {
+  margin-bottom: 0.5rem;
+}
+.azu-submit-bar > .azu-happens:empty {
+  display: none;
+}
+.azu-row-time small {
+  display: block;
+  color: var(--azu-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-align: right;
+}
+.azu-row.is-fresh {
+  outline: 2px solid var(--azu-accent);
+  outline-offset: -2px;
+}
+
+/* Notes and diaries */
+.azu-head-done {
+  flex: none;
+  min-height: 2.5rem;
+  margin-left: 0.25rem;
+  padding: 0 1rem;
+  font-size: 1rem;
+}
+.azu-next-page {
+  flex: none;
+  gap: 0.25rem;
+  min-height: var(--azu-touch);
+  padding: 0 0.625rem 0 0.875rem;
+}
+.azu-next-page .azu-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.azu-next-page:disabled {
+  opacity: 0.35;
+}
+
+/* The pen's tools: what is used all the time first, so a phone needs two rows and no more. */
+.azu-ink-row {
+  display: contents;
+}
+.azu-ink-done {
+  order: 1;
+}
+.azu-ink-tools > p {
+  order: 2;
+}
+@media (max-width: 599.98px) {
+  .azu-ink-tools {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .azu-ink-tools > p {
+    flex: none;
+  }
+  .azu-ink-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .azu-ink-row .azu-tool {
+    width: 2.75rem;
+  }
+  .azu-ink-row.is-more {
+    max-width: calc(100vw - 1rem);
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .azu-ink-row.is-more > * {
+    flex: none;
+  }
+  .azu-ink-done {
+    padding: 0 0.75rem;
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+}
+
+.azu-toast > span {
+  padding-block: 0.875rem;
+}
+.azu-toast > span:only-child {
+  padding-right: 1rem;
+}
+.azu-toast > .azu-text-button {
+  flex: none;
+  white-space: nowrap;
+}
+.azu-column > h2.azu-sr {
+  position: absolute;
 }

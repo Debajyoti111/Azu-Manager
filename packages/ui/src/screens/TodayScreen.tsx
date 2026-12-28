@@ -18,7 +18,7 @@ import { Heatmap } from '../components/Heatmap.js';
 import { Icon } from '../components/Icon.js';
 import { Empty, Loading, ProgressBar } from '../components/Screen.js';
 import { TabHeader } from '../components/TabHeader.js';
-import { TaskRow } from '../components/TaskRow.js';
+import { endTimeOf, TaskRow } from '../components/TaskRow.js';
 import { useComplete } from '../components/complete.js';
 import { useToast } from '../components/UndoToast.js';
 import { daysSince, lastBackupText } from './BackupSection.js';
@@ -61,14 +61,31 @@ function Group({
   );
 }
 
-export function TodayScreen() {
+/** What Today shows: a day (null follows the real today) and what it is narrowed to. */
+export interface Home {
+  readonly picked: CivilDate | null;
+  readonly lens: LensValue;
+}
+export const HOME: Home = { picked: null, lens: ALL };
+
+export function TodayScreen({
+  home,
+  onHome,
+  onAdd,
+}: {
+  readonly home: Home;
+  readonly onHome: (h: Home) => void;
+  /** Does what the + button does. */
+  readonly onAdd: () => void;
+}) {
   const { api, refresh, now } = useApp();
   const nav = useNav();
   const toast = useToast();
   const complete = useComplete();
-  // null = follow the real today, so the screen rolls over at midnight by itself.
-  const [picked, setPicked] = useState<CivilDate | null>(null);
-  const [lens, setLens] = useState<LensValue>(ALL);
+  const { picked, lens } = home;
+  const setPicked = (day: CivilDate | null) => {
+    onHome({ ...home, picked: day });
+  };
   const [mapOpen, setMapOpen] = useState(false);
   const data = useData((a) => a.today(picked ?? undefined), `today-${picked ?? ''}`);
   const realToday = data.state === 'ready' ? data.data.today : null;
@@ -92,13 +109,13 @@ export function TodayScreen() {
               : null;
       if (!next) return;
       e.preventDefault();
-      setPicked(next === realToday ? null : next);
+      onHome({ ...home, picked: next === realToday ? null : next });
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [picked, realToday, mapOpen]);
+  }, [home, onHome, picked, realToday, mapOpen]);
   const backup = useData((a) => a.backups?.status() ?? Promise.resolve(null), 'backup-status');
   const ready = data.state === 'ready' ? data.data : null;
   const wide = useWide(960);
@@ -106,11 +123,14 @@ export function TodayScreen() {
   const projectNames = new Map(
     projects.state === 'ready' ? projects.data.map((p) => [p.project.id, p.project.title]) : [],
   );
+  const planned = useData((a) => a.planned(), 'planned');
   const xpToday = useCountUp(ready ? ready.stats.xpToday : null);
 
   if (data.state === 'loading') return <Loading />;
   if (data.state === 'error') return <p role="alert">Could not load Today: {data.error}</p>;
-  const { stats, inboxCount, today } = data.data;
+  const { stats, today } = data.data;
+  // What the Inbox screen lists: tasks without a date and those for a later day.
+  const waiting = data.data.inboxCount + (planned.state === 'ready' ? planned.data.length : 0);
   const isToday = data.data.view.date === today;
   const keep = (i: TodayItem) => matchesLens(i.task, lens);
   const full = data.data.view;
@@ -160,6 +180,7 @@ export function TodayScreen() {
         title={item.task.title}
         detail={project ?? (item.task.schedule.kind === 'recurring' ? 'Habit' : undefined)}
         time={item.startTime ?? undefined}
+        end={endTimeOf(item.task)}
         done={done}
         next={item === next}
         onToggle={() => {
@@ -297,7 +318,12 @@ export function TodayScreen() {
         {wide && <Activity />}
       </aside>
       <div className="azu-today-rest">
-        <Lens value={lens} onChange={setLens}>
+        <Lens
+          value={lens}
+          onChange={(next) => {
+            onHome({ ...home, lens: next });
+          }}
+        >
           <button
             type="button"
             className="azu-chip"
@@ -306,7 +332,7 @@ export function TodayScreen() {
             }}
           >
             <Icon name="inbox" />
-            Inbox{inboxCount > 0 ? ` ${String(inboxCount)}` : ''}
+            Inbox{waiting > 0 ? ` ${String(waiting)}` : ''}
           </button>
         </Lens>
         {mapOpen && (
@@ -352,14 +378,12 @@ export function TodayScreen() {
                     : `Nothing planned for ${describeDate(view.date)}`
               }
             >
-              <button
-                type="button"
-                className="azu-button"
-                onClick={() => {
-                  nav.open({ kind: 'quickAdd' });
-                }}
-              >
-                Add a task or habit
+              <button type="button" className="azu-button" onClick={onAdd}>
+                {lens.kind === 'all'
+                  ? 'Add a task or habit'
+                  : lens.kind === 'habits'
+                    ? 'Add a habit'
+                    : 'Add a task'}
               </button>
             </Empty>
           ) : (
