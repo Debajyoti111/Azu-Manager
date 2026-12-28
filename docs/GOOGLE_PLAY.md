@@ -1,12 +1,13 @@
 # Google Play
 
-Questline is free on every platform, with everything in it and nothing to unlock with money. The Google Play version is the same app as the one from the website. Two things differ, and one build switch, `AZU_GOOGLE_PLAY=1`, sets both:
+Questline is free on every platform, with everything in it and nothing to unlock with money. The Google Play version is the same app as the one from the website. Three things differ, and one build switch, `AZU_GOOGLE_PLAY=1`, sets them all:
 
 | | Website (GitHub, Questline) | Google Play |
 | :--- | :--- | :--- |
 | Command | `npm run android:release:apk` | `npm run android:release:play` |
 | Package name | `com.azulul.azu` | `com.azublaze.questline` |
 | A tip goes through | The tip box on the website, any amount | Google Play, $1, $5 or $10 |
+| The date of the first use | In the app's data, backups and sync | Also in Google's Block Store |
 
 Google Play does not allow an app to lead people to another way to pay, directly or through a link to a page that does. So the Play version never opens the website's home page, and it opens the privacy policy and the terms with `?from=play`, which leaves out their links to the rest of the site. Keep it that way when you add a link to the app.
 
@@ -17,6 +18,16 @@ A tip is a thank you. It unlocks nothing, and the app keeps nothing about it exc
 - The **Tip** button is at the top of each tab on a phone and in the sidebar on a wide screen. There is also a card on Profile.
 - A small card on Today asks for a tip. It first shows when someone opens the app at least a day after the first time (or after the update that brought tips), then at most once every 30 days, and never again after a tip. The app cannot see tips given on the website, so the card has an **I already did** button. `packages/app-shell/src/tips.ts` holds these rules.
 - In the Play version all of this stays hidden until Google Play offers at least one of the products below. The app can therefore be published before payments are approved.
+
+## The first use
+
+The app records since when someone has used it (DESIGN.md, "First use"). This version also hands that date, and nothing else, to Google's [Block Store](https://developer.android.com/identity/block-store) at every start, and asks for it back. The earliest date wins.
+
+- It survives uninstalling when Google backup is on (**Settings**, **Google**, **Backup**), and can come back on a new phone that is set up from a backup of the old one.
+- The copy in Google's cloud is made only when it is end-to-end encrypted, which needs a screen lock. Without one the date stays on the phone. The privacy policy and the Data safety answers rely on this, so keep it.
+- It fails without a message to the person when Google Play services is missing, and is tried again at the next start.
+
+To test it, install the app, open a profile, uninstall, install again and look at the `xp_awards` rows whose `source_key` starts with `first-use:`.
 
 ## Set up Google Play (once)
 
@@ -35,6 +46,8 @@ The store text, pictures and form answers are in [brand/google-play/listing.md](
    | `questline_tip_10` | $10 | Large tip |
 
    People see the price in their own currency, as Google sets it. A tip can be given again, because the app marks it as used right away. No new app version is needed when the products go live.
+
+**Symbols.** The bundle also holds the function names of the app's native library, so that crash reports in Play Console are readable. Only Play Console gets them; phones download the same small library as before. `scripts/check-symbols.sh` checks both in the release run. Google's own libraries for scanning and handwriting come without symbols.
 
 **Two keys.** The key in the GitHub secrets signs what you upload (the upload key). Google's key signs what people install. If the upload key is lost, Google can reset it, but the GitHub betas can then never be updated again. Keep a copy of the `.jks` file and its passwords outside this computer.
 

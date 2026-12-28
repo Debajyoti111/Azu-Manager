@@ -28,6 +28,9 @@ val keystoreProperties = Properties().apply {
 
 android {
     compileSdk = 36
+    // The one CI and the README install. Gradle strips the libraries with it; without a match it
+    // would package them with their symbols.
+    ndkVersion = "29.0.14206865"
     namespace = "com.azulul.azu"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
@@ -59,17 +62,15 @@ android {
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
-            packaging {
-                jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
-                jniLibs.keepDebugSymbols.add("*/armeabi-v7a/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86_64/*.so")
-            }
         }
         getByName("release") {
             signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                enable = true
+            }
+            // Function names for the crash reports in Play Console (scripts/android-play.mjs).
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
             }
             proguardFiles(
                 *fileTree(".") {
@@ -85,6 +86,14 @@ android {
     }
     buildFeatures {
         buildConfig = true
+    }
+}
+
+// Not in the debug block above: a build type has no `packaging` of its own, so it would set this for
+// release builds too, and they would keep their symbols.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) {
+        it.packaging.jniLibs.keepDebugSymbols.add("**/*.so")
     }
 }
 

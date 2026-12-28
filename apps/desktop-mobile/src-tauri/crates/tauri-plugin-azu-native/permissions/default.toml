@@ -1,5 +1,5 @@
 [default]
-description = "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting and tips."
+description = "Reminder window, pending events, the permission/settings screens, device info, text sharing, the sync QR scanner, reading handwriting, tips and the first use."
 permissions = [
   "allow-set-window",
   "allow-take-pending-events",
@@ -16,4 +16,6 @@ permissions = [
   "allow-read-handwriting",
   "allow-tip-list",
   "allow-tip-give",
+  "allow-recall-first-use",
+  "allow-keep-first-use",
 ]

@@ -131,6 +131,9 @@ jobs:
           AZU_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           AZU_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           AZU_GOOGLE_ANDROID_CLIENT_ID: 602712182425-61nmhe8th23sj7ttu8be50qdj0oto394.apps.googleusercontent.com
+      # Our library's symbols go to Play Console and never to a phone.
+      - name: Symbols in the bundle, not in the app
+        run: bash scripts/check-symbols.sh "$(find apps/desktop-mobile/src-tauri/gen/android/app/build/outputs/bundle -name '*.aab' | head -1)"
       - uses: actions/upload-artifact@v4
         with:
           name: google-play-bundle

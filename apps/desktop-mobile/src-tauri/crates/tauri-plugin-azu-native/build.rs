@@ -18,6 +18,8 @@ const COMMANDS: &[&str] = &[
     "tip_list",
     // Opens Google Play's own payment sheet; the person pays there or not.
     "tip_give",
+    "recall_first_use",
+    "keep_first_use",
 ];
 
 fn main() {

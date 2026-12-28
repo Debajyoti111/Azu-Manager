@@ -39,6 +39,8 @@ dependencies {
     implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
     // AuthorizationClient: Google Drive sync signs in through Play services (DESIGN.md §9.3).
     implementation("com.google.android.gms:play-services-auth:21.4.0")
+    // Keeps the first use through a reinstall in the Google Play build (docs/GOOGLE_PLAY.md).
+    implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
     // Tips in the Google Play build (docs/GOOGLE_PLAY.md).
     implementation("com.android.billingclient:billing:9.2.1")
     testImplementation("junit:junit:4.13.2")
