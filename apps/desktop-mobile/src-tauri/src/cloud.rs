@@ -507,6 +507,21 @@ mod provider {
     }
 }
 
+/// Play services' answer to a sign-in. A refusal must say why: it once looked the same as the
+/// person closing the window, and the app went back to its screen without a word.
+#[cfg(any(target_os = "android", test))]
+fn play_error(code: &str, detail: &str) -> CloudError {
+    match code {
+        "offline" => CloudError::Offline,
+        "timeout" => CloudError::Timeout,
+        "closed" => CloudError::Setup("Google sign-in was closed before it finished.".into()),
+        "refused" => CloudError::Setup(format!(
+            "Google did not accept this sign-in. Please send this to the developer: {detail}"
+        )),
+        _ => CloudError::Unauthorized,
+    }
+}
+
 #[cfg(target_os = "android")]
 mod provider {
     use super::*;
@@ -518,15 +533,6 @@ mod provider {
         option_env!("AZU_GOOGLE_ANDROID_CLIENT_ID").is_some_and(|id| !id.is_empty())
     }
 
-    fn token_error(code: &str) -> CloudError {
-        match code {
-            "offline" => CloudError::Offline,
-            "timeout" => CloudError::Timeout,
-            "cancelled" => CloudError::Cancelled,
-            _ => CloudError::Unauthorized,
-        }
-    }
-
     pub fn sign_in<R: Runtime>(
         app: &AppHandle<R>,
         hint: Option<&str>,
@@ -535,7 +541,7 @@ mod provider {
         let token = app
             .azu_native()
             .drive_token(true, hint)
-            .map_err(|code| token_error(&code))?;
+            .map_err(|(code, detail)| play_error(&code, &detail))?;
         cancel.check()?;
         Ok((None, token))
     }
@@ -558,7 +564,7 @@ mod provider {
             self.app
                 .azu_native()
                 .drive_token(false, Some(&self.label))
-                .map_err(|code| token_error(&code))
+                .map_err(|(code, detail)| play_error(&code, &detail))
         }
 
         fn rejected(&self, token: &str) {

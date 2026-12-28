@@ -35,7 +35,7 @@ The store text, pictures and form answers are in [brand/google-play/listing.md](
 
 1. In [Play Console](https://play.google.com/console), create the app. The first upload fixes the package name `com.azublaze.questline` for good.
 2. Push a version tag. The release run also makes `google-play-bundle`, an `.aab` file. To make only this file, open **Actions**, **Release**, **Run workflow**. Upload it to **Internal testing** and accept Play App Signing with a key made by Google.
-3. Google signs the Play version with its own key, so Google Drive sign-in needs one more Android OAuth client in Google Cloud, in the same project as the others: package `com.azublaze.questline`, with the SHA-1 of the **app signing key** shown in Play Console.
+3. Google signs the Play version with its own key, so Google Drive sign-in needs one more Android OAuth client in Google Cloud, in the same project as the others: package `com.azublaze.questline`, with the SHA-1 of the **app signing key** shown in Play Console. If the page also shows a post-quantum key, use the classical one. When Google refuses a sign-in, the app shows the SHA-1 it was really signed with: that is the one to register.
 4. Promote the same build to **Closed testing**. A new personal developer account needs at least 12 testers who stay opted in for [14 days in a row](https://support.google.com/googleplay/android-developer/answer/14151465) before it can apply for production.
 5. Tips need a payments profile that Google has verified. Once it is, create three **one-time products** and activate them. The ids must match exactly, and Google never lets you reuse or rename one:
 
