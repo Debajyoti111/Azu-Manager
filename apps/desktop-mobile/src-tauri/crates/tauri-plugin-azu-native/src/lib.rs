@@ -95,8 +95,13 @@ impl<R: Runtime> AzuNative<R> {
     }
     /// A short-lived Google access token for `drive.appdata` from Play services. With
     /// `interactive` it may show the account picker and consent; otherwise it fails when those
-    /// would be needed. The error is a code: offline, timeout, cancelled or unauthorized.
-    pub fn drive_token(&self, interactive: bool, account: Option<&str>) -> Result<String, String> {
+    /// would be needed. The error is a code (offline, timeout, closed, refused or unauthorized)
+    /// and, for refused, what Google said.
+    pub fn drive_token(
+        &self,
+        interactive: bool,
+        account: Option<&str>,
+    ) -> Result<String, (String, String)> {
         use tauri::plugin::mobile::PluginInvokeError;
         #[derive(Deserialize)]
         struct Granted {
@@ -116,11 +121,12 @@ impl<R: Runtime> AzuNative<R> {
         let wait = std::time::Duration::from_secs(if interactive { 300 } else { 15 });
         match rx.recv_timeout(wait) {
             Ok(Ok(granted)) => Ok(granted.token),
-            Ok(Err(PluginInvokeError::InvokeRejected(e))) => {
-                Err(e.code.unwrap_or_else(|| "unauthorized".into()))
-            }
-            Ok(Err(_)) => Err("unauthorized".into()),
-            Err(_) => Err("timeout".into()),
+            Ok(Err(PluginInvokeError::InvokeRejected(e))) => Err((
+                e.code.unwrap_or_else(|| "unauthorized".into()),
+                e.message.unwrap_or_default(),
+            )),
+            Ok(Err(_)) => Err(("unauthorized".into(), String::new())),
+            Err(_) => Err(("timeout".into(), String::new())),
         }
     }
     /// Drops a token Drive refused from Play services' cache.

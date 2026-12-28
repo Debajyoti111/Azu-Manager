@@ -141,6 +141,18 @@ fn errors_name_the_storage_in_use() {
     assert_eq!(e.message, "Sign in to Firebase again to keep syncing.");
 }
 
+/// The UI stays silent for `cancelled`, so a sign-in Google ended must never arrive as that.
+#[test]
+fn a_refused_google_sign_in_says_why() {
+    let e = CloudCmdError::from(play_error("refused", "code 10, com.example, SHA-1 AA:BB"));
+    assert_eq!(e.code, "setup");
+    assert!(e.message.contains("code 10, com.example, SHA-1 AA:BB"));
+    assert_ne!(
+        CloudCmdError::from(play_error("closed", "")).code,
+        "cancelled"
+    );
+}
+
 /// A new profile has nothing linked, and the webview must not see an account field at all:
 /// an empty one once read as "signed in".
 #[test]

@@ -499,6 +499,7 @@ textarea.azu-input {
 }
 .azu-error {
   color: var(--azu-danger);
+  overflow-wrap: anywhere;
 }
 
 .azu-toast-slot {

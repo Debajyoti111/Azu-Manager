@@ -6,6 +6,7 @@ import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -35,6 +36,7 @@ import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import java.io.FileNotFoundException
+import java.security.MessageDigest
 import org.json.JSONArray
 
 private const val NOTIFICATIONS = "notifications"
@@ -521,16 +523,17 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
           else -> invoke.reject("sign-in is needed", "unauthorized")
         }
       }
-      .addOnFailureListener { e -> rejectAuth(invoke, e) }
+      .addOnFailureListener { e -> rejectAuth(invoke, e, interactive) }
   }
 
   @ActivityCallback
   private fun driveTokenResult(invoke: Invoke, result: ActivityResult) {
-    if (result.resultCode != Activity.RESULT_OK) return invoke.reject("sign-in was cancelled", "cancelled")
+    // Google also answers "cancelled" when it refuses this app, with the reason in the data.
+    if (result.data == null) return invoke.reject("sign-in was closed", "closed")
     try {
       resolveToken(invoke, Identity.getAuthorizationClient(activity).getAuthorizationResultFromIntent(result.data))
     } catch (e: ApiException) {
-      rejectAuth(invoke, e)
+      rejectAuth(invoke, e, interactive = true)
     }
   }
 
@@ -544,15 +547,35 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  private fun rejectAuth(invoke: Invoke, e: Exception) {
+  private fun rejectAuth(invoke: Invoke, e: Exception, interactive: Boolean) {
     val code = when ((e as? ApiException)?.statusCode) {
       CommonStatusCodes.NETWORK_ERROR -> "offline"
       CommonStatusCodes.TIMEOUT -> "timeout"
-      CommonStatusCodes.CANCELED -> "cancelled"
-      else -> "unauthorized"
+      CommonStatusCodes.CANCELED -> if (closedByPerson(e)) "closed" else "refused"
+      CommonStatusCodes.SIGN_IN_REQUIRED, CommonStatusCodes.RESOLUTION_REQUIRED -> "unauthorized"
+      // A background sync asks the person to sign in again; that attempt then says more.
+      else -> if (interactive) "refused" else "unauthorized"
     }
-    invoke.reject("Google sign-in failed", code)
+    if (code != "refused") return invoke.reject("Google sign-in failed", code)
+    val status = (e as? ApiException)?.statusCode?.toString() ?: e.javaClass.simpleName
+    invoke.reject(listOfNotNull("code $status", reasonOf(e), ctx.packageName, signingSha1()).joinToString(", "), code)
   }
+
+  /** Play services uses one status for both and tells them apart only in the text. */
+  private fun closedByPerson(e: Exception): Boolean =
+    reasonOf(e)?.contains("cancelled by user", ignoreCase = true) ?: true
+
+  private fun reasonOf(e: Exception): String? = (e as? ApiException)?.status?.statusMessage?.takeIf { it.isNotBlank() }
+
+  /**
+   * The fingerprint Google checks against the OAuth clients. Google Play signs with its own key,
+   * so only the installed app can say which one it is. It is public, not a secret.
+   */
+  private fun signingSha1(): String? = runCatching {
+    val info = ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+    val cert = info.signingInfo!!.apkContentsSigners.first().toByteArray()
+    "SHA-1 " + MessageDigest.getInstance("SHA-1").digest(cert).joinToString(":") { "%02X".format(it) }
+  }.getOrNull()
 
   /** Drops a token Drive refused from Play services' cache, so the next one is new. */
   @Command
