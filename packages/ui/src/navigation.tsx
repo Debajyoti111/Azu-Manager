@@ -15,7 +15,8 @@ export type Tab = 'today' | 'habits' | 'projects' | 'logs' | 'profile';
 /** Things that open above a tab. The system back gesture closes the top one first (§11.2). */
 export type Overlay =
   | { readonly kind: 'inbox' }
-  | { readonly kind: 'progress' }
+  /** `at` scrolls to the online sync section. */
+  | { readonly kind: 'progress'; readonly at?: 'sync' }
   | { readonly kind: 'project'; readonly projectId: EntityId }
   | {
       readonly kind: 'quickAdd';
@@ -50,6 +51,8 @@ export type Overlay =
   | { readonly kind: 'levels' }
   | { readonly kind: 'looks' }
   | { readonly kind: 'tip' }
+  /** The first-time tour of Today. */
+  | { readonly kind: 'tour' }
   /** What the levels above `from`, up to `to`, unlocked. `also` is what came with it. */
   | {
       readonly kind: 'unlock';

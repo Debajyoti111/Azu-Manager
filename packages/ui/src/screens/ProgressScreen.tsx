@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { XP } from '@azu/core';
 import type { ProfilePatch } from '../api.js';
 import { nicknameProblem, passwordProblem } from '../account-rules.js';
@@ -28,14 +28,21 @@ import { TipCard } from '../tips/tips.js';
 export function ProgressScreen({
   version,
   asTab = false,
+  at,
 }: {
   readonly version: string;
+  readonly at?: 'sync' | undefined;
   readonly asTab?: boolean;
 }) {
   const nav = useNav();
   const avatar = useAvatar();
   const data = useData((a) => a.stats(), 'stats');
   const history = useData((a) => a.xpHistory(), 'xpHistory');
+  // Once what loads above it has its size, or the section would move away again.
+  const settled = data.state !== 'loading' && history.state !== 'loading';
+  useEffect(() => {
+    if (at && settled) document.getElementById('azu-cloud')?.scrollIntoView({ block: 'start' });
+  }, [at, settled]);
   const frame = (children: ReactNode) =>
     asTab ? (
       <>

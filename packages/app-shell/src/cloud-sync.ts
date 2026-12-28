@@ -104,6 +104,8 @@ export interface CloudWire {
   checkKey(secret: string): Promise<boolean>;
   dismissKeyNotice(): Promise<void>;
   disconnect(): Promise<void>;
+  /** Deletes the profile's data in Google Drive, then forgets the sign-in and keys here. */
+  deleteData(confirm: string, password: string | null): Promise<void>;
 }
 
 export interface CloudConnected {
@@ -918,6 +920,22 @@ export function createCloudSync(deps: {
       } catch (e) {
         return failure(e);
       }
+    },
+    deleteData(confirm, password) {
+      stopTimer();
+      // Behind a running exchange, so nothing of it lands after the delete.
+      return exclusive(async (): Promise<AccountResult> => {
+        try {
+          await wire.deleteData(confirm, password);
+          pulled = null;
+          left = null;
+          await refresh();
+          return { ok: true };
+        } catch (e) {
+          await refresh().catch(() => undefined);
+          return failure(e);
+        }
+      });
     },
   };
 }

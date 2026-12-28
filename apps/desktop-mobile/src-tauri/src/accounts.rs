@@ -1195,9 +1195,8 @@ pub(crate) fn sync_identity<R: Runtime>(
     Ok((a.profile_id.clone(), a.username.clone()))
 }
 
-/// The open profile's password, before assistant access is turned on or widened. A profile
-/// without a password has nothing to ask.
-#[cfg(windows)]
+/// The open profile's password, before assistant access is turned on or widened, or online
+/// data is deleted. A profile without a password has nothing to ask.
 pub(crate) fn confirm_password<R: Runtime>(
     app: &AppHandle<R>,
     password: Option<&str>,

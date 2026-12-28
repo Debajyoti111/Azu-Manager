@@ -363,6 +363,19 @@ fn replacing_makes_a_new_data_key_under_the_typed_sync_key() {
     assert_eq!(other.check(&store).unwrap_err().code, "replaced");
 }
 
+#[test]
+fn a_device_whose_online_copy_was_deleted_stops_before_it_uploads() {
+    let store = MemoryStore::default();
+    let mut other = Device::first(&store, &key());
+    // A batch that was on its way when the copy was deleted does not bring it back.
+    with(&store, |s| s.wipe()).unwrap();
+    with(&store, |s| s.push(&other.key, PC, 1, b"late")).unwrap();
+    let e = other.check(&store).unwrap_err();
+    assert_eq!(e.code, "replaced");
+    assert!(e.message.contains("was deleted"), "{}", e.message);
+    assert_eq!(store.len(), 1);
+}
+
 /// What `cloud_replace_exposed` does: decide, keep it on this device, then carry it out.
 fn start_rotation(store: &MemoryStore, d: &mut Device, sync_key: &str) {
     let (key_id, key, rotation) =

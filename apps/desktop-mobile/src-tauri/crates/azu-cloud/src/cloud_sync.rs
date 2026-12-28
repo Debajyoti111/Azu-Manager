@@ -18,6 +18,7 @@ const MAX_DEVICES: usize = 64;
 const PAGE: usize = 16;
 const MAX_KEYSLOTS_PER_DEVICE: usize = 16;
 const MAX_PROFILES: usize = 16;
+const DELETE_PASSES: usize = 8;
 
 /// Ops sequence numbers start here; a device's blobs are contiguous from it.
 pub const FIRST_SEQ: u64 = 1;
@@ -399,6 +400,23 @@ impl<S: CloudStore + ?Sized> Session<'_, S> {
     /// [`Self::wipe`], leaving the notice that the profile moved away from this store.
     pub fn wipe_but_moved(&self) -> Result<(), CloudError> {
         self.wipe_all(false)
+    }
+
+    /// Deletes everything the app keeps for the profile in a storage it manages. Goes round
+    /// until a pass finds nothing, because another device may have been uploading a batch
+    /// when its key slot went. Safe to repeat after a failure.
+    pub fn delete_profile(&self) -> Result<(), CloudError> {
+        for _ in 0..DELETE_PASSES {
+            let deleted = self.retry.run(self.cancel, || {
+                self.store.delete_profile(self.profile_id, self.cancel)
+            })?;
+            if deleted == 0 {
+                return Ok(());
+            }
+        }
+        Err(CloudError::Setup(
+            "Another device is still uploading. Close Questline there, then delete again.".into(),
+        ))
     }
 
     fn wipe_all(&self, moved_too: bool) -> Result<(), CloudError> {

@@ -81,6 +81,13 @@ fn another_storage_is_only_a_candidate_while_one_is_in_use() {
 }
 
 #[test]
+fn only_google_drive_data_can_be_deleted_from_the_app() {
+    assert!(require_drive(&remote(None, "me")).is_ok());
+    let e = require_drive(&remote(Some(supabase()), "me")).unwrap_err();
+    assert_eq!(e.code, "unsupported");
+}
+
+#[test]
 fn a_linked_device_finishes_at_the_storage_the_link_names() {
     let tmp = tempfile::tempdir().unwrap();
     let f = files(tmp.path());

@@ -37,6 +37,8 @@ describe('first run and tester report', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Allow notifications' }));
     await screen.findByText('Notifications are on.');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    // The tour that follows has its own tests.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
 
     fireEvent.click(
       await screen.findByRole('button', { name: 'Mark Drink a glass of water done' }),

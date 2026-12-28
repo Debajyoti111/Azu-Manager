@@ -67,6 +67,7 @@ export function AccountMenu({
   return (
     <div
       ref={root}
+      data-tour="me"
       className={`azu-menu-anchor is-${placement}`}
       onKeyDown={(e) => {
         if (!open) return;

@@ -33,4 +33,5 @@ export const tauriCloud: CloudWire = {
   checkKey: (secret) => invoke<boolean>('cloud_check_key', { secret }),
   dismissKeyNotice: () => invoke('cloud_dismiss_key_notice'),
   disconnect: () => invoke('cloud_disconnect'),
+  deleteData: (confirm, password) => invoke('cloud_delete_data', { confirm, password }),
 };

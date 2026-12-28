@@ -68,6 +68,10 @@ Connect the second storage while the first is in use. The app asks **Move to ...
 - The old data stays where it was. Delete it there yourself if you want.
 - Your other devices stay on the old storage until you connect each to the new one. Updated apps show that the profile moved.
 
+## Deleting your data
+
+You manage the data in your own Supabase or Firebase project completely. Questline has no delete button for it: remove the rows, or the whole project, in Supabase or Firebase yourself. **Delete online data** in Settings is for Google Drive only.
+
 ## Problems
 
 | Message mentions | Do this |

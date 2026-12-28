@@ -10,6 +10,7 @@ import type {
   SyncCounts,
 } from '../api.js';
 import { useApp } from '../context.js';
+import { DeleteDialog } from '../components/DeleteDialog.js';
 import { PasswordFirst } from './PasswordFirst.js';
 import { pendingText, providerName, useCloudView } from './cloud-view.js';
 import { MovePanel } from './MovePanel.js';
@@ -57,6 +58,7 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const live = useRef(true);
   useEffect(() => {
@@ -234,7 +236,9 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
 
       {step.kind === 'idle' && view.state === 'setup' && !switchingTo && (
         <>
-          <p className="azu-lead">One more step to start syncing.</p>
+          <p className="azu-lead">
+            You are signed in, but sync is not on yet. Finish the setup to turn it on.
+          </p>
           <p className="azu-muted azu-cloud-account">Signed in as {view.account}</p>
           {blocked ? (
             <PasswordFirst why="Set a password for this profile first. Then finish the setup here." />
@@ -373,9 +377,60 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
                 <p className="azu-muted">Set up the new storage under Developer options.</p>
               )}
               {disconnect}
+              {provider === 'drive' ? (
+                <div className="azu-danger-zone">
+                  <h3 className="azu-subtitle">Delete online data</h3>
+                  <p className="azu-muted">
+                    Deletes what Questline keeps for this profile in your Google Drive. What is on
+                    this device stays.
+                  </p>
+                  <button
+                    type="button"
+                    className="azu-outline-button azu-outline-danger"
+                    disabled={view.syncing}
+                    onClick={() => {
+                      setDeleting(true);
+                    }}
+                  >
+                    Delete online data
+                  </button>
+                  <OwnProjectNote />
+                </div>
+              ) : (
+                <OwnProjectNote name={where} />
+              )}
             </>,
           )}
         </>
+      )}
+
+      {deleting && (
+        <DeleteDialog
+          title="Delete your data in Google Drive?"
+          message={
+            <>
+              This deletes the online copy of this profile: tasks, habits, projects, notes and
+              files. It can not be undone. Everything on this device stays, and sync is turned off
+              here. Your other devices keep their own data and stop syncing too.
+            </>
+          }
+          action="Delete online data"
+          run={cloud.deleteData.bind(cloud)}
+          onDeleted={() => {
+            refresh();
+            if (!live.current) return;
+            setDeleting(false);
+            // The section gets much shorter, and the message would be left off the screen.
+            document.getElementById('azu-cloud')?.scrollIntoView({ block: 'start' });
+            go({ kind: 'idle' });
+            setMessage(
+              'Your data in Google Drive is deleted and sync is off. Everything on this device is still here.',
+            );
+          }}
+          onClose={() => {
+            setDeleting(false);
+          }}
+        />
       )}
 
       {step.kind === 'signing' && (
@@ -568,6 +623,17 @@ function CloudPanel({ cloud }: { readonly cloud: CloudSyncApi }) {
         </p>
       )}
     </section>
+  );
+}
+
+/** Who looks after data in the person's own project: they do, deleting included. */
+export function OwnProjectNote({ name }: { readonly name?: string }) {
+  return (
+    <p className="azu-muted">
+      {name
+        ? `The data in your ${name} project is managed completely by you. Questline does not delete it: to remove it, delete it in ${name} yourself.`
+        : 'Data in your own Supabase or Firebase project is not touched. You manage it completely, and delete it there yourself.'}
+    </p>
   );
 }
 

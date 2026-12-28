@@ -156,6 +156,7 @@ export function TodayScreen() {
     return (
       <TaskRow
         key={item.task.id}
+        tour={item === next}
         title={item.task.title}
         detail={project ?? (item.task.schedule.kind === 'recurring' ? 'Habit' : undefined)}
         time={item.startTime ?? undefined}
@@ -226,7 +227,7 @@ export function TodayScreen() {
         />
         <CloudNotice />
         {isToday && <TipReminder />}
-        <div className="azu-rail-wrap">
+        <div className="azu-rail-wrap" data-tour="days">
           {!isToday && (
             <button
               type="button"

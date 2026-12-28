@@ -3,6 +3,7 @@ import type { CloudProject, CloudSyncApi, CloudView } from '../api.js';
 import { useConfirm } from '../components/Confirm.js';
 import { useApp } from '../context.js';
 import { providerName, useCloudView } from './cloud-view.js';
+import { OwnProjectNote } from './CloudSection.js';
 import { PasswordFirst } from './PasswordFirst.js';
 import {
   fromFirebaseConfig,
@@ -200,6 +201,7 @@ function ProjectForm({ cloud, view }: { readonly cloud: CloudSyncApi; readonly v
         Sync through your own Supabase or Firebase project instead of Google Drive. Your data is
         encrypted before it leaves. Only one storage is used at a time.
       </p>
+      <OwnProjectNote name={name} />
       <p className="azu-lead">{inUse(view)}</p>
       {!api.profile().hasPassword ? (
         <PasswordFirst why="Set a password for this profile first." />

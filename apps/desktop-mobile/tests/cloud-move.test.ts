@@ -101,6 +101,7 @@ function world() {
         return { othersTold: true };
       }),
     cancel: () => Promise.resolve(),
+    deleteData: () => Promise.reject(new Error('not used')),
     lookup: () => Promise.resolve(false),
     newSyncKey: () => Promise.resolve('SU-X'),
     unlock: (_secret, isNext = false, password) =>

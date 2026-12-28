@@ -237,6 +237,7 @@ pub fn run() {
             cloud::cloud_backup_local,
             cloud::cloud_push,
             cloud::cloud_disconnect,
+            cloud::cloud_delete_data,
             files::open_link,
             files::save_attachment,
             files::spike_save_document,

@@ -409,6 +409,12 @@ export interface CloudSyncApi {
   dismissNote(): void;
   addDeviceCode(password: string): Promise<ValueResult<CloudDeviceCode>>;
   disconnect(): Promise<AccountResult>;
+  /**
+   * Deletes this profile's data from Google Drive and disconnects; this device's data stays.
+   * Needs the word DELETE and, on a locked profile, its password. Refused for a project of the
+   * person's own, whose data only they manage.
+   */
+  deleteData(confirm: string, password: string | null): Promise<AccountResult>;
 
   // ---- a project of one's own ----
   setupText(): Promise<ValueResult<{ readonly sql: string; readonly rules: string }>>;
@@ -703,6 +709,8 @@ export interface AzuApi {
   /** First run on this device with nothing created yet (§11.1 item 8). */
   onboardingNeeded(): Promise<boolean>;
   finishOnboarding(): void;
+  /** True once per profile, after its first run: the caller then shows the first-time tour. */
+  takeTour(): boolean;
   /** A UI preference on this device; not synced. */
   theme(): ThemePref;
   setTheme(t: ThemePref): void;

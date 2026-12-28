@@ -1761,6 +1761,45 @@ pub async fn cloud_disconnect<R: Runtime>(app: AppHandle<R>) -> Result<(), Cloud
     .map_err(internal)?
 }
 
+/// Deletes this profile's data from Google Drive, then forgets the sign-in here, so nothing
+/// is uploaded again. The data on this device stays. Other devices find no key slot at their
+/// next exchange and stop. Other profiles in the same Google account are left alone.
+#[tauri::command]
+pub async fn cloud_delete_data<R: Runtime>(
+    app: AppHandle<R>,
+    confirm: String,
+    password: Option<String>,
+) -> Result<(), CloudCmdError> {
+    let password = password.map(Zeroizing::new);
+    operation(app, false, move |ctx| {
+        if confirm != "DELETE" {
+            return Err(CloudCmdError::new("invalid", "Type DELETE to confirm."));
+        }
+        accounts::confirm_password(ctx.app, password.as_ref().map(|p| p.as_str()))?;
+        require_drive(&ctx.remote(false)?)?;
+        let k = ctx.key(false)?;
+        let store = ctx.store(false)?;
+        ctx.session(&*store, &k.profile_id).delete_profile()?;
+        *ctx.state() = Inner {
+            account_id: ctx.p.account_id.clone(),
+            ..Inner::default()
+        };
+        ctx.files().forget()
+    })
+    .await
+}
+
+/// A Supabase or Firebase project belongs to the person, who may keep other things in it.
+fn require_drive(remote: &Remote) -> Result<(), CloudCmdError> {
+    if remote.project.is_some() {
+        return Err(CloudCmdError::new(
+            "unsupported",
+            "You manage the data in your own {remote} project. Delete it there.",
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 #[path = "cloud/command_tests.rs"]
 mod tests;
