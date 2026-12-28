@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ThemeMode, ThemePref, UiStyle } from '../api.js';
+import { StylePicker } from '../components/StylePicker.js';
 import { useApp } from '../context.js';
 
 const MODES: readonly { mode: ThemeMode; label: string }[] = [
@@ -20,11 +21,6 @@ const isDark = (t: ThemePref): boolean =>
   (t.mode === 'system' &&
     typeof matchMedia === 'function' &&
     matchMedia('(prefers-color-scheme: dark)').matches);
-
-const STYLES: readonly { style: UiStyle; label: string }[] = [
-  { style: 'neon', label: 'Neon' },
-  { style: 'minimal', label: 'Minimal' },
-];
 
 /** Puts the account's look on <html>; Neon is the stylesheet's default. */
 export function applyStyle(style: UiStyle): void {
@@ -69,21 +65,13 @@ export function AppearanceSection() {
         Appearance
       </h2>
       <div className="azu-form">
-        <div className="azu-segmented" role="group" aria-label="Style">
-          {STYLES.map((s) => (
-            <button
-              key={s.style}
-              type="button"
-              aria-pressed={style === s.style}
-              onClick={() => {
-                applyStyle(s.style);
-                void api.updateProfile({ style: s.style }).then(refresh);
-              }}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
+        <StylePicker
+          value={style}
+          onPick={(next) => {
+            applyStyle(next);
+            void api.updateProfile({ style: next }).then(refresh);
+          }}
+        />
         <div className="azu-segmented" role="group" aria-label="Theme">
           {MODES.map(({ mode, label }) => (
             <button

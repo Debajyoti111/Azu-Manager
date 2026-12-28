@@ -28,7 +28,7 @@ export function ProjectsScreen() {
         {data.data.length === 0 ? (
           <Empty icon="projects" title="Start a project">
             <p className="azu-muted">
-              Its tasks, milestones, logs, files and links, all in one place.
+              For something with more than a few tasks: a trip, an exam, a move.
             </p>
             <button
               type="button"
@@ -69,14 +69,22 @@ function ProjectCard({ view }: { readonly view: ProjectView }) {
         nav.open({ kind: 'project', projectId: project.id });
       }}
     >
-      <Cover id={project.id} thumb={view.coverThumb} />
+      <Cover id={project.id} title={project.title} thumb={view.coverThumb} />
       <span className="azu-project-head">
         <span className="azu-project-name">{project.title}</span>
         <strong className="azu-project-share">
-          {Math.round(view.progress * 100)}%<span className="azu-sr"> done</span>
+          {Math.round(view.progress * 100)}%
+          <small>
+            {' '}
+            of tasks<span className="azu-sr"> done</span>
+          </small>
         </strong>
       </span>
-      <span className="azu-trail" aria-hidden="true" style={{ '--at': share } as CSSProperties}>
+      <span
+        className="azu-trail"
+        aria-hidden="true"
+        style={{ '--at': share, '--done': view.progress } as CSSProperties}
+      >
         <span className="azu-trail-lit" />
         {milestones.map((m, i) => (
           <span

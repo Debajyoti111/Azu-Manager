@@ -83,8 +83,7 @@ export function BackupSection() {
       </h2>
       <p>{lastBackupText(daysSince(status?.lastBackupUtc ?? null, now()))}</p>
       <p className="azu-muted">
-        Your data lives only on this device. A backup file is the copy that survives a lost or reset
-        device.
+        A backup file is a copy you can restore from after a lost or reset device.
       </p>
       <div className="azu-form">
         <button
@@ -104,7 +103,7 @@ export function BackupSection() {
             disabled={busy}
             onClick={act('Choosing a folder', async () =>
               (await backups.pickFolder?.())
-                ? 'Questline will save a backup there every day you make changes.'
+                ? 'Questline saves a backup there once a day, when you open it.'
                 : null,
             )}
           >

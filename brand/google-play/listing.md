@@ -7,7 +7,7 @@ Text and pictures for the store page, and suggested answers for the forms in Pla
 | Field | Value |
 | :--- | :--- |
 | App name (30 at most) | Questline |
-| Short description (80 at most) | Plan tasks, habits, projects and notes. Earn XP as you get things done. |
+| Short description (80 at most) | Planner for tasks, habits, projects and notes. You get XP for finishing them. |
 | App or game | App |
 | Category | Productivity |
 | Website | https://questline.azublazestudios.com/ |
@@ -17,37 +17,25 @@ Text and pictures for the store page, and suggested answers for the forms in Pla
 ### Full description (4,000 at most)
 
 ```text
-Questline puts your tasks, habits, projects and notes on one line. Finish something and the line lights up, you earn XP, and tomorrow is easier to start.
+Questline is a planner for Android and Windows. Your tasks and habits for today are in one list, in the order they happen. Tick one off and you get XP for it.
 
-YOUR DAY ON ONE LINE
-See today's tasks and habits in order. Tick them off one by one and follow your progress through the day.
+Habits can have days off. If you run on Monday, Wednesday and Friday, skipping Tuesday doesn't break your streak.
 
-HABITS THAT ALLOW DAYS OFF
-Choose the days that count. A planned day off does not break your streak.
+Anything too big for one task can be a project. Projects have a board (To do, Doing, Done) and milestones, and you can attach files, links and notes.
 
-PROJECTS IN ONE PLACE
-Each project keeps its board, milestones, files, links and logs together.
+There are notes and diaries too. You can type, or write with a pen or a finger. The Android app can turn handwriting into text.
 
-NOTES, DIARIES AND LOGS
-Write by typing or by hand with a pen or finger. Add pictures and links. Keep a diary next to your plans.
+You can earn up to 100 XP a day, and there are 70 levels. Levels unlock avatars and picture frames, 36 in all, and the late ones are animated. If you do two habits and clear your list every day, you'll reach level 70 in about five months.
 
-LEVELS AND XP
-Finished tasks and habits give you XP and raise your level, up to 70. Along the way you unlock 22 avatars and 14 picture frames, and the ones from level 42 on are animated. Two habits a day and a cleared list take you to the top in about five months.
+You can set a reminder for any time. Reminders still work after the phone restarts.
 
-REMINDERS
-Set a reminder for the exact time you need it. Reminders come back after your phone restarts.
+You don't need an account. Questline saves your tasks on your phone and works offline. To use it on a phone and a PC, sync them over your Wi-Fi, or through your Google Drive with encryption. If you run a Supabase or Firebase project, that works as well. You can also save everything to a backup file.
 
-YOUR DATA STAYS YOURS
-There is no Questline account and no sign-up. Pick a name and start. What you write is stored on your device, and the app works offline. There are no ads.
+There are five styles to pick from, each light or dark. You can use your own photo, and you can keep separate profiles, say for work and home.
 
-MOVE BETWEEN DEVICES
-Sync your phone and your Windows PC directly over your own Wi-Fi, or turn on encrypted online sync through your own Google Drive, Supabase or Firebase. You can also save a backup file and restore it anywhere.
+The app is free and has no ads. There's a tip button if you want to support it. Tips don't unlock anything.
 
-MAKE IT YOURS
-Use your own photo or an avatar you earned, pick the Neon or the Minimal style, light or dark, and keep separate profiles for work and home. Handwriting can be turned into text on your phone.
-
-COMPLETELY FREE
-Everything is included: as many projects, diaries and profiles as you like, and nothing to unlock with money. If you enjoy the app you can leave a tip. A tip is a thank you and unlocks nothing.
+One person makes Questline. If something breaks or annoys you, write to the contact address on this page.
 ```
 
 ## Pictures

@@ -1,0 +1,336 @@
+/* What Handheld, The Line and Squared Paper share: square corners, no glow or shadow, and boxes
+   only around things that can be picked up. A list is a list, not a stack of cards. */
+/* As specific as the dark rules of azu.css, which set the glow. */
+:root:is([data-style='handheld'], [data-style='line'], [data-style='paper']) {
+  --azu-hue-share: 100%;
+  --azu-radius: 0;
+  --azu-radius-lg: 0;
+  --azu-cut: none;
+  --azu-cut-sm: none;
+  --azu-cut-lg: none;
+  --azu-glow: transparent;
+  --azu-glow-2: transparent;
+  --azu-shadow-sm: none;
+  --azu-shadow-lg: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-app::before {
+  content: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(
+    .azu-badge,
+    .azu-chip,
+    .azu-progress,
+    .azu-progress-fill,
+    .azu-rail-bar,
+    .azu-level-chip,
+    .azu-text-button,
+    .azu-segmented
+  ),
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-tab-glow::before {
+  border-radius: 0;
+}
+
+/* Today: the count is one line of marks. The level is in the header. */
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-day-hero {
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.25rem;
+  padding: 0.25rem 0;
+  background: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-day-hero > .azu-dial,
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-day-hero-text
+  > :is(.azu-day-hero-xp, .azu-progress, .azu-day-hero-daily) {
+  display: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-day-hero-text {
+  flex: 0 1 auto;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-hero-line {
+  color: var(--azu-muted);
+  font-size: 1rem;
+  font-weight: 400;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-hero-line em {
+  color: inherit;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-day-marks {
+  flex: 1 1 11rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-day-marks strong {
+  margin-left: 0.375rem;
+  font-family: var(--azu-font-display);
+  font-size: 1.375rem;
+  line-height: 1;
+}
+@media (min-width: 960px) {
+  :is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-day-hero {
+    align-items: stretch;
+    gap: 0.75rem;
+    padding: 0;
+  }
+  :is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-day-marks {
+    flex: none;
+  }
+  :is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+    .azu-day-hero-text
+    > .azu-hero-line {
+    text-align: left;
+  }
+  /* There is room for the level here. */
+  :is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+    .azu-day-hero-text
+    > .azu-day-hero-xp {
+    display: flex;
+  }
+  :is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+    .azu-day-hero-text
+    > :is(.azu-progress, .azu-day-hero-daily) {
+    display: block;
+  }
+}
+
+/* Filters are words in a row; the chosen one is underlined. */
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-lens {
+  padding-bottom: 0.25rem;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-lens-row {
+  gap: 1.125rem;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-lens-row, .azu-map-jumps)
+  .azu-chip {
+  padding: 0 0.125rem;
+  background: none;
+  color: var(--azu-muted);
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-lens-row, .azu-map-jumps)
+  .azu-chip[aria-pressed='true'] {
+  background: none;
+  box-shadow: inset 0 -4px var(--azu-accent);
+  color: var(--azu-text);
+  font-weight: 700;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-chip-dot {
+  border-radius: 0;
+}
+
+/* Rows */
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-quest {
+  padding: 0;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-quest
+  :is(.azu-row-body, .azu-row-body:hover) {
+  gap: 0.125rem 0.75rem;
+  padding: 0.3125rem 0.5rem 0.3125rem 0.375rem;
+  background: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-group {
+  margin-bottom: 1rem;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-row-title {
+  line-height: 1.25;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .is-done .azu-row-title {
+  color: var(--azu-muted);
+}
+/* The mark on the row says it; the words stay for screen readers. */
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-row-next {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Projects, habits and notes: ruled off from each other instead of boxed. */
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-card-grid {
+  gap: 0 2rem;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-habit .azu-card, .azu-project, .azu-project:hover, .azu-habit .azu-card:hover) {
+  background: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-habit, .azu-card-item) {
+  border-top: 2px solid var(--azu-line);
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-habit .azu-card {
+  gap: 0.625rem;
+  padding: 0.875rem 0 1rem;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-habit-check {
+  top: 0.75rem;
+  right: 0;
+  width: 3rem;
+  height: 3rem;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-project {
+  padding: 0.875rem 0;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-project > .is-letter {
+  display: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-project-head, .azu-project-foot) {
+  padding: 0;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-project-share {
+  color: inherit;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-trail {
+  margin: 0.875rem 0.375rem 0.75rem;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-diamond, .azu-trail-stop, .azu-row-dot),
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-road-gem::before {
+  transform: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-road-stop.is-now
+  .azu-road-gem::before {
+  transform: scale(1.2);
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-road, .azu-road:hover) {
+  background: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-road.is-straight
+  .azu-road-map {
+  min-height: 7.5rem;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-parts
+  button[aria-selected='true'] {
+  color: var(--azu-text);
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-parts button::after {
+  height: 4px;
+}
+
+/* Bars */
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-tab-glow {
+  display: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-tab[aria-current] {
+  color: var(--azu-text);
+  font-weight: 700;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-fab {
+  background: var(--azu-accent);
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-segmented
+  button[aria-pressed='true'],
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-day[aria-pressed='true'] {
+  background: var(--azu-accent);
+  color: var(--azu-on-accent);
+}
+@media (max-width: 599.98px), (max-width: 839.98px) and (max-height: 479.98px) {
+  :is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-tabs .azu-fab {
+    width: 3.25rem;
+    height: 3rem;
+    margin: 0 auto 0.125rem;
+  }
+}
+
+/* Diaries: a plain cover with a spine, no page edges. */
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-book-cover {
+  border-radius: 0;
+  box-shadow: none;
+}
+@media (hover: hover) {
+  :is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-book:hover {
+    transform: none;
+  }
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-tab, .azu-tab[aria-current='page'], .azu-habit-check) {
+  border-radius: 0;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-habit-check:not([aria-pressed='true']) {
+  box-shadow: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-road-head {
+  padding: 0;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-spread {
+  box-shadow: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-pager-place
+  input::-webkit-slider-thumb {
+  transform: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-settings
+  > .azu-group
+  > .azu-group-title::before {
+  content: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--azu-accent) 88%, var(--azu-surface));
+  box-shadow: none;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(
+    .azu-row,
+    .azu-card,
+    .azu-link-row,
+    .azu-account,
+    .azu-outline-button,
+    .azu-avatar-choice
+  ):hover {
+  box-shadow: none;
+}
+/* The ring sits inside the button, where the text colour can be the button's own. */
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(
+    .azu-button,
+    .azu-segmented button[aria-pressed='true'],
+    .azu-day[aria-pressed='true']
+  ):focus-visible {
+  outline-color: currentcolor;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-onb-icon, .azu-tour-light, .azu-tour-card) {
+  border-radius: 0;
+}
+/* The drawing on empty screens: straight pieces and square stops. */
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-path path {
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  :is(.azu-path-rest, .azu-path-lit) {
+  d: path('M16 118L64 118L112 78L160 78L214 44');
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper']) .azu-path-node {
+  d: path('M4 106h24v24h-24z');
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-path-node
+  ~ .azu-path-node {
+  d: path('M100 66h24v24h-24z');
+}
+:is([data-style='handheld'], [data-style='line']) .azu-page-add > .azu-fab {
+  box-shadow: 0 0 0 4px var(--azu-surface);
+}
+:is([data-style='handheld'], [data-style='line'], [data-style='paper'])
+  .azu-pick.is-done
+  .azu-row-title {
+  color: var(--azu-text);
+}

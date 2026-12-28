@@ -11,8 +11,8 @@ interface Stop {
 const STOPS: readonly Stop[] = [
   {
     target: 'task',
-    title: 'Your quest for today',
-    text: 'Tap the box on the left when it is done. You earn XP and level up.',
+    title: 'A task',
+    text: 'Tap the box when it’s done. That gives you XP.',
   },
   {
     target: 'days',
@@ -21,23 +21,23 @@ const STOPS: readonly Stop[] = [
   },
   {
     target: 'add',
-    title: 'Add something new',
+    title: 'Add',
     text: 'A name is enough. On another page, this button adds what belongs there.',
   },
   {
     target: 'habits',
     title: 'Habits',
-    text: 'Things you repeat, and how well each one is going.',
+    text: 'Things you do every day or on fixed days.',
   },
   {
     target: 'projects',
     title: 'Projects',
-    text: 'Bigger goals, with their tasks, milestones and files together.',
+    text: 'For anything that takes more than one task.',
   },
   {
     target: 'logs',
     title: 'Logs',
-    text: 'Your notes and diaries. Write, draw or add pictures.',
+    text: 'Notes and diaries. You can write by hand too.',
   },
   {
     target: 'me',

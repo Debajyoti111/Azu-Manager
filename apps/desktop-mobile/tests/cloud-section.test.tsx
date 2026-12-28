@@ -414,7 +414,7 @@ describe('Onboarding', () => {
     const { api } = await testApi(undefined, { onboarded: false });
     const profile = { ...api.profile(), hasPassword };
     render(<AzuApp api={{ ...api, cloud, profile: () => profile }} appVersion="t" />);
-    await screen.findByRole('heading', { name: 'Start with a habit' });
+    await screen.findByRole('heading', { name: 'Want a habit or two?' });
     click('Skip');
     return calls;
   };
@@ -435,7 +435,7 @@ describe('Onboarding', () => {
 
   it('finishes the setup right there after the Google sign-in', async () => {
     const calls = await reachSync(true, fake(setup));
-    await screen.findByRole('heading', { name: 'One step left' });
+    await screen.findByRole('heading', { name: 'Finish setting up sync' });
     expect(screen.getByText(/sync is not on yet/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Finish later' })).toBeTruthy();
     await enterCode();

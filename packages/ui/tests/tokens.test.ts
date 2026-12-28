@@ -36,8 +36,44 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** The drawn styles keep their colours in their own file, not in tokens.ts. */
+function drawn(style: string, theme: 'light' | 'dark'): (name: string) => string {
+  const file = readFileSync(
+    join(import.meta.dirname, '..', 'src', 'themes', `${style}.css`),
+    'utf8',
+  );
+  const selector =
+    theme === 'light'
+      ? `:root[data-style='${style}'] {`
+      : `:root[data-style='${style}'][data-theme='dark'] {`;
+  const at = file.indexOf(selector);
+  expect(at, selector).toBeGreaterThanOrEqual(0);
+  const rule = file.slice(at, file.indexOf('}', at));
+  return (name) => {
+    const value = new RegExp(`${name}: (#[0-9a-f]{6});`).exec(rule)?.[1];
+    if (!value) throw new Error(`${name} is missing from ${style} in ${theme}`);
+    return value;
+  };
+}
+
 describe('design tokens', () => {
   for (const theme of ['light', 'dark'] as const) {
+    for (const style of ['handheld', 'line', 'paper'])
+      it(`${style} text pairs meet WCAG AA in ${theme}`, () => {
+        const c = drawn(style, theme);
+        for (const [fg, bg] of [
+          ['--azu-text', '--azu-surface'],
+          ['--azu-text', '--azu-raised'],
+          ['--azu-muted', '--azu-surface'],
+          ['--azu-muted', '--azu-raised'],
+          ['--azu-on-accent', '--azu-accent'],
+          ['--azu-accent', '--azu-raised'],
+          ['--azu-on-now', '--azu-now'],
+          ['--azu-danger', '--azu-raised'],
+        ] as const)
+          expect(contrast(c(fg), c(bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      });
+
     it(`azu.css matches tokens.ts in ${theme}`, () => {
       for (const [key, name] of Object.entries(VARS)) {
         expect(block(theme)).toContain(`${name}: ${tokens[theme][key as keyof typeof VARS]};`);

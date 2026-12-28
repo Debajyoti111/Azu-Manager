@@ -31,9 +31,7 @@ export function TrashScreen() {
       {data.state === 'ready' &&
         (data.data.length === 0 ? (
           <Empty icon="trash" title="Trash is empty">
-            <p className="azu-muted">
-              What you delete waits here for 30 days before it goes for good.
-            </p>
+            <p className="azu-muted">Deleted items are kept for 30 days.</p>
           </Empty>
         ) : (
           <>

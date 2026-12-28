@@ -1,0 +1,356 @@
+:root[data-style='line'] {
+  --azu-surface: #f6f8f4;
+  --azu-raised: #ffffff;
+  --azu-text: #0c2d33;
+  --azu-muted: #47646a;
+  --azu-accent: #0f5561;
+  --azu-accent-2: #0c2d33;
+  --azu-on-accent: #ffffff;
+  --azu-danger: #b3261e;
+  --azu-border: #c9d5d2;
+  --azu-lift: #e6ece8;
+  --azu-line: #c9d5d2;
+  --azu-gold: #0f5561;
+  --azu-now: #ffcf33;
+  --azu-on-now: #0c2d33;
+  --azu-hue-1: #1d7a4b;
+  --azu-hue-2: #c0392b;
+  --azu-hue-3: #2b62b5;
+  --azu-hue-4: #8a4b9c;
+  --azu-hue-5: #a65a00;
+  --azu-hue-6: #0b7a8c;
+  --azu-font-display: 'Overpass', system-ui, sans-serif;
+  --azu-font-text: 'Overpass', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style='line']:not([data-theme='light']) {
+    --azu-surface: #0c2a2f;
+    --azu-raised: #123a41;
+    --azu-text: #f4f2e8;
+    --azu-muted: #a5c0be;
+    --azu-accent: #f4f2e8;
+    --azu-accent-2: #f4f2e8;
+    --azu-on-accent: #0c2a2f;
+    --azu-danger: #ffab9e;
+    --azu-border: #28484d;
+    --azu-lift: #1a474f;
+    --azu-line: #3b5f64;
+    --azu-gold: #f4f2e8;
+    --azu-now: #ffcf33;
+    --azu-on-now: #0c2d33;
+    --azu-hue-1: #5cc78c;
+    --azu-hue-2: #f0806f;
+    --azu-hue-3: #86b0f5;
+    --azu-hue-4: #cf9ade;
+    --azu-hue-5: #eea64c;
+    --azu-hue-6: #5cc5d6;
+  }
+}
+:root[data-style='line'][data-theme='dark'] {
+  --azu-surface: #0c2a2f;
+  --azu-raised: #123a41;
+  --azu-text: #f4f2e8;
+  --azu-muted: #a5c0be;
+  --azu-accent: #f4f2e8;
+  --azu-accent-2: #f4f2e8;
+  --azu-on-accent: #0c2a2f;
+  --azu-danger: #ffab9e;
+  --azu-border: #28484d;
+  --azu-lift: #1a474f;
+  --azu-line: #3b5f64;
+  --azu-gold: #f4f2e8;
+  --azu-now: #ffcf33;
+  --azu-on-now: #0c2d33;
+  --azu-hue-1: #5cc78c;
+  --azu-hue-2: #f0806f;
+  --azu-hue-3: #86b0f5;
+  --azu-hue-4: #cf9ade;
+  --azu-hue-5: #eea64c;
+  --azu-hue-6: #5cc5d6;
+}
+
+/* The Line: the day is one route. Done track is solid, track ahead is two rails, and yellow is
+   only ever now. */
+:root[data-style='line'] {
+  --azu-nick: polygon(30% 0, 100% 0, 100% 70%, 70% 100%, 0 100%, 0 30%);
+  font-variant-numeric: tabular-nums;
+}
+[data-style='line'] .azu-header h1 {
+  font-size: min(2.5rem, 11vw);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+[data-style='line'] .azu-date-sub {
+  color: var(--azu-muted);
+  letter-spacing: 0;
+}
+[data-style='line'] .azu-group-title {
+  color: var(--azu-muted);
+  font-weight: 500;
+}
+[data-style='line'] .azu-day-marks {
+  display: none;
+}
+
+[data-style='line'] .azu-rail-day {
+  font-weight: 700;
+}
+[data-style='line'] .azu-rail-day.is-selected {
+  background: var(--azu-now);
+  color: var(--azu-on-now);
+}
+[data-style='line'] .azu-rail-day.is-today:not(.is-selected) {
+  box-shadow: inset 0 -4px var(--azu-now);
+  color: var(--azu-text);
+}
+[data-style='line'] .azu-rail-bar {
+  height: 0.3125rem;
+  border: 1px solid currentColor;
+  background: none;
+}
+[data-style='line'] .azu-rail-bar.is-empty {
+  border-color: transparent;
+}
+[data-style='line'] .is-selected .azu-rail-bar:not(.is-empty) {
+  background: none;
+}
+[data-style='line'] :is(.azu-rail-bar, .is-selected .azu-rail-bar) > span {
+  background: currentColor;
+}
+
+/* The track */
+[data-style='line'] .azu-quest::before {
+  left: calc(var(--azu-touch) / 2 - 5px);
+  width: 10px;
+  border: solid var(--azu-accent);
+  border-width: 0 2.5px;
+  background: none;
+}
+[data-style='line'] .azu-quest::after {
+  left: calc(var(--azu-touch) / 2 - 5px);
+  width: 10px;
+}
+/* A route ends at its last stop. */
+[data-style='line'] .azu-list > .azu-quest:last-child::before,
+[data-style='line'] .azu-list > .azu-quest:last-child::after {
+  bottom: 50%;
+}
+[data-style='line'] .azu-list > .azu-quest:first-child::before,
+[data-style='line'] .azu-list > .azu-quest:first-child::after {
+  top: 50%;
+}
+[data-style='line'] .azu-check-mark,
+[data-style='line'] .azu-check-mark::before {
+  clip-path: var(--azu-nick);
+}
+[data-style='line'] .azu-check-mark {
+  background: var(--azu-accent);
+}
+[data-style='line'] .azu-check-mark::before {
+  inset: 3.5px;
+}
+[data-style='line'] .is-next .azu-check-mark {
+  width: 2rem;
+  height: 2rem;
+  background: var(--azu-text);
+}
+[data-style='line'] .azu-quest.is-next .azu-check-mark::before {
+  background: var(--azu-now);
+}
+[data-style='line'] .is-done .azu-check-mark::after {
+  border-color: var(--azu-surface);
+}
+[data-style='line'] .azu-row-title {
+  font-weight: 600;
+}
+[data-style='line'] .is-done .azu-row-title {
+  font-weight: 500;
+}
+[data-style='line'] .azu-strike {
+  background: none;
+}
+[data-style='line'] .is-next .azu-row-title {
+  font-size: 1.4375rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+[data-style='line'] .is-next .azu-row-time {
+  color: var(--azu-text);
+  font-weight: 800;
+}
+
+/* Habits: the line runs straight on through a day off. */
+[data-style='line'] .azu-dot:not(:last-child)::after {
+  top: 0.5rem;
+  height: 10px;
+  border: solid var(--azu-accent);
+  border-width: 2.5px 0;
+  background: none;
+}
+[data-style='line']
+  .azu-dot:is(.is-done, .is-not_due):not(:last-child):has(+ :is(.is-done, .is-not_due))::after {
+  background: var(--azu-accent);
+}
+[data-style='line'] .azu-dot-mark,
+[data-style='line'] .azu-dot-mark::before {
+  clip-path: var(--azu-nick);
+}
+[data-style='line'] .azu-dot-mark {
+  background: var(--azu-accent);
+}
+[data-style='line'] .azu-dot-mark::before {
+  inset: 3px;
+  background: var(--azu-surface);
+}
+[data-style='line'] .azu-dot.is-open .azu-dot-mark::before {
+  background: var(--azu-now);
+}
+[data-style='line'] .azu-dot.is-not_due .azu-dot-mark {
+  visibility: hidden;
+}
+[data-style='line'] .azu-habit .azu-row-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+[data-style='line'] .azu-strength strong {
+  font-weight: 800;
+}
+[data-style='line'] .azu-habit-check {
+  clip-path: var(--azu-nick);
+}
+[data-style='line'] .azu-habit-check[aria-pressed='true'] {
+  background: var(--azu-accent);
+  color: var(--azu-on-accent);
+}
+
+/* Projects, each on a line of its own colour */
+[data-style='line'] .azu-project-name {
+  font-weight: 800;
+}
+[data-style='line'] .azu-trail {
+  margin-inline: 0.5625rem;
+  height: 10px;
+  box-sizing: border-box;
+  border: solid var(--azu-hue);
+  border-width: 2.5px 0;
+  background: none;
+}
+[data-style='line'] .azu-trail-lit {
+  inset: -2.5px 0;
+}
+[data-style='line'] .azu-trail-stop {
+  top: -6.5px;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-left: -0.5625rem;
+  border: 3px solid var(--azu-hue);
+  background: var(--azu-surface);
+}
+[data-style='line'] .azu-trail-stop.is-done {
+  background: var(--azu-hue);
+}
+[data-style='line'] .azu-project-top.has-cover:has(> .is-letter) {
+  background: var(--azu-hue);
+  color: var(--azu-on-accent);
+}
+[data-style='line'] .has-cover > .azu-project-title h1 {
+  font-size: min(2.125rem, 9.5vw);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+}
+[data-style='line'] .azu-road-base,
+[data-style='line'] .azu-road-lit {
+  stroke: var(--azu-hue);
+  stroke-width: 11;
+}
+[data-style='line'] .azu-road-rail {
+  stroke: var(--azu-surface);
+  stroke-width: 6;
+}
+[data-style='line'] .azu-road-gem::before {
+  border: 3.5px solid var(--azu-hue);
+  background: var(--azu-surface);
+}
+[data-style='line'] .azu-road-stop.is-now .azu-road-gem::before {
+  border-color: var(--azu-text);
+  background: var(--azu-now);
+}
+[data-style='line'] .azu-road-stop.is-goal .azu-road-gem::before {
+  border-color: var(--azu-hue);
+}
+[data-style='line'] .azu-road-gem .azu-icon {
+  display: none;
+}
+
+/* The bar */
+[data-style='line'] .azu-tabs {
+  border-color: var(--azu-accent);
+  border-width: 4px;
+}
+[data-style='line'] .azu-tabs .azu-tab {
+  font-weight: 600;
+}
+[data-style='line'] .azu-tabs .azu-tab[aria-current='page'] {
+  font-weight: 800;
+}
+[data-style='line'] :is(.azu-fab, .azu-button) {
+  background: var(--azu-text);
+  color: var(--azu-surface);
+}
+[data-style='line'] .azu-sheet {
+  border-top: 4px solid var(--azu-accent);
+}
+[data-style='line'] :is(.azu-title-field .azu-input, .azu-title-field .azu-input:focus) {
+  border-bottom: 4px solid var(--azu-accent);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* Logs: a diary is one long line, with the pages as stops. */
+[data-style='line'] .azu-page {
+  background: linear-gradient(90deg, var(--azu-hue) 0.625rem, transparent 0.625rem);
+}
+[data-style='line'] .azu-spread {
+  box-shadow: none;
+}
+[data-style='line'] .azu-page-date > strong {
+  color: var(--azu-text);
+  font-size: 3.25rem;
+  letter-spacing: -0.04em;
+}
+[data-style='line'] .azu-book-cover {
+  background: var(--azu-hue);
+  color: var(--azu-on-accent);
+  padding-left: 0.75rem;
+}
+[data-style='line'] .azu-note-card {
+  border: 0;
+  border-top: 4px solid var(--azu-accent);
+  background: none;
+}
+[data-style='line'] .azu-note-text {
+  padding-inline: 0;
+}
+@media (min-width: 840px), (min-width: 600px) and (min-height: 480px) {
+  [data-style='line'] .azu-tabs {
+    border-right: 1px solid var(--azu-line);
+  }
+  [data-style='line'] .azu-tabs .azu-tab:not(.azu-tab-me)[aria-current='page'] {
+    box-shadow: inset 6px 0 var(--azu-now);
+  }
+}
+[data-style='line'] .azu-book-new .azu-book-cover {
+  background: none;
+  color: var(--azu-muted);
+}
+[data-style='line'] .azu-habit-check:not([aria-pressed='true']) {
+  background: var(--azu-text);
+}
+[data-style='line'] .azu-habit-check:not([aria-pressed='true'])::before {
+  inset: 3.5px;
+  border-radius: 0;
+  background: var(--azu-now);
+  clip-path: var(--azu-nick);
+}

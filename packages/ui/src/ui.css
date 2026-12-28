@@ -1,0 +1,6 @@
+/* What the apps load. The styles come after azu.css, so they win where both speak. */
+@import './azu.css';
+@import './themes/drawn.css';
+@import './themes/handheld.css';
+@import './themes/line.css';
+@import './themes/paper.css';

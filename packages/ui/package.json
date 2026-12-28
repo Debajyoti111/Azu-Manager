@@ -7,7 +7,7 @@
   "description": "Shared React screens and view models. Talks to core through ports only.",
   "exports": {
     ".": "./src/index.ts",
-    "./azu.css": "./src/azu.css"
+    "./ui.css": "./src/ui.css"
   },
   "dependencies": {
     "@azu/core": "0.1.0",

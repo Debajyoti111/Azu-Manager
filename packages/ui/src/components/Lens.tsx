@@ -24,12 +24,12 @@ export function matchesLens(task: Task, lens: LensValue): boolean {
   }
 }
 
-/** Project colours come from a fixed set, chosen by id so a project keeps its colour. */
-const HUES = ['#22e6ff', '#ffb547', '#8b7bff', '#ff3dbd', '#4ade80', '#60a5fa'] as const;
+/** Project colours come from each style's fixed set, chosen by id so a project keeps its colour. */
+const HUES = 6;
 export function projectHue(id: EntityId): string {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return HUES[h % HUES.length] ?? HUES[0];
+  return `var(--azu-hue-${String((h % HUES) + 1)})`;
 }
 
 /**

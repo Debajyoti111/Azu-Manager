@@ -93,7 +93,7 @@ Google Drive sync stays hidden in local builds until you add OAuth client ids. S
 
 Work on a branch and open a pull request. CI runs the checks and builds the Windows and Android apps.
 
-Pushing a version tag such as `v0.1.0-beta.23` builds both installers and publishes them on the Questline releases page. [docs/BETA.md](docs/BETA.md) has the steps and the signing setup.
+Pushing a version tag such as `v0.1.0-beta.24` builds both installers and publishes them on the Questline releases page. [docs/BETA.md](docs/BETA.md) has the steps and the signing setup.
 
 There are two Android package names. The GitHub betas are `com.azulul.azu`, and the Google Play version will be `com.azublaze.questline`. A phone treats them as two separate apps.
 
@@ -117,7 +117,7 @@ These files come from other projects and keep their own licences:
 
 | Files | Licence |
 | :--- | :--- |
-| Orbitron and Oxanium fonts, in `packages/ui/src/fonts` | SIL Open Font License 1.1, with the texts beside them |
+| Andika, Atkinson Hyperlegible Next, Grandstander, Jersey 15, Overpass and Tilt Neon fonts, in `packages/ui/src/fonts` | SIL Open Font License 1.1, with the texts beside them |
 | Gradle wrapper, in `apps/desktop-mobile/src-tauri/gen/android` | Apache-2.0 |
 | Other generated Android project files in that folder, from the Tauri template | Apache-2.0 or MIT |
 | `frontend-design`, in `.agents/skills` | Apache-2.0, text in its folder |

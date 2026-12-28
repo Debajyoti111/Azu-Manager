@@ -104,9 +104,7 @@ export function InboxScreen({ added }: { readonly added?: EntityId | undefined }
       {data.state === 'ready' &&
         (data.data.undated.length + data.data.planned.length === 0 ? (
           <Empty icon="inbox" title="Capture now, plan later">
-            <p className="azu-muted">
-              Tasks without a date wait here, and so do tasks for a later day.
-            </p>
+            <p className="azu-muted">Tasks without a date, and tasks for a later day.</p>
           </Empty>
         ) : (
           <>

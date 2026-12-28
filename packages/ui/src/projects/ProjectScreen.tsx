@@ -125,7 +125,7 @@ function Page({ page }: { readonly page: ProjectPage }) {
       style={hueOf(project.id)}
     >
       <header className={`azu-project-top${shown === 'overview' ? ' has-cover' : ''}`}>
-        {shown === 'overview' && <Cover id={project.id} thumb={coverThumb} />}
+        {shown === 'overview' && <Cover id={project.id} title={project.title} thumb={coverThumb} />}
         <button type="button" className="azu-icon-button" aria-label="Back" onClick={nav.close}>
           <Icon name="back" />
         </button>
@@ -263,17 +263,14 @@ function Overview({
   readonly onShow: (p: Part) => void;
   readonly onAdd: () => void;
 }) {
-  const { api } = useApp();
   const nav = useNav();
   const { view, tasks, files, links } = page;
   const open = tasks.filter((t) => t.status !== 'completed' && t.schedule.kind === 'once');
   const pictures = files.filter((f) => isPicture(f.mime) && f.thumb).slice(0, 3);
   const log = logs[0];
   const link = links[0];
-  const { today } = api.quickAddContext();
   const nameOf = (t: Task) =>
     view.milestones.find((m) => m.milestone.id === t.milestoneId)?.milestone.shortName;
-  const over = view.project.dates.end !== null && view.project.dates.end < today;
   return (
     <>
       <Road view={view} />
@@ -299,13 +296,7 @@ function Overview({
             </ul>
           ) : (
             <Hint
-              text={
-                tasks.length === 0
-                  ? 'What is the first step?'
-                  : over
-                    ? 'Every task is done.'
-                    : 'Every task is done. What comes next?'
-              }
+              text={tasks.length === 0 ? 'No tasks yet.' : 'All tasks done.'}
               icon="plus"
               action="Add a task"
               onAction={onAdd}
@@ -524,8 +515,8 @@ function Logs({ logs, onNew }: { readonly logs: ProjectPage['logs']; readonly on
   const notes = logs.filter((l) => l.note.kind !== 'diary');
   if (logs.length === 0)
     return (
-      <Empty icon="notes" title="Write down how it goes">
-        <p className="azu-muted">Notes for plans and ideas, a diary for the days on it.</p>
+      <Empty icon="notes" title="Notes and diaries">
+        <p className="azu-muted">Nothing written about this project yet.</p>
         <button type="button" className="azu-button" onClick={onNew}>
           Write something
         </button>
