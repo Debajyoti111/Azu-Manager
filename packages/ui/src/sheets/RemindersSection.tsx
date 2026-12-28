@@ -4,6 +4,7 @@ import {
   type Reminder,
   type ReminderDelivery,
   type ReminderTrigger,
+  type Result,
   type TaskSchedule,
 } from '@azu/core';
 import { errorText, type ReminderAccess, type TaskDetail } from '../api.js';
@@ -64,7 +65,7 @@ export function RemindersSection({
   readonly detail: TaskDetail;
   readonly onChanged: () => void;
   /** Filled while a reminder is chosen here but not added, so that Save adds it too. */
-  readonly openRef: RefObject<(() => Promise<string | null>) | null>;
+  readonly openRef: RefObject<(() => Promise<Result<Reminder, string>>) | null>;
 }) {
   const { api } = useApp();
   const confirm = useConfirm();
@@ -110,20 +111,20 @@ export function RemindersSection({
     }
   };
 
-  const add = async (): Promise<string | null> => {
+  const add = async (): Promise<Result<Reminder, string>> => {
     const t = trigger();
-    if (typeof t === 'string') return t;
+    if (typeof t === 'string') return { ok: false, error: t };
     // Asked when the user first saves a reminder, after the one-line reason (§8.1.1).
     if (notifications && access && !access.notificationsEnabled) {
       await notifications.requestPermission();
       setAccess(await notifications.status());
     }
     const r = await api.addReminder(detail.task.id, { delivery, trigger: t });
-    if (!r.ok) return errorText(r.error);
+    if (!r.ok) return { ok: false, error: errorText(r.error) };
     setChosen(false);
     onChanged();
     toast({ message: `Reminder added: ${describeReminder(r.value)}.` });
-    return null;
+    return r;
   };
 
   useEffect(() => {
@@ -272,7 +273,9 @@ export function RemindersSection({
         className="azu-text-button"
         onClick={() => {
           setError(null);
-          void add().then(setError);
+          void add().then((r) => {
+            setError(r.ok ? null : r.error);
+          });
         }}
       >
         Add reminder

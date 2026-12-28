@@ -169,8 +169,20 @@ function OverlayView({
           initialText={overlay.text}
           kind={overlay.make}
           day={overlay.day}
+          draft={overlay.draft}
           onClose={nav.close}
           onCreated={added}
+          onDropped={(draft) => {
+            toast({
+              message: `“${draft.text.trim()}” was not added.`,
+              action: {
+                label: 'Keep writing',
+                run: () => {
+                  nav.open({ ...overlay, draft });
+                },
+              },
+            });
+          }}
         />
       );
     case 'editor':

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type { CivilDate, EntityId } from '@azu/core';
 import { motionAllowed } from './effects.js';
+import type { QuickAddDraft } from './sheets/QuickAddSheet.js';
 
 export type Tab = 'today' | 'habits' | 'projects' | 'logs' | 'profile';
 
@@ -30,6 +31,8 @@ export type Overlay =
       readonly make?: 'task' | 'habit';
       /** The day on screen, for a new task to start on. */
       readonly day?: CivilDate;
+      /** One that was closed before it was added. */
+      readonly draft?: QuickAddDraft;
     }
   | { readonly kind: 'editor'; readonly taskId: EntityId }
   | { readonly kind: 'newProject' }

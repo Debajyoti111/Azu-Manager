@@ -1,7 +1,8 @@
-import { useState, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import {
   type CivilDate,
   type EntityId,
+  parseCivilDate,
   parseQuickAdd,
   type QuickAddContext,
   type ReminderDelivery,
@@ -11,6 +12,7 @@ import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { Icon } from '../components/Icon.js';
 import { Sheet } from '../components/Sheet.js';
+import { useNav } from '../navigation.js';
 import { NotesField } from '../ink/NotesField.js';
 import { Advanced } from './Advanced.js';
 import {
@@ -40,6 +42,16 @@ function parseHabit(text: string, context: QuickAddContext) {
   return weekly.ok && weekly.value.schedule.kind === 'recurring' ? weekly : read;
 }
 
+/** What was filled in so far, to open the sheet on again. */
+export interface QuickAddDraft {
+  readonly text: string;
+  readonly when: WhenForm;
+  readonly followTitle: boolean;
+  readonly place: { projectId: string; milestoneId: string; touched: boolean };
+  readonly reminder: { delivery: ReminderDelivery | 'none'; lead: string; touched: boolean };
+  readonly description: string;
+}
+
 /**
  * A new task or habit. It asks for the basics; the rest is under Advanced. Dates, times,
  * "#project" and "!alarm" typed in the title fill the fields (§11.1 item 6) until one is set by
@@ -51,8 +63,10 @@ export function QuickAddSheet({
   initialText = '',
   kind,
   day,
+  draft,
   onClose,
   onCreated,
+  onDropped,
 }: {
   readonly projectId?: EntityId | undefined;
   readonly milestoneId?: EntityId | undefined;
@@ -61,42 +75,49 @@ export function QuickAddSheet({
   readonly kind?: 'task' | 'habit' | undefined;
   /** The day on screen: a new task starts on it. */
   readonly day?: CivilDate | undefined;
+  readonly draft?: QuickAddDraft | undefined;
   readonly onClose: () => void;
+  /** Closed with something typed that was not added. */
+  readonly onDropped: (draft: QuickAddDraft) => void;
   /** `muted`: its reminder can not be shown, because notifications are blocked. */
   readonly onCreated: (task: Task, muted: boolean) => void;
 }) {
   const { api } = useApp();
   const context = api.quickAddContext();
   const { today } = context;
-  const [text, setText] = useState(initialText);
-  const [manualWhen, setManualWhen] = useState<WhenForm>(() =>
-    emptyWhen(today, kind === 'habit', day),
+  const [text, setText] = useState(draft?.text ?? initialText);
+  const [manualWhen, setManualWhen] = useState<WhenForm>(
+    () => draft?.when ?? emptyWhen(today, kind === 'habit', day),
   );
   // While true, the schedule fields follow what the title says.
-  const [followTitle, setFollowTitle] = useState(true);
-  const [place, setPlace] = useState({
-    projectId: projectId ?? '',
-    milestoneId: milestoneId ?? '',
-    touched: false,
-  });
-  const [reminder, setReminder] = useState<{
-    delivery: ReminderDelivery | 'none';
-    lead: string;
-    touched: boolean;
-  }>({ delivery: 'none', lead: '0', touched: false });
-  const [description, setDescription] = useState('');
+  const [followTitle, setFollowTitle] = useState(draft?.followTitle ?? true);
+  const [place, setPlace] = useState<QuickAddDraft['place']>(
+    draft?.place ?? {
+      projectId: projectId ?? '',
+      milestoneId: milestoneId ?? '',
+      touched: false,
+    },
+  );
+  const [reminder, setReminder] = useState<QuickAddDraft['reminder']>(
+    draft?.reminder ?? { delivery: 'none', lead: '0', touched: false },
+  );
+  const [description, setDescription] = useState(draft?.description ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const projects = useData((a) => a.projects(), 'projects');
 
   const { habit } = manualWhen;
   const typed = text.trim();
-  const parsed =
-    typed === '' || !followTitle
-      ? null
-      : habit
-        ? parseHabit(text, context)
-        : parseQuickAdd(text, { ...context, day: day ?? today });
+  // A time typed alone belongs to the day that is set.
+  const setDay = manualWhen.mode === 'date' ? parseCivilDate(manualWhen.date) : null;
+  const readTitle = (title: string) =>
+    habit
+      ? parseHabit(title, context)
+      : parseQuickAdd(title, { ...context, day: setDay?.ok ? setDay.value : (day ?? today) });
+  const parsed = typed === '' || !followTitle ? null : readTitle(text);
+  // "every monday 7am" has all but a name: its days and time count, and the name is asked for.
+  const asNamed = parsed && !parsed.ok ? readTitle(`x ${text}`) : null;
+  const nameless = asNamed?.ok && asNamed.value.title === 'x' ? asNamed.value : null;
   const read = parsed?.ok ? parsed.value : null;
   // It repeats, and this is a task: the title stays as typed and a habit is offered.
   const repeats = !habit && read?.schedule.kind === 'recurring';
@@ -104,11 +125,17 @@ export function QuickAddSheet({
   const dateInHabit = habit && read?.schedule.horizon === 'dated' && read.schedule.date !== today;
   const found = repeats || dateInHabit ? null : read;
   const when = ((): WhenForm => {
-    if (!found || found.schedule.horizon === 'unscheduled') return manualWhen;
-    const filled = whenFrom(found.schedule, today);
-    if (habit && found.schedule.kind === 'once')
+    const schedule = (found ?? nameless)?.schedule;
+    if (!schedule || schedule.horizon === 'unscheduled') return manualWhen;
+    if (!habit && schedule.kind === 'recurring') return manualWhen;
+    const filled = whenFrom(schedule, today);
+    if (habit && schedule.kind === 'once')
       return { ...manualWhen, time: filled.time, endTime: filled.endTime };
-    return { ...filled, from: manualWhen.from, until: manualWhen.until };
+    const kept = { from: manualWhen.from, until: manualWhen.until };
+    // A day typed without a time leaves the time that is set.
+    return filled.time === ''
+      ? { ...filled, ...kept, time: manualWhen.time, endTime: manualWhen.endTime }
+      : { ...filled, ...kept };
   })();
   const tag = found?.projectTag;
   // "#home" matches a project whose name starts with "home", ignoring case and spaces.
@@ -125,7 +152,11 @@ export function QuickAddSheet({
       : undefined;
   const delivery = !reminder.touched && found?.reminder ? found.reminder : reminder.delivery;
   const title = found ? found.title : typed;
-  const titleError = parsed !== null && !parsed.ok ? parsed.error.message : null;
+  const titleError = nameless
+    ? `Add a name, such as “${habit ? 'Yoga' : 'Call mum'}”.`
+    : parsed !== null && !parsed.ok
+      ? parsed.error.message
+      : null;
   const canRemind = when.time !== '';
   const schedule = scheduleFrom(when);
 
@@ -138,6 +169,7 @@ export function QuickAddSheet({
       if (found.reminder && !reminder.touched)
         setReminder({ ...reminder, delivery: found.reminder, touched: true });
     }
+    if (nameless) setText('');
     setManualWhen({ ...when, ...patch });
     setFollowTitle(false);
     setError(null);
@@ -147,6 +179,19 @@ export function QuickAddSheet({
     setManualWhen((w) => ({ ...emptyWhen(today, next, day), time: w.time, endTime: w.endTime }));
     setError(null);
   };
+
+  const { guardRef } = useNav();
+  const made = useRef(false);
+  useEffect(() => {
+    guardRef.current = () => {
+      if (!made.current && typed !== '')
+        onDropped({ text, when: manualWhen, followTitle, place, reminder, description });
+      return false;
+    };
+    return () => {
+      guardRef.current = null;
+    };
+  });
 
   const submit = (e: SyntheticEvent) => {
     e.preventDefault();
@@ -171,6 +216,7 @@ export function QuickAddSheet({
         fail(errorText(r.error));
         return;
       }
+      made.current = true;
       if (target !== '' && place.milestoneId !== '' && target === place.projectId) {
         const m = await api.updateTask(r.value.id, {
           milestoneId: place.milestoneId as EntityId,
@@ -272,6 +318,8 @@ export function QuickAddSheet({
             enterKeyHint="done"
             onChange={(e) => {
               setText(e.target.value);
+              // A date typed after one was picked wins: the last thing done is the one meant.
+              if (!habit && manualWhen.mode !== 'range') setFollowTitle(true);
               setError(null);
             }}
           />

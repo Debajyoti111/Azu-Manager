@@ -845,9 +845,12 @@ body {
 .azu-chip {
   transition: background var(--azu-fast);
 }
-.azu-chip:hover,
-.azu-day:hover {
-  background: var(--azu-accent-soft);
+/* A touch screen keeps the hover after a tap, which looks like a choice that was not made. */
+@media (hover: hover) {
+  .azu-chip:hover,
+  .azu-day:hover {
+    background: var(--azu-accent-soft);
+  }
 }
 .azu-toast {
   box-shadow: var(--azu-shadow-lg);
@@ -8196,4 +8199,10 @@ body {
 .azu-quick .azu-chip[aria-pressed='true'] {
   background: color-mix(in srgb, var(--azu-accent) 20%, var(--azu-raised));
   color: var(--azu-accent);
+}
+.azu-rail-wrap > .azu-back-today {
+  margin-right: 0.5rem;
+}
+.azu-rail-wrap > .azu-back-today + .azu-rail {
+  padding-left: 0;
 }

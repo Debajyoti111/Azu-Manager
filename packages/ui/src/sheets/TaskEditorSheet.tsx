@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import type { EntityId, Result, Subtask } from '@azu/core';
+import type { EntityId, Reminder, Result, Subtask } from '@azu/core';
 import { errorText, type TaskDetail } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { useConfirm } from '../components/Confirm.js';
@@ -8,7 +8,7 @@ import { useNav } from '../navigation.js';
 import { Loading } from '../components/Screen.js';
 import { Sheet } from '../components/Sheet.js';
 import { useToast } from '../components/UndoToast.js';
-import { RemindersSection } from './RemindersSection.js';
+import { describeReminder, RemindersSection } from './RemindersSection.js';
 import { NotesField } from '../ink/NotesField.js';
 import {
   MilestoneField,
@@ -80,8 +80,8 @@ function EditorForm({
   const [error, setError] = useState<string | null>(null);
   const [newSubtask, setNewSubtask] = useState('');
   const nav = useNav();
-  /** Adds the reminder that is filled in but not added yet; an error text when that failed. */
-  const openReminder = useRef<(() => Promise<string | null>) | null>(null);
+  /** Adds the reminder that is filled in but not added yet; an error text when that fails. */
+  const openReminder = useRef<(() => Promise<Result<Reminder, string>>) | null>(null);
   const leaving = useRef(false);
   const [first] = useState(() => ({ form, schedule: JSON.stringify(scheduleFrom(when)) }));
   const set = (patch: Partial<Form>) => {
@@ -98,7 +98,8 @@ function EditorForm({
     leaving.current = true;
     onClose();
   };
-  const save = async (withReminder = false) => {
+  /** `closing`: the person left without pressing Save, so a problem must not hold them here. */
+  const save = async (closing: boolean) => {
     const schedule = scheduleFrom(when);
     if (!schedule.ok) {
       setError(schedule.error);
@@ -115,55 +116,75 @@ function EditorForm({
       setError(errorText(r.error));
       return;
     }
+    const wasDone = detail.task.status === 'completed';
+    let step: EntityId | null = null;
     if (newSubtask.trim() !== '') {
-      const step = await api.addSubtask(id, newSubtask);
-      if (!step.ok) {
-        setError(errorText(step.error));
+      const added = await api.addSubtask(id, newSubtask);
+      if (!added.ok) {
+        setError(errorText(added.error));
         return;
       }
+      step = added.value.id;
       setNewSubtask('');
     }
-    const problem = withReminder ? await openReminder.current?.() : null;
-    if (problem) {
-      setError(problem);
-      return;
+    const reminder = await openReminder.current?.();
+    if (reminder?.ok === false) {
+      const leave =
+        closing &&
+        (await confirm({
+          title: 'Leave without the reminder?',
+          message: `${reminder.error} Your other changes are saved.`,
+          confirmLabel: 'Leave',
+          cancelLabel: 'Keep editing',
+        }));
+      if (!leave) {
+        setError(reminder.error);
+        return;
+      }
     }
     refresh();
     close();
     const moved = JSON.stringify(schedule.value) !== JSON.stringify(detail.task.schedule);
     const { title, description, projectId, milestoneId } = detail.task;
+    const undo = async () => {
+      await api.updateTask(id, {
+        title,
+        description,
+        schedule: detail.task.schedule,
+        projectId,
+        milestoneId: milestoneId ?? null,
+      });
+      if (reminder?.ok) await api.deleteReminder(id, reminder.value.id);
+      if (step) {
+        await api.deleteSubtask(id, step);
+        if (wasDone) await api.setStage(id, 'completed');
+      }
+      refresh();
+    };
     toast({
-      message: moved && !habit ? `Saved. ${placeOf(r.value, today).text}` : 'Saved.',
-      ...(dirty
-        ? {
-            undo: () => {
-              void api
-                .updateTask(id, {
-                  title,
-                  description,
-                  schedule: detail.task.schedule,
-                  projectId,
-                  milestoneId: milestoneId ?? null,
-                })
-                .then(refresh);
-            },
-          }
-        : {}),
+      message: [
+        'Saved.',
+        ...(moved && !habit ? [placeOf(r.value, today).text] : []),
+        ...(step && wasDone ? [reopened(form.title)] : []),
+        ...(reminder?.ok ? [`Reminder: ${describeReminder(reminder.value)}.`] : []),
+      ].join(' '),
+      ...(dirty || reminder?.ok ? { undo: () => void undo() } : {}),
     });
   };
   // Closing keeps what was changed, as a note does; Undo on the message takes it back.
   useEffect(() => {
     const { guardRef } = nav;
     guardRef.current = () => {
-      if (leaving.current || !dirty) return false;
-      if (scheduleFrom(when).ok && form.title.trim() !== '') void save();
+      if (leaving.current || (!dirty && !openReminder.current)) return false;
+      const schedule = scheduleFrom(when);
+      if (schedule.ok && form.title.trim() !== '') void save(true);
       else
         void confirm({
           title: 'Leave without saving?',
           message:
             form.title.trim() === ''
               ? 'It has no title, so it can not be saved.'
-              : 'Its date or time is not complete, so it can not be saved.',
+              : `${schedule.ok ? '' : schedule.error} It can not be saved like this.`,
           confirmLabel: 'Leave',
           cancelLabel: 'Keep editing',
         }).then((yes) => {
@@ -178,7 +199,7 @@ function EditorForm({
 
   const submit = (e: SyntheticEvent) => {
     e.preventDefault();
-    void save(true);
+    void save(false);
   };
 
   const remove = async () => {
@@ -213,7 +234,22 @@ function EditorForm({
 
   const addStep = () => {
     if (newSubtask.trim() === '') return;
-    after(api.addSubtask(id, newSubtask));
+    const wasDone = detail.task.status === 'completed';
+    after(
+      api.addSubtask(id, newSubtask).then((r) => {
+        if (r.ok && wasDone)
+          toast({
+            message: reopened(detail.task.title),
+            undo: () => {
+              void api
+                .deleteSubtask(id, r.value.id)
+                .then(() => api.setStage(id, 'completed'))
+                .then(refresh);
+            },
+          });
+        return r;
+      }),
+    );
     setNewSubtask('');
   };
 
@@ -351,6 +387,9 @@ function EditorForm({
     </form>
   );
 }
+
+/** A done task has no open steps, so a new one opens it again. */
+const reopened = (title: string) => `“${title}” is open again: it has a new step.`;
 
 /** One step: ticked, reworded in place, or removed. */
 function SubtaskRow({

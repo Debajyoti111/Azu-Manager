@@ -514,4 +514,59 @@ describe('Phase 1 screens on the real api', () => {
     expect(api.reachLevel(3)).toBe(false);
     expect(api.keptLooks().length).toBeGreaterThan(0);
   });
+
+  it('keeps the reminder and the step when the editor is closed, and Undo takes both back', async () => {
+    const { api } = await boot();
+    await quickAdd('Milk today 5pm');
+    const [item] = (await api.today()).view.timed;
+    const id = item?.task.id;
+    if (!id) throw new Error('not added');
+    fireEvent.click(screen.getByRole('button', { name: /^Milk/ }));
+    const editor = within(await screen.findByRole('dialog', { name: 'Edit task' }));
+    fireEvent.change(editor.getByRole('textbox', { name: 'New subtask' }), {
+      target: { value: 'Two litres' },
+    });
+    fireEvent.click(editor.getByRole('button', { name: 'Alarm' }));
+    fireEvent.click(editor.getByRole('button', { name: 'Close' }));
+    await screen.findByText('Saved. Reminder: Alarm · at the start time.');
+    const saved = await api.task(id);
+    expect([saved?.subtasks.length, saved?.reminders.length]).toEqual([1, 1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(async () => {
+      const back = await api.task(id);
+      expect([back?.subtasks.length, back?.reminders.length]).toEqual([0, 0]);
+    });
+  });
+
+  it('offers a closed draft again, and lets the date typed last win', async () => {
+    await boot();
+    fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
+    const open = async () => within(await screen.findByRole('dialog', { name: 'New task' }));
+    let form = await open();
+    fireEvent.click(form.getByRole('button', { name: 'In a week' }));
+    expect(form.getByLabelText<HTMLInputElement>('Date').value).toBe('2026-12-16');
+    fireEvent.change(form.getByRole('textbox', { name: 'Title' }), {
+      target: { value: 'Pay rent friday' },
+    });
+    expect(form.getByLabelText<HTMLInputElement>('Date').value).toBe('2026-12-11');
+    fireEvent.click(form.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep writing' }));
+    form = await open();
+    expect(form.getByRole<HTMLInputElement>('textbox', { name: 'Title' }).value).toBe(
+      'Pay rent friday',
+    );
+    expect(form.getByLabelText<HTMLInputElement>('Date').value).toBe('2026-12-11');
+  });
+
+  it('asks a habit for its name and keeps the days and time that were typed', async () => {
+    await boot();
+    fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
+    const form = within(await screen.findByRole('dialog', { name: 'New task' }));
+    fireEvent.click(form.getByRole('button', { name: 'Habit' }));
+    fireEvent.change(form.getByRole('textbox', { name: 'Title' }), {
+      target: { value: 'every monday 7am' },
+    });
+    expect(form.getByText('Add a name, such as “Yoga”.')).toBeTruthy();
+    expect(form.getByLabelText<HTMLInputElement>('Start time').value).toBe('07:00');
+  });
 });

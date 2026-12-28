@@ -184,6 +184,8 @@ function Diary({
   };
   const previousPage = async (to: number) => {
     if (!(await store())) return;
+    // The new page is stored by now, or it was empty and there is no such page.
+    if (editing === 'new') setFresh(false);
     refresh();
     go(to);
   };
@@ -569,8 +571,8 @@ function PageEditor({
           title={nextIsNew ? 'Save, then start a new page' : 'Save, then open the next page'}
           onClick={onNext}
         >
-          Next page
-          <Icon name="next" />
+          {nextIsNew ? 'New page' : 'Next page'}
+          <Icon name={nextIsNew ? 'plus' : 'next'} />
         </button>
       </div>
       <p className="azu-muted azu-page-place">{place}</p>

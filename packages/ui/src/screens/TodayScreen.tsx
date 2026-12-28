@@ -11,7 +11,7 @@ import {
 } from '@azu/core';
 import { errorText } from '../api.js';
 import { useApp, useData } from '../context.js';
-import { plural } from '../dates.js';
+import { monthYear, plural } from '../dates.js';
 import { useCountUp, useWide } from '../effects.js';
 import { tick } from '../haptics.js';
 import { levelShare } from '../levels/ranks.js';
@@ -248,9 +248,11 @@ export function TodayScreen({
                 setMapOpen(true);
               }}
             >
-              <span className="azu-date-main">{isToday ? 'Today' : describeDate(view.date)}</span>
+              <span className="azu-date-main">
+                {isToday ? 'Today' : describeDate(view.date).replace(/ \D+$/, '')}
+              </span>
               <span className="azu-date-sub">
-                {isToday ? describeDate(view.date) : 'Open the calendar'}
+                {isToday ? describeDate(view.date) : monthYear(view.date)}
                 <Icon name="down" />
               </span>
             </button>
@@ -298,7 +300,7 @@ export function TodayScreen({
                     {due - view.done.length} to go for a <em>daily sweep</em>
                   </>
                 ) : (
-                  `${String(due - view.done.length)} to go`
+                  `${String(due - view.done.length)} ${view.date < today ? 'not done' : 'to go'}`
                 )}
               </p>
               {isToday && (
