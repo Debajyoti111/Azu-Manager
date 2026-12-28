@@ -14,7 +14,7 @@ export function AccountMenu({
   className,
   current = false,
   placement,
-  onSettings,
+  onProfile,
   children,
 }: {
   /** The button's accessible name. */
@@ -24,7 +24,7 @@ export function AccountMenu({
   readonly current?: boolean;
   /** Up from the sidebar's foot, down from the header. */
   readonly placement: 'up' | 'down';
-  readonly onSettings: () => void;
+  readonly onProfile: () => void;
   readonly children: ReactNode;
 }) {
   const { api } = useApp();
@@ -157,6 +157,17 @@ export function AccountMenu({
             type="button"
             role="menuitem"
             className="azu-menu-item"
+            onClick={choose(onProfile)}
+          >
+            <span className="azu-menu-icon" aria-hidden="true">
+              <Icon name="profile" />
+            </span>
+            Profile and activity
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="azu-menu-item"
             onClick={choose(() => {
               nav.open({ kind: 'levels' });
             })}
@@ -196,7 +207,9 @@ export function AccountMenu({
             type="button"
             role="menuitem"
             className="azu-menu-item"
-            onClick={choose(onSettings)}
+            onClick={choose(() => {
+              nav.open({ kind: 'settings' });
+            })}
           >
             <svg
               className="azu-menu-icon"

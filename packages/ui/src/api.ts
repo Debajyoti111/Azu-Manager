@@ -724,8 +724,10 @@ export interface AzuApi {
   setDeveloperOptions(on: boolean): void;
   /** The open account: name, picture, style. */
   profile(): AccountProfile;
-  /** Ids of avatars and frames worn before the level that unlocks them; they stay wearable. */
+  /** Ids of avatars and frames once earned or worn; they stay wearable when XP is taken back. */
   keptLooks(): readonly string[];
+  /** Keeps what this level and the ones below unlock. True the first time it is reached. */
+  reachLevel(level: number): boolean;
   updateProfile(patch: ProfilePatch): Promise<AccountResult>;
   /** Sets (next), changes or removes (null) the open account's password. */
   setPassword(current: string | null, next: string | null): Promise<AccountResult>;

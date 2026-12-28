@@ -139,6 +139,8 @@ const ROOM = INK.line * 3;
 const KEEP_MS = 180_000;
 const FULL = 'This sheet is full. Press Done writing and add another one.';
 
+const THICKNESS = ['Thin', 'Medium', 'Thick'] as const;
+
 const isPhone = () => typeof matchMedia === 'function' && !matchMedia('(min-width: 600px)').matches;
 
 /** A sheet to write on takes about half of the screen, in sheet units. */
@@ -324,6 +326,7 @@ function InkPad({
     </button>
   );
   const sizes = SIZES[tool === 'marker' ? 'marker' : 'pen'];
+  const narrow = isPhone();
   const tools = (
     <div className="azu-ink-tools" role="toolbar" aria-label="Handwriting">
       <div className="azu-ink-row">
@@ -406,24 +409,39 @@ function InkPad({
             </button>
           ))}
         </div>
-        <div className="azu-ink-set" role="group" aria-label="Thickness">
-          {(['Thin', 'Medium', 'Thick'] as const).map((name, i) => (
-            <button
-              key={name}
-              type="button"
-              className={`azu-tool azu-ink-size is-${String(i)}`}
-              aria-label={name}
-              title={name}
-              aria-pressed={size === i}
-              onClick={() => {
-                setSize(i);
-                if (tool === 'eraser') setTool('pen');
-              }}
-            >
-              <span />
-            </button>
-          ))}
-        </div>
+        {narrow ? (
+          <button
+            type="button"
+            className={`azu-tool azu-ink-size is-${String(size)}`}
+            aria-label={`Thickness: ${THICKNESS[size] ?? 'Medium'}. Tap for the next one`}
+            title="Thickness"
+            onClick={() => {
+              setSize((size + 1) % THICKNESS.length);
+              if (tool === 'eraser') setTool('pen');
+            }}
+          >
+            <span />
+          </button>
+        ) : (
+          <div className="azu-ink-set" role="group" aria-label="Thickness">
+            {THICKNESS.map((name, i) => (
+              <button
+                key={name}
+                type="button"
+                className={`azu-tool azu-ink-size is-${String(i)}`}
+                aria-label={name}
+                title={name}
+                aria-pressed={size === i}
+                onClick={() => {
+                  setSize(i);
+                  if (tool === 'eraser') setTool('pen');
+                }}
+              >
+                <span />
+              </button>
+            ))}
+          </div>
+        )}
         <div className="azu-ink-set">
           {button('paper', 'Paper: lines, dots or plain', () => {
             change({ ...ink, paper: NEXT_PAPER[ink.paper] });
@@ -441,11 +459,12 @@ function InkPad({
             <button
               type="button"
               className="azu-tool-choice"
+              title="Turn into text"
               disabled={reading || ink.strokes.length === 0}
               onClick={() => void toText()}
             >
               <Icon name="text" />
-              Turn into text
+              <span className={narrow ? 'azu-sr' : undefined}>Turn into text</span>
             </button>
           )}
         </div>

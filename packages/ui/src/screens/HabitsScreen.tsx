@@ -15,6 +15,7 @@ import { useApp, useData } from '../context.js';
 import { sparkBurst } from '../effects.js';
 import { tick } from '../haptics.js';
 import { useNav } from '../navigation.js';
+import { useSayUndone } from '../components/complete.js';
 import { Icon } from '../components/Icon.js';
 import { Empty, Loading } from '../components/Screen.js';
 import { TabHeader } from '../components/TabHeader.js';
@@ -81,6 +82,7 @@ function HabitCard({ habit }: { readonly habit: HabitView }) {
   const { api, refresh } = useApp();
   const nav = useNav();
   const toast = useToast();
+  const sayUndone = useSayUndone();
   const { task, week, strength } = habit;
   const today = todayOf(habit);
   const done = today?.state === 'done';
@@ -145,13 +147,22 @@ function HabitCard({ habit }: { readonly habit: HabitView }) {
               tick();
               sparkBurst(e.currentTarget);
             }
-            void api.setOccurrence(task.id, today.date, done ? null : 'done').then((r) => {
-              if (r.ok) refresh();
-              else toast({ message: errorText(r.error) });
-            });
+            void (async () => {
+              const { totalXp } = await api.stats();
+              const r = await api.setOccurrence(task.id, today.date, done ? null : 'done');
+              if (!r.ok) {
+                toast({ message: errorText(r.error) });
+                return;
+              }
+              refresh();
+              if (done)
+                sayUndone(task.title, totalXp, () => {
+                  void api.setOccurrence(task.id, today.date, 'done').then(refresh);
+                });
+            })();
           }}
         >
-          <Icon name="check" />
+          {done && <Icon name="check" />}
         </button>
       )}
     </li>
@@ -193,11 +204,16 @@ export function HabitsScreen() {
             </button>
           </Empty>
         ) : (
-          <ul className="azu-list azu-card-grid">
-            {data.data.map((h) => (
-              <HabitCard key={h.task.id} habit={h} />
-            ))}
-          </ul>
+          <>
+            <ul className="azu-list azu-card-grid">
+              {data.data.map((h) => (
+                <HabitCard key={h.task.id} habit={h} />
+              ))}
+            </ul>
+            <p className="azu-muted azu-habit-note">
+              Strength grows each time you do a habit and fades slowly when you miss a day.
+            </p>
+          </>
         )}
       </div>
     </>

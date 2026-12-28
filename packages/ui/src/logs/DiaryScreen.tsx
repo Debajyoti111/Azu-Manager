@@ -47,9 +47,12 @@ const SWIPE_PX = 56;
 export function DiaryScreen({
   diaryId,
   write = false,
+  pageId,
 }: {
   readonly diaryId: EntityId;
   readonly write?: boolean | undefined;
+  /** The page to open on; the last one when left out. */
+  readonly pageId?: EntityId | undefined;
 }) {
   const nav = useNav();
   const data = useData(
@@ -69,17 +72,19 @@ export function DiaryScreen({
         {data.state === 'ready' && <p className="azu-content azu-muted">This diary was deleted.</p>}
       </div>
     );
-  return <Diary diary={data.data.diary} pages={data.data.pages} write={write} />;
+  return <Diary diary={data.data.diary} pages={data.data.pages} write={write} pageId={pageId} />;
 }
 
 function Diary({
   diary,
   pages: stored,
   write,
+  pageId,
 }: {
   readonly diary: Note;
   readonly pages: readonly Note[];
   readonly write: boolean;
+  readonly pageId: EntityId | undefined;
 }) {
   const { api, refresh } = useApp();
   const nav = useNav();
@@ -91,7 +96,7 @@ function Diary({
   // Opened to write: today's page when it is there, else a new one.
   const [start] = useState((): { key: string; fresh: boolean; edit: boolean } => {
     const own = stored.find((p) => p.pageDate === today);
-    const at = write ? own : stored.at(-1);
+    const at = write ? own : (stored.find((p) => p.id === pageId) ?? stored.at(-1));
     return at ? { key: at.id, fresh: false, edit: write } : { key: 'new', fresh: true, edit: true };
   });
   const [fresh, setFresh] = useState(start.fresh);
@@ -177,6 +182,11 @@ function Diary({
           : `Page saved in “${diary.title}”.`,
     });
   };
+  const previousPage = async (to: number) => {
+    if (!(await store())) return;
+    refresh();
+    go(to);
+  };
   /** From writing on to the page after it; after the last one that is a new page. */
   const nextPage = async () => {
     const page = await store();
@@ -227,7 +237,9 @@ function Diary({
           page={p}
           onState={setSaveState}
           openRef={openRef}
+          place={`Page ${String(i + 1)} of ${String(pages.length)}`}
           nextIsNew={i + 1 >= pages.length}
+          onPrevious={i > 0 ? () => void previousPage(i - 1) : undefined}
           onNext={() => void nextPage()}
         />
       ) : (
@@ -489,7 +501,9 @@ function PageEditor({
   page,
   onState,
   openRef,
+  place,
   nextIsNew,
+  onPrevious,
   onNext,
 }: {
   readonly diaryId: EntityId;
@@ -497,7 +511,10 @@ function PageEditor({
   readonly onState: (s: SaveState) => void;
   /** Filled while this page is open, for the buttons around it. */
   readonly openRef: RefObject<Pick<OpenLog, 'settle' | 'flush' | 'isClean'> | null>;
+  /** Which page this is, for a person who is writing. */
+  readonly place: string;
   readonly nextIsNew: boolean;
+  readonly onPrevious: (() => void) | undefined;
   readonly onNext: () => void;
 }) {
   const { api } = useApp();
@@ -535,6 +552,17 @@ function PageEditor({
             }}
           />
         </label>
+        {onPrevious && (
+          <button
+            type="button"
+            className="azu-icon-button azu-previous-page"
+            aria-label="Previous page"
+            title="Save, then go to the page before"
+            onClick={onPrevious}
+          >
+            <Icon name="back" />
+          </button>
+        )}
         <button
           type="button"
           className="azu-outline-button azu-next-page"
@@ -545,6 +573,7 @@ function PageEditor({
           <Icon name="next" />
         </button>
       </div>
+      <p className="azu-muted azu-page-place">{place}</p>
       <GrowingText
         className="azu-page-title"
         label="Page title"

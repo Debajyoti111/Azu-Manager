@@ -394,6 +394,9 @@ export default function RichEditor(props: RichEditorProps) {
   const insertPicture = (source: PictureSource) => {
     insertNode(nodes.picture.create({ ...source }));
   };
+  const startSheet = () => {
+    insertNode(nodes.picture.create({ draft: crypto.randomUUID() }));
+  };
   const insertNode = (node: Node) => {
     const v = view.current;
     if (!v) return;
@@ -710,10 +713,9 @@ export default function RichEditor(props: RichEditorProps) {
             )}
             {tray === 'pen' && (
               <PenChoice
-                reads={props.api.handwriting !== undefined}
                 onKeep={() => {
                   setTray(null);
-                  insertNode(nodes.picture.create({ draft: crypto.randomUUID() }));
+                  startSheet();
                 }}
                 onText={() => {
                   setTray(null);
@@ -769,7 +771,10 @@ export default function RichEditor(props: RichEditorProps) {
           })}
           {button(<Icon name="pen" />, 'Write with a pen', tray === 'pen' || strip, () => {
             if (strip) setStrip(false);
-            else toggleTray('pen');
+            else if (props.api.handwriting === undefined) {
+              setTray(null);
+              startSheet();
+            } else toggleTray('pen');
           })}
           {button(<Icon name="list" />, 'Lists', tray === 'list' || active.list !== null, () => {
             toggleTray('list');
@@ -791,44 +796,31 @@ export default function RichEditor(props: RichEditorProps) {
   );
 }
 
-/** How writing with the pen is kept: as it is, or as text. */
+/** How writing with the pen is kept: as it is, or as text. Only asked where the app can read it. */
 function PenChoice({
-  reads,
   onKeep,
   onText,
 }: {
-  /** The app can read handwriting itself. */
-  readonly reads: boolean;
   readonly onKeep: () => void;
   readonly onText: () => void;
 }) {
   return (
-    <>
-      <div className="azu-pen-choice">
-        <button type="button" onClick={onKeep}>
-          <Icon name="pen" />
-          <span>
-            <strong>Keep my handwriting</strong>
-            <small>Write or draw on a sheet in this page</small>
-          </span>
-        </button>
-        {reads && (
-          <button type="button" onClick={onText}>
-            <Icon name="text" />
-            <span>
-              <strong>Turn into text</strong>
-              <small>Write by hand and get normal text</small>
-            </span>
-          </button>
-        )}
-      </div>
-      {!reads && (
-        <p className="azu-muted">
-          For normal text, write with the pen straight on the lines of this page. iPads and Windows
-          tablets turn that into text themselves when their handwriting setting is on.
-        </p>
-      )}
-    </>
+    <div className="azu-pen-choice">
+      <button type="button" onClick={onKeep}>
+        <Icon name="pen" />
+        <span>
+          <strong>Keep my handwriting</strong>
+          <small>Write or draw on a sheet in this page</small>
+        </span>
+      </button>
+      <button type="button" onClick={onText}>
+        <Icon name="text" />
+        <span>
+          <strong>Turn into text</strong>
+          <small>Write by hand and get normal text</small>
+        </span>
+      </button>
+    </div>
   );
 }
 

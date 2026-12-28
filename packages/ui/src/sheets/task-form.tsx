@@ -1,4 +1,5 @@
 import {
+  addDays,
   dateRange,
   maskDays,
   parseCivilDate,
@@ -256,6 +257,40 @@ export function ClearableInput({
           <Icon name="close" />
         </button>
       )}
+    </div>
+  );
+}
+
+/** The days people pick most, one tap away. */
+export function DayChips({
+  today,
+  value,
+  onChange,
+}: {
+  readonly today: CivilDate;
+  readonly value: string;
+  readonly onChange: (date: CivilDate) => void;
+}) {
+  const days = [
+    ['Today', today],
+    ['Tomorrow', addDays(today, 1)],
+    ['In a week', addDays(today, 7)],
+  ] as const;
+  return (
+    <div className="azu-chips" role="group" aria-label="Quick dates">
+      {days.map(([label, date]) => (
+        <button
+          key={label}
+          type="button"
+          className="azu-chip"
+          aria-pressed={value === date}
+          onClick={() => {
+            onChange(date);
+          }}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }

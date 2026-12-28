@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { describeSchedule, type EntityId, isPicture, type ProjectPage, type Task } from '@azu/core';
 import { useComplete } from '../components/complete.js';
 import { Cover, hueOf } from '../components/Cover.js';
@@ -24,6 +24,14 @@ const UP_NEXT = 3;
 export function ProjectScreen({ projectId }: { readonly projectId: EntityId }) {
   const nav = useNav();
   const data = useData((a) => a.projectPage(projectId), `page:${projectId}`);
+  const gone = data.state === 'ready' && data.data === null;
+  const left = useRef(false);
+  // Its own page has nothing more to show, so it makes way for the list.
+  useEffect(() => {
+    if (!gone || left.current) return;
+    left.current = true;
+    nav.close();
+  }, [gone, nav]);
   if (data.state === 'ready' && data.data) return <Page page={data.data} />;
   return (
     <div className="azu-screen-layer" role="region" aria-label="Project">

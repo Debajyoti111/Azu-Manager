@@ -4,6 +4,7 @@ import {
   nicknameProblem,
   normalizeUsername,
   passwordProblem,
+  usernameFor,
   usernameProblem,
 } from '../account-rules.js';
 import { Avatar, PictureChooser } from '../components/Avatar.js';
@@ -419,14 +420,15 @@ function CreateAccount({
   readonly onCancel?: () => void;
 }) {
   const steps: Step[] = [
-    'style',
     'name',
+    'style',
     'picture',
     ...(accounts.passwords ? ['lock' as const] : []),
   ];
   const [index, setIndex] = useState(0);
   const [style, setStyle] = useState<UiStyle>('neon');
-  const [username, setUsername] = useState('');
+  /** Null follows the nickname. */
+  const [ownUsername, setUsername] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
   const [avatar, setAvatar] = useState<AvatarPref>(initialAvatar);
   const [lock, setLock] = useState(false);
@@ -443,6 +445,12 @@ function CreateAccount({
   }, [style]);
   const first = state.accounts.length === 0;
 
+  const username =
+    ownUsername ??
+    usernameFor(
+      nickname,
+      state.accounts.map((a) => a.username),
+    );
   const taken = state.accounts.some((a) => a.username === normalizeUsername(username));
   const userError =
     usernameProblem(username) ?? (taken ? 'That username is already used here.' : null);
@@ -450,7 +458,7 @@ function CreateAccount({
   const lockError = !lock
     ? null
     : (passwordProblem(password) ?? (password === again ? null : 'The two do not match.'));
-  const stepError = step === 'name' ? (userError ?? nickError) : step === 'lock' ? lockError : null;
+  const stepError = step === 'name' ? (nickError ?? userError) : step === 'lock' ? lockError : null;
   const last = index === steps.length - 1;
 
   const create = () => {
@@ -500,7 +508,7 @@ function CreateAccount({
       {step === 'style' && (
         <>
           <h1>Pick a style</h1>
-          <p className="azu-muted">You can change it later in Profile.</p>
+          <p className="azu-muted">You can change it later in Settings.</p>
           <div className="azu-style-cards" role="radiogroup" aria-label="Style">
             {STYLE_CHOICES.map((c) => (
               <button
@@ -528,40 +536,67 @@ function CreateAccount({
       )}
       {step === 'name' && (
         <>
-          <h1>Who are you?</h1>
+          <h1>{first ? 'Welcome to Questline' : 'Who is this for?'}</h1>
+          {first && <p className="azu-lead">Plan your day. Tick things off. Level up as you go.</p>}
           <label className="azu-field">
-            <span>Username</span>
+            <span>What should we call you?</span>
             <input
               data-autofocus
               autoFocus
               className="azu-input"
-              value={username}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              maxLength={20}
-              placeholder="e.g. neo_99"
+              value={nickname}
+              maxLength={40}
+              placeholder="Your name or a nickname"
               onChange={(e) => {
-                setUsername(e.target.value);
+                setNickname(e.target.value);
                 setError(null);
               }}
             />
-            <span className="azu-muted">Unique on this device. Letters, digits, _ and . only.</span>
           </label>
-          {(touched || username !== '') && userError && <p className="azu-error">{userError}</p>}
-          <label className="azu-field">
-            <span>Nickname</span>
-            <input
-              className="azu-input"
-              value={nickname}
-              maxLength={40}
-              placeholder="What Questline calls you"
-              onChange={(e) => {
-                setNickname(e.target.value);
-              }}
-            />
-          </label>
-          {touched && nickError && <p className="azu-error">{nickError}</p>}
+          {touched && nickError && (
+            <p className="azu-error">
+              {nickname.trim() === '' ? 'Add a name, any name will do.' : nickError}
+            </p>
+          )}
+          {ownUsername === null ? (
+            nickname.trim() !== '' && (
+              <p className="azu-muted">
+                Your username on this device is @{username}.{' '}
+                <button
+                  type="button"
+                  className="azu-text-button"
+                  onClick={() => {
+                    setUsername(username);
+                  }}
+                >
+                  Change
+                </button>
+              </p>
+            )
+          ) : (
+            <>
+              <label className="azu-field">
+                <span>Username</span>
+                <input
+                  autoFocus
+                  className="azu-input"
+                  value={ownUsername}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  maxLength={20}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    setError(null);
+                  }}
+                />
+                <span className="azu-muted">
+                  Use the same one on every device you sync. Letters, digits, _ and . only.
+                </span>
+              </label>
+              {userError && <p className="azu-error">{userError}</p>}
+            </>
+          )}
         </>
       )}
       {step === 'picture' && (
@@ -576,7 +611,7 @@ function CreateAccount({
       )}
       {step === 'lock' && (
         <>
-          <h1>Lock this account?</h1>
+          <h1>Lock it with a password?</h1>
           <p className="azu-muted">
             With a password, Questline asks for it before this account opens, and slows down wrong
             guesses. Forget it and this account cannot be opened in Questline, so keep it safe.
@@ -662,7 +697,7 @@ function CreateAccount({
           <span />
         )}
         <button type="submit" className="azu-button" disabled={busy}>
-          {last ? 'Create account' : 'Next'}
+          {last ? 'Start' : 'Next'}
         </button>
       </div>
     </form>

@@ -20,6 +20,7 @@ export interface Reward {
 export interface Standing {
   readonly level: number;
   readonly xpToday: number;
+  readonly done: number;
   readonly swept: boolean;
   readonly today: CivilDate;
 }
@@ -37,33 +38,41 @@ export function useCelebration(
   now: Standing | null,
   /** Whether these levels unlock more than a new number; a new rank always counts. */
   unlocks: (from: number, to: number) => boolean,
+  /** Notes a level as reached; false when it was reached before, so nothing plays twice. */
+  reach: (level: number) => boolean,
   onUnlock: (from: number, to: number, also: readonly string[]) => void,
 ): Reward | null {
   const prev = useRef(now);
-  const big = useRef({ unlocks, onUnlock });
+  const big = useRef({ unlocks, reach, onUnlock });
+  const sweptOn = useRef<CivilDate | null>(null);
   const [reward, setReward] = useState<Reward | null>(null);
   useEffect(() => {
-    big.current = { unlocks, onUnlock };
-  }, [unlocks, onUnlock]);
+    big.current = { unlocks, reach, onUnlock };
+  }, [unlocks, reach, onUnlock]);
 
   useEffect(() => {
     const before = prev.current;
     prev.current = now;
+    const isNew = now !== null && big.current.reach(now.level);
     // Only changes seen while the app is open count, never the first load.
     if (!before || !now) return;
-    const sweep = !before.swept && now.swept;
+    // Once a day, and only for finishing: deleting the last open task is no win.
+    const sweep =
+      !before.swept && now.swept && now.done > before.done && sweptOn.current !== now.today;
+    if (sweep) sweptOn.current = now.today;
     const goal =
       before.today === now.today && before.xpToday < XP.dailyCap && now.xpToday >= XP.dailyCap;
     const extras = [...(goal ? ['Daily goal'] : []), ...(sweep ? ['Daily sweep'] : [])];
     const { level } = now;
     if (
+      isNew &&
       level > before.level &&
       (rankAt(level) > rankAt(before.level) || big.current.unlocks(before.level, level))
     ) {
       big.current.onUnlock(before.level, level, extras);
       return;
     }
-    if (level > before.level)
+    if (isNew && level > before.level)
       setReward({
         kind: 'level',
         title: 'Level up!',
@@ -80,7 +89,12 @@ export function useCelebration(
         also: sweep ? ['Daily sweep'] : [],
       });
     else if (sweep)
-      setReward({ kind: 'sweep', title: 'Daily sweep!', text: 'Everything is done.', level });
+      setReward({
+        kind: 'sweep',
+        title: 'Daily sweep!',
+        text: 'Everything on Today is done.',
+        level,
+      });
     else return;
     buzz(BUZZ);
   }, [now]);

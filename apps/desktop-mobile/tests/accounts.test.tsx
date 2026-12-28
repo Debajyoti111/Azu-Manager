@@ -134,14 +134,19 @@ describe('account screen', () => {
     render(<AccountGate accounts={fakeAccounts(created, [])} onOpen={() => undefined} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add account' }));
 
-    fireEvent.click(await screen.findByRole('radio', { name: /Minimal/ }));
-    expect(document.documentElement.dataset['style']).toBe('minimal');
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-
+    fireEvent.change(await screen.findByLabelText('What should we call you?'), {
+      target: { value: 'Trin' },
+    });
+    // A username is made from the name; it can be changed.
+    expect(screen.getByText(/@trin\b/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
     fireEvent.change(screen.getByLabelText(/^Username/), { target: { value: 'locked' } });
     expect(await screen.findByText('That username is already used here.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^Username/), { target: { value: 'trinity' } });
-    fireEvent.change(screen.getByLabelText('Nickname'), { target: { value: 'Trin' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    fireEvent.click(await screen.findByRole('radio', { name: /Minimal/ }));
+    expect(document.documentElement.dataset['style']).toBe('minimal');
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
     fireEvent.click(await screen.findByRole('button', { name: /Kira/ }));
@@ -150,12 +155,12 @@ describe('account screen', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Use a password' }));
     fireEvent.change(screen.getByLabelText(/Password or PIN/), { target: { value: '271828' } });
     fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: '271829' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     expect(await screen.findByText('The two do not match.')).toBeTruthy();
     expect(created).toEqual([]);
 
     fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: '271828' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await new Promise((r) => setTimeout(r, 0));
     expect(created).toEqual([
       {

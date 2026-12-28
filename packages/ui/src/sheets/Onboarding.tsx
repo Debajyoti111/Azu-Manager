@@ -99,10 +99,8 @@ export function Onboarding({ onFinish }: { readonly onFinish: () => void }) {
           {step === 'habits' ? <QuestPath icon="star" /> : step && <OnbIcon step={step} />}
           {step === 'habits' && (
             <>
-              <h1 id="azu-onb-title">Welcome to Questline</h1>
-              <p className="azu-lead">
-                Start with a habit or two. You can change or remove them any time.
-              </p>
+              <h1 id="azu-onb-title">Start with a habit</h1>
+              <p className="azu-lead">Pick one or two. You can change or remove them any time.</p>
               <SampleHabits onDone={next} />
             </>
           )}

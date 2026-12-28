@@ -14,6 +14,7 @@ import { Intro } from './components/Intro.js';
 import { Logo } from './components/Logo.js';
 import { HabitsScreen } from './screens/HabitsScreen.js';
 import { InboxScreen } from './screens/InboxScreen.js';
+import { SettingsScreen } from './screens/SettingsScreen.js';
 import { ProgressScreen } from './screens/ProgressScreen.js';
 import { SearchScreen } from './screens/SearchScreen.js';
 import { PictureScreen } from './screens/PictureScreen.js';
@@ -107,8 +108,10 @@ function OverlayView({
       run: () => void api.notifications?.openNotificationSettings(),
     };
     const onProject = nav.stack.some((o) => o.overlay.kind === 'project');
+    const onInbox = nav.stack.some((o) => o.overlay.kind === 'inbox');
     const shown =
       onProject ||
+      onInbox ||
       (overlay.kind === 'quickAdd' &&
         task.schedule.horizon === 'dated' &&
         task.schedule.date === overlay.day &&
@@ -123,7 +126,7 @@ function OverlayView({
       message: text,
       ...(muted
         ? { action: settings }
-        : place === 'inbox'
+        : place === 'inbox' && !onInbox
           ? {
               action: {
                 label: 'Open Inbox',
@@ -153,7 +156,9 @@ function OverlayView({
     case 'inbox':
       return <InboxScreen added={overlay.added} />;
     case 'progress':
-      return <ProgressScreen version={appVersion} at={overlay.at} />;
+      return <ProgressScreen />;
+    case 'settings':
+      return <SettingsScreen version={appVersion} at={overlay.at} />;
     case 'project':
       return <ProjectScreen projectId={overlay.projectId} />;
     case 'quickAdd':
@@ -189,7 +194,9 @@ function OverlayView({
     case 'note':
       return <NoteScreen noteId={overlay.noteId} projectId={overlay.projectId} />;
     case 'diary':
-      return <DiaryScreen diaryId={overlay.diaryId} write={overlay.write} />;
+      return (
+        <DiaryScreen diaryId={overlay.diaryId} write={overlay.write} pageId={overlay.pageId} />
+      );
     case 'diaryDetails':
       return <DiaryDetailsSheet diaryId={overlay.diaryId} projectId={overlay.projectId} />;
     case 'picture':
@@ -304,7 +311,7 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
         {nav.tab === 'habits' && <HabitsScreen />}
         {nav.tab === 'projects' && <ProjectsScreen />}
         {nav.tab === 'logs' && <LogsScreen />}
-        {nav.tab === 'profile' && <ProgressScreen version={appVersion} asTab />}
+        {nav.tab === 'profile' && <ProgressScreen asTab />}
       </main>
       <TabBar covered={covered} add={add} />
       {[...nav.stack, ...(nav.leaving ? [nav.leaving] : [])].map((o, i) => {
@@ -401,7 +408,7 @@ function ProfileMenuTab() {
       current={nav.tab === 'profile'}
       placement="up"
       label={`${api.profile().nickname}: profiles and settings`}
-      onSettings={() => {
+      onProfile={() => {
         nav.setTab('profile');
       }}
     >

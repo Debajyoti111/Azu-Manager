@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import {
   parseWallTime,
   type Reminder,
@@ -59,9 +59,12 @@ const WHEN_LABEL: Record<When, string> = {
 export function RemindersSection({
   detail,
   onChanged,
+  openRef,
 }: {
   readonly detail: TaskDetail;
   readonly onChanged: () => void;
+  /** Filled while a reminder is chosen here but not added, so that Save adds it too. */
+  readonly openRef: RefObject<(() => Promise<string | null>) | null>;
 }) {
   const { api } = useApp();
   const confirm = useConfirm();
@@ -74,6 +77,7 @@ export function RemindersSection({
   const [time, setTime] = useState('09:00');
   const [error, setError] = useState<string | null>(null);
   const [access, setAccess] = useState<ReminderAccess | null>(null);
+  const [chosen, setChosen] = useState(false);
   const notifications = api.notifications;
 
   useEffect(() => {
@@ -88,9 +92,6 @@ export function RemindersSection({
       live = false;
     };
   }, [notifications, detail]);
-
-  if (schedule.horizon === 'unscheduled')
-    return <p className="azu-muted">Give this task a date to add reminders.</p>;
 
   const trigger = (): ReminderTrigger | string => {
     switch (when) {
@@ -109,23 +110,31 @@ export function RemindersSection({
     }
   };
 
-  const add = async () => {
+  const add = async (): Promise<string | null> => {
     const t = trigger();
-    if (typeof t === 'string') {
-      setError(t);
-      return;
-    }
+    if (typeof t === 'string') return t;
     // Asked when the user first saves a reminder, after the one-line reason (§8.1.1).
     if (notifications && access && !access.notificationsEnabled) {
       await notifications.requestPermission();
       setAccess(await notifications.status());
     }
     const r = await api.addReminder(detail.task.id, { delivery, trigger: t });
-    if (r.ok) {
-      onChanged();
-      toast({ message: `Reminder added: ${describeReminder(r.value)}.` });
-    } else setError(errorText(r.error));
+    if (!r.ok) return errorText(r.error);
+    setChosen(false);
+    onChanged();
+    toast({ message: `Reminder added: ${describeReminder(r.value)}.` });
+    return null;
   };
+
+  useEffect(() => {
+    openRef.current = chosen ? add : null;
+    return () => {
+      openRef.current = null;
+    };
+  });
+
+  if (schedule.horizon === 'unscheduled')
+    return <p className="azu-muted">Give this task a date to add reminders.</p>;
 
   return (
     <fieldset className="azu-field">
@@ -181,6 +190,7 @@ export function RemindersSection({
             aria-pressed={delivery === d}
             onClick={() => {
               setDelivery(d);
+              setChosen(true);
             }}
           >
             {d === 'alarm' ? 'Alarm' : 'Notification'}
@@ -210,6 +220,7 @@ export function RemindersSection({
             aria-pressed={when === c}
             onClick={() => {
               setWhen(c);
+              setChosen(true);
             }}
           >
             {WHEN_LABEL[c]}
@@ -224,6 +235,7 @@ export function RemindersSection({
             value={before}
             onChange={(e) => {
               setBefore(Number(e.target.value));
+              setChosen(true);
             }}
           >
             {BEFORE_OPTIONS.map((m) => (
@@ -245,6 +257,7 @@ export function RemindersSection({
             value={time}
             onChange={(e) => {
               setTime(e.target.value);
+              setChosen(true);
             }}
           />
         </label>
@@ -259,7 +272,7 @@ export function RemindersSection({
         className="azu-text-button"
         onClick={() => {
           setError(null);
-          void add();
+          void add().then(setError);
         }}
       >
         Add reminder

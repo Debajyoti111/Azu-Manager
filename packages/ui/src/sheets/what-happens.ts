@@ -24,19 +24,22 @@ function repeats(s: Extract<TaskSchedule, { kind: 'recurring' }>): string {
 
 /** Said above the Add button: where the new item will be, and what will remind of it. */
 export function whatHappens({
+  name,
   schedule,
   today,
   project,
   delivery,
   lead,
 }: {
+  /** The name without the date and time that were typed with it, when there were any. */
+  readonly name?: string | undefined;
   readonly schedule: TaskSchedule;
   readonly today: CivilDate;
   readonly project: string | undefined;
   readonly delivery: ReminderDelivery | 'none';
   readonly lead: number;
 }): string {
-  const said: string[] = [];
+  const said: string[] = name === undefined ? [] : [`Named “${name}”.`];
   if (schedule.kind === 'recurring') said.push(`Shows on Today ${repeats(schedule)}.`);
   else {
     const day = firstDay(schedule);

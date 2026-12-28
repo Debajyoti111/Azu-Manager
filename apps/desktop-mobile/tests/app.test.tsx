@@ -5,6 +5,8 @@ import { AzuApp, type BackupsApi } from '@azu/ui';
 import { testApi } from './support.js';
 
 afterEach(cleanup);
+// jsdom does no layout, so it has nothing to scroll.
+Element.prototype.scrollIntoView = () => undefined;
 
 async function boot() {
   const env = await testApi();
@@ -73,7 +75,9 @@ describe('Phase 1 screens on the real api', () => {
     // It repeats, but a task becomes a habit only when asked to.
     expect(screen.getByRole('dialog', { name: 'New task' })).toBe(dialog);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Make it a habit' }));
-    expect(within(dialog).getByText('Shows on Today every Mon, Wed and Fri.')).toBeTruthy();
+    expect(
+      within(dialog).getByText('Named “Gym”. Shows on Today every Mon, Wed and Fri.'),
+    ).toBeTruthy();
     expect(screen.getByRole('dialog', { name: 'New habit' })).toBe(dialog);
     expect(
       within(dialog).getByRole('button', { name: 'Monday' }).getAttribute('aria-pressed'),
@@ -280,6 +284,11 @@ describe('Phase 1 screens on the real api', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Mark Water plants done' }));
     // The first cleared day is also the second level.
     fireEvent.click(await screen.findByRole('button', { name: 'Later' }));
+    // Not on the first day, where it would push the list away under the first ticks.
+    expect(screen.queryByRole('note')).toBeNull();
+    env.clock.set(env.clock.nowUtcMs() + 86_400_000);
+    fireEvent.click(await screen.findByRole('button', { name: 'Habits' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
     const banner = await screen.findByRole('note');
     expect(within(banner).getByText('No backup yet')).toBeTruthy();
 
@@ -400,5 +409,109 @@ describe('Phase 1 screens on the real api', () => {
       expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
     });
     expect(env.raw.prepare('SELECT title AS t FROM notes').all()).toEqual([{ t: 'Packing list' }]);
+  });
+
+  it('keeps what was edited when the editor is closed, and Undo takes it back', async () => {
+    const env = await boot();
+    await quickAdd('Call bank today');
+    fireEvent.click(await screen.findByRole('button', { name: /^Call bank/ }));
+    const editor = await screen.findByRole('dialog', { name: 'Edit task' });
+    fireEvent.change(await within(editor).findByLabelText('Title'), {
+      target: { value: 'Call the bank' },
+    });
+    fireEvent.change(within(editor).getByLabelText('New subtask'), {
+      target: { value: 'Find the number' },
+    });
+    const close = within(editor).getAllByRole('button', { name: 'Close' })[0];
+    if (!close) throw new Error('no close button');
+    fireEvent.click(close);
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Edit task' })).toBeNull();
+    });
+    const title = () => env.raw.prepare('SELECT title AS t FROM tasks').get();
+    expect(title()).toEqual({ t: 'Call the bank' });
+    expect(env.raw.prepare('SELECT text AS t FROM subtasks').get()).toEqual({
+      t: 'Find the number',
+    });
+    fireEvent.click(undo);
+    await waitFor(() => {
+      expect(title()).toEqual({ t: 'Call bank' });
+    });
+  });
+
+  it('adds a chosen reminder with Save', async () => {
+    const env = await boot();
+    await quickAdd('Dentist today 3pm');
+    fireEvent.click(await screen.findByRole('button', { name: /^Dentist/ }));
+    const editor = await screen.findByRole('dialog', { name: 'Edit task' });
+    fireEvent.click(await within(editor).findByRole('button', { name: 'Alarm' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(env.raw.prepare('SELECT delivery AS d FROM reminders').all()).toEqual([
+        { d: 'alarm' },
+      ]);
+    });
+  });
+
+  it('finds notes and projects in the one search', async () => {
+    const env = await testApi();
+    await env.api.createProject({
+      title: 'Goa trip',
+      dates: { start: '2026-12-01' as CivilDate, end: null },
+    });
+    await env.api.saveNote({
+      kind: 'note',
+      title: 'Packing list',
+      format: 'markdown',
+      body: 'Charger for goa',
+    });
+    render(<AzuApp api={env.api} appVersion="test" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Search' }));
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'goa' } });
+    await screen.findByRole('button', { name: /^Goa trip/ });
+    fireEvent.click(screen.getByRole('button', { name: /^Packing list/ }));
+    await screen.findByRole('region', { name: 'Note' });
+  });
+
+  it('brings overdue tasks to today, and does not celebrate a deleted one', async () => {
+    const env = await testApi();
+    const at = (date: string) => ({
+      kind: 'once' as const,
+      horizon: 'dated' as const,
+      date: date as CivilDate,
+      startTime: null,
+      endTime: null,
+    });
+    const done = await env.api.createTask({ title: 'Water plants', schedule: at('2026-12-09') });
+    if (!done.ok) throw new Error('task');
+    await env.api.setCompleted(done.value.id, true);
+    await env.api.createTask({ title: 'Pay rent', schedule: at('2026-12-07') });
+    render(<AzuApp api={env.api} appVersion="test" />);
+    await screen.findByText('Pay rent');
+    fireEvent.click(screen.getByRole('button', { name: 'Move to today' }));
+    await screen.findByText('1 task moved to today.');
+    expect(
+      env.raw.prepare("SELECT start_date AS d FROM tasks WHERE title = 'Pay rent'").get(),
+    ).toEqual({ d: '2026-12-09' });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Overdue' })).toBeNull();
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Pay rent(?! done)/ }));
+    const editor = await screen.findByRole('dialog', { name: 'Edit task' });
+    fireEvent.click(await within(editor).findByRole('button', { name: 'Move to Trash' }));
+    const ask = await screen.findByRole('alertdialog');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Move to Trash' }));
+    await screen.findByText('1 of 1 done');
+    expect(screen.queryByText('Daily sweep!')).toBeNull();
+  });
+
+  it('keeps what a level unlocked, and reaches each level once', async () => {
+    const { api } = await testApi();
+    expect(api.reachLevel(5)).toBe(true);
+    expect(api.reachLevel(5)).toBe(false);
+    expect(api.reachLevel(3)).toBe(false);
+    expect(api.keptLooks().length).toBeGreaterThan(0);
   });
 });

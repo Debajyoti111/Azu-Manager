@@ -117,4 +117,9 @@ describe('quick-add tokens', () => {
     expect(at('Dentist 3pm')).toMatchObject({ date: day, startTime: '15:00' });
     expect(at('Dentist tomorrow 3pm')).toMatchObject({ date: '2026-12-10' });
   });
+
+  it('takes the word between two days out of the name', () => {
+    expect(parse('Yoga every tue and thu 7am').title).toBe('Yoga');
+    expect(parse('Salt and pepper tue').title).toBe('Salt and pepper');
+  });
 });

@@ -1,9 +1,10 @@
-import { useState, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import type { EntityId, Result, Subtask } from '@azu/core';
 import { errorText, type TaskDetail } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { useConfirm } from '../components/Confirm.js';
 import { Icon } from '../components/Icon.js';
+import { useNav } from '../navigation.js';
 import { Loading } from '../components/Screen.js';
 import { Sheet } from '../components/Sheet.js';
 import { useToast } from '../components/UndoToast.js';
@@ -78,39 +79,106 @@ function EditorForm({
   const [when, setWhen] = useState<WhenForm>(() => whenFrom(detail.task.schedule, today));
   const [error, setError] = useState<string | null>(null);
   const [newSubtask, setNewSubtask] = useState('');
+  const nav = useNav();
+  /** Adds the reminder that is filled in but not added yet; an error text when that failed. */
+  const openReminder = useRef<(() => Promise<string | null>) | null>(null);
+  const leaving = useRef(false);
+  const [first] = useState(() => ({ form, schedule: JSON.stringify(scheduleFrom(when)) }));
   const set = (patch: Partial<Form>) => {
     setForm((f) => ({ ...f, ...patch }));
     setError(null);
   };
   const id = detail.task.id;
 
-  const save = (e: SyntheticEvent) => {
-    e.preventDefault();
+  const dirty =
+    JSON.stringify(form) !== JSON.stringify(first.form) ||
+    JSON.stringify(scheduleFrom(when)) !== first.schedule ||
+    newSubtask.trim() !== '';
+  const close = () => {
+    leaving.current = true;
+    onClose();
+  };
+  const save = async (withReminder = false) => {
     const schedule = scheduleFrom(when);
     if (!schedule.ok) {
       setError(schedule.error);
       return;
     }
-    void api
-      .updateTask(id, {
-        title: form.title,
-        description: form.description,
-        schedule: schedule.value,
-        projectId: form.projectId === '' ? null : (form.projectId as EntityId),
-        milestoneId: form.milestoneId === '' ? null : (form.milestoneId as EntityId),
-      })
-      .then((r) => {
-        if (!r.ok) {
-          setError(errorText(r.error));
-          return;
-        }
-        refresh();
-        onClose();
-        const moved = JSON.stringify(schedule.value) !== JSON.stringify(detail.task.schedule);
-        toast({
-          message: moved && !habit ? `Saved. ${placeOf(r.value, today).text}` : 'Saved.',
+    const r = await api.updateTask(id, {
+      title: form.title,
+      description: form.description,
+      schedule: schedule.value,
+      projectId: form.projectId === '' ? null : (form.projectId as EntityId),
+      milestoneId: form.milestoneId === '' ? null : (form.milestoneId as EntityId),
+    });
+    if (!r.ok) {
+      setError(errorText(r.error));
+      return;
+    }
+    if (newSubtask.trim() !== '') {
+      const step = await api.addSubtask(id, newSubtask);
+      if (!step.ok) {
+        setError(errorText(step.error));
+        return;
+      }
+      setNewSubtask('');
+    }
+    const problem = withReminder ? await openReminder.current?.() : null;
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    refresh();
+    close();
+    const moved = JSON.stringify(schedule.value) !== JSON.stringify(detail.task.schedule);
+    const { title, description, projectId, milestoneId } = detail.task;
+    toast({
+      message: moved && !habit ? `Saved. ${placeOf(r.value, today).text}` : 'Saved.',
+      ...(dirty
+        ? {
+            undo: () => {
+              void api
+                .updateTask(id, {
+                  title,
+                  description,
+                  schedule: detail.task.schedule,
+                  projectId,
+                  milestoneId: milestoneId ?? null,
+                })
+                .then(refresh);
+            },
+          }
+        : {}),
+    });
+  };
+  // Closing keeps what was changed, as a note does; Undo on the message takes it back.
+  useEffect(() => {
+    const { guardRef } = nav;
+    guardRef.current = () => {
+      if (leaving.current || !dirty) return false;
+      if (scheduleFrom(when).ok && form.title.trim() !== '') void save();
+      else
+        void confirm({
+          title: 'Leave without saving?',
+          message:
+            form.title.trim() === ''
+              ? 'It has no title, so it can not be saved.'
+              : 'Its date or time is not complete, so it can not be saved.',
+          confirmLabel: 'Leave',
+          cancelLabel: 'Keep editing',
+        }).then((yes) => {
+          if (yes) close();
         });
-      });
+      return true;
+    };
+    return () => {
+      guardRef.current = null;
+    };
+  });
+
+  const submit = (e: SyntheticEvent) => {
+    e.preventDefault();
+    void save(true);
   };
 
   const remove = async () => {
@@ -126,7 +194,7 @@ function EditorForm({
         return;
       }
       refresh();
-      onClose();
+      close();
       toast({
         message: `“${detail.task.title}” moved to Trash.`,
         undo: () => {
@@ -150,7 +218,7 @@ function EditorForm({
   };
 
   return (
-    <form onSubmit={save} className="azu-form">
+    <form onSubmit={submit} className="azu-form">
       <label className="azu-field">
         <span>Title</span>
         <input
@@ -242,7 +310,7 @@ function EditorForm({
         </fieldset>
       )}
 
-      <RemindersSection detail={detail} onChanged={refresh} />
+      <RemindersSection detail={detail} onChanged={refresh} openRef={openReminder} />
 
       {habit && (
         <button
@@ -265,7 +333,7 @@ function EditorForm({
           {error}
         </p>
       )}
-      <div className="azu-actions">
+      <div className="azu-submit-bar azu-actions">
         <button
           type="button"
           className="azu-text-button azu-danger"

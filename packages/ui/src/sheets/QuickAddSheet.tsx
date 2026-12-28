@@ -15,6 +15,7 @@ import { NotesField } from '../ink/NotesField.js';
 import { Advanced } from './Advanced.js';
 import {
   ClearableInput,
+  DayChips,
   DaysField,
   emptyWhen,
   HabitDates,
@@ -307,6 +308,15 @@ export function QuickAddSheet({
                 );
               }}
             />
+            {when.mode !== 'range' && (
+              <DayChips
+                today={today}
+                value={when.mode === 'date' ? when.date : ''}
+                onChange={(date) => {
+                  changeWhen({ mode: 'date', date, start: date });
+                }}
+              />
+            )}
             <TimeFields form={when} onChange={changeWhen} day={day ?? today} />
           </>
         )}
@@ -408,6 +418,7 @@ export function QuickAddSheet({
           <p className="azu-happens" aria-live="polite">
             {schedule.ok &&
               whatHappens({
+                name: found && found.title !== text.trim() ? found.title : undefined,
                 schedule: schedule.value,
                 today,
                 project: inProject,

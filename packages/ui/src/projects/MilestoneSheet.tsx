@@ -4,7 +4,10 @@ import { errorText } from '../api.js';
 import { Icon } from '../components/Icon.js';
 import { useRemove } from '../components/remove.js';
 import { Sheet } from '../components/Sheet.js';
+import { useToast } from '../components/UndoToast.js';
 import { useApp, useData } from '../context.js';
+import { sparkBurst } from '../effects.js';
+import { tick } from '../haptics.js';
 import { useNav } from '../navigation.js';
 
 /** Adds a milestone, or changes one: its name, its dates, and whether it is reached. */
@@ -47,6 +50,7 @@ function Fields({
   readonly onClose: () => void;
 }) {
   const { api, refresh } = useApp();
+  const toast = useToast();
   const remove = useRemove();
   const { today } = api.quickAddContext();
   const m = view?.milestone;
@@ -137,7 +141,11 @@ function Fields({
             <button
               type="button"
               className="azu-outline-button"
-              onClick={() => {
+              onClick={(e) => {
+                if (!marked) {
+                  tick();
+                  sparkBurst(e.currentTarget);
+                }
                 void api.setMilestoneDone(m.id, !marked).then((r) => {
                   if (!r.ok) {
                     setError(errorText(r.error));
@@ -145,6 +153,11 @@ function Fields({
                   }
                   refresh();
                   onClose();
+                  toast({
+                    message: marked
+                      ? `“${m.shortName}” is open again.`
+                      : `Milestone reached: “${m.shortName}”. Well done!`,
+                  });
                 });
               }}
             >

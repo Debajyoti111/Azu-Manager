@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import type { CivilDate, EntityId } from '@azu/core';
 import { motionAllowed } from './effects.js';
@@ -17,7 +18,8 @@ export type Overlay =
   /** `added` is a task that was just put there; its row is lit. */
   | { readonly kind: 'inbox'; readonly added?: EntityId }
   /** `at` scrolls to the online sync section. */
-  | { readonly kind: 'progress'; readonly at?: 'sync' }
+  | { readonly kind: 'progress' }
+  | { readonly kind: 'settings'; readonly at?: 'sync' | 'backup' }
   | { readonly kind: 'project'; readonly projectId: EntityId }
   | {
       readonly kind: 'quickAdd';
@@ -35,7 +37,12 @@ export type Overlay =
   | { readonly kind: 'newLog'; readonly projectId?: EntityId; readonly diaries?: boolean }
   | { readonly kind: 'note'; readonly noteId?: EntityId; readonly projectId?: EntityId }
   /** `write` opens it on a new page for today. */
-  | { readonly kind: 'diary'; readonly diaryId: EntityId; readonly write?: boolean }
+  | {
+      readonly kind: 'diary';
+      readonly diaryId: EntityId;
+      readonly write?: boolean;
+      readonly pageId?: EntityId;
+    }
   | { readonly kind: 'diaryDetails'; readonly diaryId?: EntityId; readonly projectId?: EntityId }
   | { readonly kind: 'picture'; readonly fileId: EntityId }
   | {
@@ -81,6 +88,11 @@ interface Nav {
   /** Puts another overlay in the place of the top one, as one step of the back gesture. */
   readonly replace: (o: Overlay) => void;
   readonly close: () => void;
+  /**
+   * Asked before the top overlay goes away, whichever way it was closed. True keeps it open; the
+   * asker then finishes its work and closes it itself.
+   */
+  readonly guardRef: RefObject<(() => boolean) | null>;
 }
 
 /** A little longer than the exit motion in azu.css, which ends on its last frame. */
@@ -98,6 +110,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   const [stack, setStack] = useState<readonly OpenOverlay[]>([]);
   const [leaving, setLeaving] = useState<OpenOverlay | null>(null);
   const depth = useRef(0);
+  const guardRef = useRef<(() => boolean) | null>(null);
   const nextId = useRef(0);
   const top = useRef<OpenOverlay | undefined>(undefined);
   useEffect(() => {
@@ -115,6 +128,10 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onPop = () => {
+      if (depth.current > 0 && guardRef.current?.()) {
+        window.history.pushState({ azu: depth.current }, '');
+        return;
+      }
       if (depth.current > 0) {
         depth.current--;
         if (top.current && motionAllowed()) setLeaving(top.current);
@@ -158,7 +175,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <NavContext.Provider value={{ tab, stack, leaving, setTab, open, replace, close }}>
+    <NavContext.Provider value={{ tab, stack, leaving, setTab, open, replace, close, guardRef }}>
       {children}
     </NavContext.Provider>
   );

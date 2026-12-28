@@ -1,7 +1,7 @@
 /** The id of the "Set a password" button in Settings → Account. */
 export const SET_PASSWORD_ID = 'azu-set-password';
 
-/** Sync needs a profile password: says so and opens the form for it, higher up in Settings. */
+/** Sync needs a profile password: says so and opens the form for it, in Settings too. */
 export function PasswordFirst({ why }: { readonly why: string }) {
   return (
     <div className="azu-form">

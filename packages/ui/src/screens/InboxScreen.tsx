@@ -4,6 +4,7 @@ import { useApp, useData } from '../context.js';
 import { motionAllowed } from '../effects.js';
 import { tick } from '../haptics.js';
 import { useNav } from '../navigation.js';
+import { Icon } from '../components/Icon.js';
 import { Empty, Loading, Screen } from '../components/Screen.js';
 import { endTimeOf, TaskRow } from '../components/TaskRow.js';
 import { useComplete } from '../components/complete.js';
@@ -81,7 +82,23 @@ export function InboxScreen({ added }: { readonly added?: EntityId | undefined }
   };
 
   return (
-    <Screen title="Inbox" onBack={nav.close}>
+    <Screen
+      title="Inbox"
+      onBack={nav.close}
+      actions={
+        <button
+          type="button"
+          className="azu-icon-button azu-head-end"
+          aria-label="Add task"
+          title="Add task"
+          onClick={() => {
+            nav.open({ kind: 'quickAdd', make: 'task' });
+          }}
+        >
+          <Icon name="plus" />
+        </button>
+      }
+    >
       {data.state === 'loading' && <Loading />}
       {data.state === 'error' && <p role="alert">{data.error}</p>}
       {data.state === 'ready' &&

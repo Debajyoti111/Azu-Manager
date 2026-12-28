@@ -71,7 +71,7 @@ function NoteEditor({
   const remove = useRemove();
   const toast = useToast();
   const body = useRef<HTMLDivElement>(null);
-  const subtitle = useRef<HTMLDivElement>(null);
+  const [hasSubtitle, setHasSubtitle] = useState(Boolean(note?.subtitle));
   const log = useLog(note, { kind: 'note', projectId: projectId ?? null });
   const [blocks] = useState(() => (note ? noteBlocks(note) : []));
   const { saved, isClean } = log;
@@ -141,23 +141,38 @@ function NoteEditor({
         >
           <Icon name="pin" />
         </button>
-        {saved && (
+        {(saved !== null || !hasSubtitle) && (
           <Menu
             label="More"
             items={[
-              {
-                label: 'Move to Trash',
-                icon: 'trash',
-                danger: true,
-                run: () => {
-                  void log
-                    .flush()
-                    .then(() => remove('note', saved.id, 'Note'))
-                    .then((done) => {
-                      if (done) nav.close();
-                    });
-                },
-              },
+              ...(hasSubtitle
+                ? []
+                : [
+                    {
+                      label: 'Add a subtitle',
+                      icon: 'text' as const,
+                      run: () => {
+                        setHasSubtitle(true);
+                      },
+                    },
+                  ]),
+              ...(saved
+                ? [
+                    {
+                      label: 'Move to Trash',
+                      icon: 'trash' as const,
+                      danger: true,
+                      run: () => {
+                        void log
+                          .flush()
+                          .then(() => remove('note', saved.id, 'Note'))
+                          .then((done) => {
+                            if (done) nav.close();
+                          });
+                      },
+                    },
+                  ]
+                : []),
             ]}
           />
         )}
@@ -178,18 +193,19 @@ function NoteEditor({
           autoFocus={note === null}
           value={note?.title ?? ''}
           onChange={log.setTitle}
-          onEnter={() => subtitle.current?.querySelector('textarea')?.focus()}
+          onEnter={() => body.current?.querySelector<HTMLElement>('.azu-editor')?.focus()}
         />
-        <div ref={subtitle}>
+        {hasSubtitle && (
           <GrowingText
             className="azu-log-subtitle"
             label="Subtitle"
             placeholder="Add a subtitle"
             value={note?.subtitle ?? ''}
             onChange={log.setSubtitle}
+            autoFocus={!note?.subtitle}
             onEnter={() => body.current?.querySelector<HTMLElement>('.azu-editor')?.focus()}
           />
-        </div>
+        )}
         <ProjectPicker
           value={project}
           onChange={(id) => {

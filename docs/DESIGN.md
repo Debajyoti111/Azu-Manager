@@ -1554,3 +1554,6 @@ Tester feedback and owner requests of 28 December 2026.
 | 4 | Projects | On phones the board shows one stage at a time, with a button for the next stage. | §11.2 |
 | 5 | Logs | Done saves and goes back; a diary has its own button for the next page; a handwritten sheet opens at half the screen. | §11.2 |
 | 6 | Android | The ringing alarm is a card over a dimmed screen. The status bar's icons follow the app's theme. | §8.1.1 |
+| 7 | Safety | Closing the editor saves, with Undo. Settings has its own page, backups first. One search covers tasks, habits, projects, notes and diaries. | §11.2 |
+| 8 | Rewards | What a level unlocked stays when XP is taken back, and each level is celebrated once. A daily sweep needs something finished. | §7.2 |
+| 9 | Setup | Asks for a name; the username is made from it and can be changed. | §11.2 |
