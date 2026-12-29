@@ -34,6 +34,7 @@ object Reminders {
   private const val DUE_GRACE_MS = 5_000L
   private const val MINUTE_MS = 60_000L
   private const val MISSED_SUMMARY_ID = 1
+  private const val ALARM_GROUP_TAG = "alarm_group"
 
   const val EXTRA_TASK_ID = "app.azu.nativebridge.TASK_ID"
 
@@ -155,8 +156,36 @@ object Reminders {
     }
     val n = builder.build()
     // Rings until Stop or Snooze (DESIGN.md §8.1.1).
-    if (e.isAlarm) n.flags = n.flags or Notification.FLAG_INSISTENT
+    if (e.isAlarm) {
+      n.flags = n.flags or Notification.FLAG_INSISTENT
+      nmc.notify(ALARM_GROUP_TAG, id, alarmGroupSummary(ctx, e, id))
+    }
     nmc.notify(id, n)
+  }
+
+  /**
+   * Completes the alarm's group. Without a summary Android 16 bundles the alarm after three
+   * seconds and marks it silent, which closes the banner with Stop and Snooze while it still
+   * rings. Android hides the summary of a group of one, and this one never alerts.
+   */
+  private fun alarmGroupSummary(ctx: Context, e: MirrorEntry, id: Int): Notification =
+    NotificationCompat.Builder(ctx, CHANNEL_ALARMS)
+      .setSmallIcon(R.drawable.ic_stat_azu)
+      .setContentTitle(e.title)
+      .setContentText("Alarm")
+      .setGroup(ownGroup(id))
+      .setGroupSummary(true)
+      .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+      .setCategory(NotificationCompat.CATEGORY_ALARM)
+      .setContentIntent(openAppPendingIntent(ctx, e.taskId))
+      .setOngoing(true)
+      .build()
+
+  /** Takes a firing's notification away, with its summary if it is an alarm. */
+  private fun remove(ctx: Context, notificationId: Int) {
+    val nmc = NotificationManagerCompat.from(ctx)
+    nmc.cancel(notificationId)
+    nmc.cancel(ALARM_GROUP_TAG, notificationId)
   }
 
   @SuppressLint("MissingPermission")
@@ -177,13 +206,13 @@ object Reminders {
 
   /** Stop: silences the firing for good. */
   fun stop(ctx: Context, firingKey: String, notificationId: Int, nowUtc: Long) {
-    NotificationManagerCompat.from(ctx).cancel(notificationId)
+    remove(ctx, notificationId)
     Mirror.appendEvent(ctx, Mirror.event("dismissed", firingKey, nowUtc))
   }
 
   /** Snooze: the plugin re-arms the firing itself and tells the app through the events file. */
   fun snooze(ctx: Context, firingKey: String, notificationId: Int, nowUtc: Long) {
-    NotificationManagerCompat.from(ctx).cancel(notificationId)
+    remove(ctx, notificationId)
     val state = Mirror.read(ctx)
     val entry = state.entries.firstOrNull { it.firingKey == firingKey } ?: return
     val until = nowUtc + entry.snoozeMinutes * MINUTE_MS
@@ -201,8 +230,8 @@ object Reminders {
   /**
    * Android 16 bundles an app's ungrouped notifications from the second one on, and marks the new
    * one silent before it decides whether to ring: an alarm then made no sound and opened no full
-   * screen while an older reminder was unread. One with a group of its own rings first; Android
-   * may bundle it three seconds later.
+   * screen while an older reminder was unread. One with a group of its own is not silenced as it
+   * arrives. Android may still bundle it three seconds later, unless the group has a summary.
    */
   private fun ownGroup(notificationId: Int): String = "reminder:$notificationId"
 
