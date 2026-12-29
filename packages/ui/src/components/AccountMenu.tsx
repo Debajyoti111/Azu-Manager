@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountProfile } from '../api.js';
+import { useBackCloses } from '../back.js';
 import { useApp } from '../context.js';
 import { useNav } from '../navigation.js';
 import { Avatar } from './Avatar.js';
@@ -34,6 +35,9 @@ export function AccountMenu({
   const [others, setOthers] = useState<readonly AccountProfile[]>([]);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  useBackCloses(open, () => {
+    setOpen(false);
+  });
 
   useEffect(() => {
     if (!open) return;

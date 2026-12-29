@@ -173,6 +173,31 @@ describe('Phase 1 screens on the real api', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('back closes a menu before the page under it', async () => {
+    const { api } = await boot();
+    await api.createProject({
+      title: 'Thesis',
+      dates: { start: '2026-12-01' as CivilDate, end: null },
+    });
+    const back = async () => {
+      act(() => {
+        window.history.back();
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Thesis/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to this project' }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    await back();
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add to this project' })).toBeTruthy();
+    await back();
+    expect(screen.queryByRole('button', { name: 'Add to this project' })).toBeNull();
+  });
+
   it('shows habits with their week strip and projects with progress', async () => {
     await boot();
     await quickAdd('Stretch every day', 'habit');

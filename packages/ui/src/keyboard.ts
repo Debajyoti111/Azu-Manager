@@ -64,7 +64,10 @@ function reveal(): void {
 /** Keeps the field being typed in above the keyboard, on every screen. */
 export function useFieldAboveKeyboard(): void {
   useEffect(() => {
-    const stop = onKeyboard(reveal);
+    const stop = onKeyboard(() => {
+      document.documentElement.toggleAttribute('data-keyboard', keyboardHeight() > 0);
+      reveal();
+    });
     document.addEventListener('focusin', reveal);
     document.addEventListener('input', reveal);
     return () => {

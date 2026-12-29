@@ -3936,6 +3936,10 @@ body {
   padding: 0.5rem 0 var(--edge);
   background: var(--azu-raised);
 }
+/* Tab brings a field into sight above the bar, not behind it. */
+.azu-sheet:has(.azu-submit-bar) {
+  scroll-padding-bottom: calc(7rem + var(--azu-bottom));
+}
 .azu-submit {
   width: 100%;
   min-height: 3.25rem;
@@ -4966,6 +4970,10 @@ body {
   z-index: 7;
   right: calc(var(--azu-right) + 1rem);
   bottom: calc(var(--azu-bottom) + 1rem);
+}
+/* It would cover the button under the field being typed in. */
+[data-keyboard] .azu-page-add {
+  display: none;
 }
 .azu-page-add .azu-fab {
   width: 3.75rem;
