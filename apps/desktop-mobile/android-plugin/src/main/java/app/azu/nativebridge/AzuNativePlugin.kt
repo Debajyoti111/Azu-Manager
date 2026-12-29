@@ -151,9 +151,11 @@ class OpenDocumentArgs {
 class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
   private val ctx: Context get() = activity.applicationContext
   private var insetsJs: String? = null
+  private var web: WebView? = null
 
   override fun load(webView: WebView) {
     super.load(webView)
+    web = webView
     Reminders.ensureChannels(ctx)
     exposeInsets(webView)
   }
@@ -337,8 +339,20 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
         isAppearanceLightStatusBars = !dark
         isAppearanceLightNavigationBars = !dark
       }
+      showPage()
     }
     invoke.resolve()
+  }
+
+  /** MainActivity keeps the page out of sight until it has been drawn once. */
+  private fun showPage() {
+    val view = web ?: return
+    if (view.alpha == 1f) return
+    view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+      override fun onComplete(requestId: Long) {
+        view.alpha = 1f
+      }
+    })
   }
 
   /** Downloads what is needed to read a language by hand, unless it is there already. */

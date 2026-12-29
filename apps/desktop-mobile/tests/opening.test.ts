@@ -47,6 +47,9 @@ describe('the ground the app opens on', () => {
     });
     expect(nextStart()).toEqual({ style: 'paper', theme: 'light' });
     expect(openingName()).toBe('paper-light');
+    await vi.waitFor(() => {
+      expect(tell).toHaveBeenLastCalledWith(expect.any(String), 'light');
+    });
   });
 
   it('knows Neon, which has no name on the page', () => {

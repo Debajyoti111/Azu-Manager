@@ -144,10 +144,8 @@ pub fn run() {
     let context = {
         let mut context = context;
         let config = context.config_mut();
-        if let Some(ground) = opening::last_ground(&config.identifier) {
-            for window in &mut config.app.windows {
-                window.background_color = Some(ground);
-            }
+        for window in &mut config.app.windows {
+            opening::dress(window, &config.identifier);
         }
         context
     };
@@ -287,6 +285,16 @@ pub fn run() {
             #[cfg(windows)]
             agents::agent_finish,
         ])
-        .run(context)
-        .expect("error while running Questline");
+        .build(context)
+        .expect("error while running Questline")
+        .run(|_, _event| {
+            // Tauri would end the process with `exit`, which takes memory down that Android's
+            // drawing threads still use: "pthread_mutex_lock called on a destroyed mutex", and now
+            // and then a crash. Everything is saved by now, so stop without that.
+            #[cfg(target_os = "android")]
+            if let tauri::RunEvent::Exit = _event {
+                // SAFETY: takes no pointers and never returns.
+                unsafe { libc::_exit(0) }
+            }
+        });
 }

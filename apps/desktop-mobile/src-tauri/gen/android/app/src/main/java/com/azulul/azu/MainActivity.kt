@@ -39,8 +39,11 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
-    // Tauri still has to give it the one colour of tauri.conf.json, so this waits its turn.
-    webView.post { webView.setBackgroundColor(ground()) }
+    // Before its first picture it shows a dark colour of its own, so the window shows through it
+    // until AzuNativePlugin.setBarStyle finds the page drawn. The timer is for a page that never is.
+    // Not quite 0, because Android doesn't draw a view at 0 at all.
+    webView.alpha = 0.01f
+    webView.postDelayed({ webView.alpha = 1f }, 3000)
   }
 
   /** Android keeps the start screen it is given here for the next start. */

@@ -17,15 +17,19 @@ export const openingName = (): string => {
 
 /**
  * Keeps what is on screen for the next start, which draws its ground before it can read a profile.
- * `tell` gets the colour of that ground, for a window that is there before the page.
+ * `tell` gets the colour of that ground, for a window that is there before the page, and the theme
+ * the app has of its own, or null when it follows the system.
  */
 export function keepOpening(
   prefs: PrefsPort,
-  tell: (ground: string) => void = () => undefined,
+  tell: (ground: string, theme: string | null) => void = () => undefined,
 ): void {
   const keep = () => {
     prefs.set(KEY, style());
-    tell(getComputedStyle(root).getPropertyValue('--azu-surface').trim());
+    tell(
+      getComputedStyle(root).getPropertyValue('--azu-surface').trim(),
+      root.dataset['theme'] ?? null,
+    );
   };
   keep();
   new MutationObserver(keep).observe(root, { attributeFilter: ['data-style', 'data-theme'] });
