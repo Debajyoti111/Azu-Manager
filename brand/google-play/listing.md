@@ -19,7 +19,7 @@ Text and pictures for the store page, and suggested answers for the forms in Pla
 ```text
 Questline is a planner for Android and Windows. Your tasks and habits for today are in one list, in the order they happen. Tick one off and you get XP for it.
 
-Habits can have days off. If you run on Monday, Wednesday and Friday, skipping Tuesday doesn't break your streak.
+Habits can have days off. If you run on Monday, Wednesday and Friday, skipping Tuesday doesn't lower your habit's strength.
 
 Anything too big for one task can be a project. Projects have a board (To do, Doing, Done) and milestones, and you can attach files, links and notes.
 
