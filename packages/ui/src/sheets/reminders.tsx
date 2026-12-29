@@ -298,8 +298,8 @@ export function ReminderPicker({
                     className="azu-input"
                     aria-label={t.mode === 'minutes_before' ? 'How long before' : 'How long after'}
                     value={offset}
-                    disabled={disabled}
                     onChange={(e) => {
+                      if (disabled) return;
                       const mode = t.mode === 'minutes_before' ? 'minutes_before' : 'minutes_after';
                       onChange(p, {
                         ...p,
@@ -318,8 +318,8 @@ export function ReminderPicker({
                   className="azu-input"
                   aria-label={`Type of the reminder ${name}`}
                   value={p.delivery}
-                  disabled={disabled}
                   onChange={(e) => {
+                    if (disabled) return;
                     onChange(p, { ...p, delivery: e.target.value as ReminderDelivery });
                   }}
                 >

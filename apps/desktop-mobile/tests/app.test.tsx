@@ -361,6 +361,34 @@ describe('Phase 1 screens on the real api', () => {
     await screen.findByText('Saved. Reminder off, its time is gone: Notification at the end.');
   });
 
+  it('lets a reminder that lost its time be changed together with the new time', async () => {
+    const env = await boot();
+    await quickAdd('Dentist today 3pm');
+    const id = env.raw.prepare('SELECT id FROM tasks').get()?.['id'] as never;
+    await env.api.addReminder(id, {
+      delivery: 'notification',
+      trigger: { mode: 'minutes_before', offsetMinutes: 15 },
+    });
+    const task = (await env.api.task(id))?.task;
+    if (task?.schedule.horizon !== 'dated') throw new Error('not dated');
+    await env.api.updateTask(id, { schedule: { ...task.schedule, startTime: null } });
+    fireEvent.click(screen.getByRole('button', { name: 'Habits' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Dentist/ }));
+    const e = within(await screen.findByRole('dialog', { name: 'Edit task' }));
+    fireEvent.change(e.getByLabelText('How long before'), { target: { value: '30' } });
+    await e.findByText('30 min before the start');
+    fireEvent.change(e.getByLabelText('Start time for the reminder'), {
+      target: { value: '16:00' },
+    });
+    fireEvent.click(e.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => {
+      expect((await env.api.task(id))?.reminders.map((r) => r.trigger)).toEqual([
+        { mode: 'minutes_before', offsetMinutes: 30 },
+      ]);
+    });
+  });
+
   it('keeps a reminder at a clock time that an earlier version set', async () => {
     const env = await boot();
     await quickAdd('Vitamins every day', 'habit');

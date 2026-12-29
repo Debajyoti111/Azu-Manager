@@ -309,6 +309,13 @@ function EditorForm({
   const changeReminder = (old: ReminderPick, next: ReminderPick) => {
     const { id: saved } = old;
     if (saved === undefined) setWaiting(waiting.map((w) => (w === old ? next : w)));
+    else if (!validateReminderFor(detail.task.schedule, next.trigger, 10).ok)
+      // It was off, for want of a time. The changed one waits for that time like a new one.
+      saveReminders(async () => {
+        const r = await api.deleteReminder(id, saved);
+        if (r.ok) setWaiting([...waiting, { delivery: next.delivery, trigger: next.trigger }]);
+        return r;
+      });
     else
       saveReminders(() =>
         api.replaceReminder(id, saved, { delivery: next.delivery, trigger: next.trigger }),
