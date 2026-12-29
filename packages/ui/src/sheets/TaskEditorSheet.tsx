@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import type { EntityId, Reminder, Result, Subtask } from '@azu/core';
+import {
+  validateReminderFor,
+  type EntityId,
+  type Reminder,
+  type Result,
+  type Subtask,
+} from '@azu/core';
 import { errorText, type TaskDetail } from '../api.js';
 import { useApp, useData } from '../context.js';
 import { useConfirm } from '../components/Confirm.js';
@@ -8,7 +14,13 @@ import { useNav } from '../navigation.js';
 import { Loading } from '../components/Screen.js';
 import { Sheet } from '../components/Sheet.js';
 import { useToast } from '../components/UndoToast.js';
-import { describeReminder, RemindersSection } from './RemindersSection.js';
+import {
+  describeReminder,
+  ReminderAccessNotes,
+  ReminderPicker,
+  reminderProblem,
+  type ReminderPick,
+} from './reminders.js';
 import { NotesField } from '../ink/NotesField.js';
 import {
   MilestoneField,
@@ -80,8 +92,10 @@ function EditorForm({
   const [error, setError] = useState<string | null>(null);
   const [newSubtask, setNewSubtask] = useState('');
   const nav = useNav();
-  /** Adds the reminder that is filled in but not added yet; an error text when that fails. */
-  const openReminder = useRef<(() => Promise<Result<Reminder, string>>) | null>(null);
+  /** Chosen, but the saved schedule lacks its time: saved together with the time typed here. */
+  const [waiting, setWaiting] = useState<readonly ReminderPick[]>([]);
+  /** The reminders a tap is changing; new ones arriving end the wait. */
+  const [changing, setChanging] = useState<readonly Reminder[] | null>(null);
   const leaving = useRef(false);
   const [first] = useState(() => ({ form, schedule: JSON.stringify(scheduleFrom(when)) }));
   const set = (patch: Partial<Form>) => {
@@ -93,10 +107,17 @@ function EditorForm({
   const dirty =
     JSON.stringify(form) !== JSON.stringify(first.form) ||
     JSON.stringify(scheduleFrom(when)) !== first.schedule ||
-    newSubtask.trim() !== '';
+    newSubtask.trim() !== '' ||
+    waiting.length > 0;
   const close = () => {
     leaving.current = true;
     onClose();
+  };
+  /** Asked for the first time when a reminder is saved (§8.1.1); without it, it stays silent. */
+  const allowNotifications = async () => {
+    const { notifications } = api;
+    if (notifications && !(await notifications.status()).notificationsEnabled)
+      await notifications.requestPermission();
   };
   /** `closing`: the person left without pressing Save, so a problem must not hold them here. */
   const save = async (closing: boolean) => {
@@ -104,6 +125,22 @@ function EditorForm({
     if (!schedule.ok) {
       setError(schedule.error);
       return;
+    }
+    const ready = waiting.filter((w) => reminderProblem(w.trigger, when) === null);
+    if (ready.length < waiting.length) {
+      const why = waiting.map((w) => reminderProblem(w.trigger, when)).find((x) => x !== null);
+      const leave =
+        closing &&
+        (await confirm({
+          title: 'Leave without the reminder?',
+          message: `It is not set: ${why ?? ''}. Your other changes will be saved.`,
+          confirmLabel: 'Leave',
+          cancelLabel: 'Keep editing',
+        }));
+      if (!leave) {
+        setError(`Your reminder is not set: ${why ?? ''}. Fill it in, or turn the reminder off.`);
+        return;
+      }
     }
     const r = await api.updateTask(id, {
       title: form.title,
@@ -127,21 +164,21 @@ function EditorForm({
       step = added.value.id;
       setNewSubtask('');
     }
-    const reminder = await openReminder.current?.();
-    if (reminder?.ok === false) {
-      const leave =
-        closing &&
-        (await confirm({
-          title: 'Leave without the reminder?',
-          message: `${reminder.error} Your other changes are saved.`,
-          confirmLabel: 'Leave',
-          cancelLabel: 'Keep editing',
-        }));
-      if (!leave) {
-        setError(reminder.error);
+    const added: Reminder[] = [];
+    for (const w of ready) {
+      const one = await api.addReminder(id, w);
+      if (!one.ok) {
+        setWaiting(ready.slice(added.length));
+        refresh();
+        setError(errorText(one.error));
         return;
       }
+      added.push(one.value);
     }
+    if (added.length > 0) await allowNotifications();
+    const off = detail.reminders.filter(
+      (x) => !validateReminderFor(r.value.schedule, x.trigger, x.snoozeMinutes).ok,
+    );
     refresh();
     close();
     const moved = JSON.stringify(schedule.value) !== JSON.stringify(detail.task.schedule);
@@ -154,7 +191,7 @@ function EditorForm({
         projectId,
         milestoneId: milestoneId ?? null,
       });
-      if (reminder?.ok) await api.deleteReminder(id, reminder.value.id);
+      for (const x of added) await api.deleteReminder(id, x.id);
       if (step) {
         await api.deleteSubtask(id, step);
         if (wasDone) await api.setStage(id, 'completed');
@@ -166,16 +203,17 @@ function EditorForm({
         'Saved.',
         ...(moved && !habit ? [placeOf(r.value, today).text] : []),
         ...(step && wasDone ? [reopened(form.title)] : []),
-        ...(reminder?.ok ? [`Reminder: ${describeReminder(reminder.value)}.`] : []),
+        ...added.map((x) => `Reminder: ${describeReminder(x)}.`),
+        ...off.map((x) => `Reminder off, its time is gone: ${describeReminder(x)}.`),
       ].join(' '),
-      ...(dirty || reminder?.ok ? { undo: () => void undo() } : {}),
+      ...(dirty ? { undo: () => void undo() } : {}),
     });
   };
   // Closing keeps what was changed, as a note does; Undo on the message takes it back.
   useEffect(() => {
     const { guardRef } = nav;
     guardRef.current = () => {
-      if (leaving.current || (!dirty && !openReminder.current)) return false;
+      if (leaving.current || !dirty) return false;
       const schedule = scheduleFrom(when);
       if (schedule.ok && form.title.trim() !== '') void save(true);
       else
@@ -230,6 +268,71 @@ function EditorForm({
     void p.then((r) => {
       if (r.ok) refresh();
       else setError(errorText(r.error));
+    });
+  };
+
+  /** Saves a change to the reminders at once; the picker waits until it shows. */
+  const saveReminders = (
+    change: () => Promise<Result<unknown, Parameters<typeof errorText>[0]>>,
+  ) => {
+    setChanging(detail.reminders);
+    setError(null);
+    void change().then(
+      (r) => {
+        refresh();
+        if (!r.ok) {
+          setChanging(null);
+          setError(errorText(r.error));
+        }
+      },
+      (e: unknown) => {
+        setChanging(null);
+        setError(e instanceof Error ? e.message : String(e));
+      },
+    );
+  };
+  const addReminder = (pick: ReminderPick) => {
+    if (
+      reminderProblem(pick.trigger, when) !== null ||
+      !validateReminderFor(detail.task.schedule, pick.trigger, 10).ok
+    ) {
+      setWaiting([...waiting, pick]);
+      setError(null);
+      return;
+    }
+    saveReminders(async () => {
+      const r = await api.addReminder(id, pick);
+      if (r.ok) void allowNotifications().then(refresh);
+      return r;
+    });
+  };
+  const changeReminder = (old: ReminderPick, next: ReminderPick) => {
+    const { id: saved } = old;
+    if (saved === undefined) setWaiting(waiting.map((w) => (w === old ? next : w)));
+    else
+      saveReminders(() =>
+        api.replaceReminder(id, saved, { delivery: next.delivery, trigger: next.trigger }),
+      );
+  };
+  const removeReminders = (gone: readonly ReminderPick[]) => {
+    setWaiting(waiting.filter((w) => !gone.includes(w)));
+    const saved = detail.reminders.filter((r) => gone.includes(r));
+    if (saved.length === 0) return;
+    saveReminders(async () => {
+      for (const s of saved) {
+        const r = await api.deleteReminder(id, s.id);
+        if (!r.ok) return r;
+      }
+      toast({
+        message: saved.length === 1 ? 'Reminder removed.' : 'Reminders removed.',
+        undo: () => {
+          void (async () => {
+            for (const s of saved) await api.addReminder(id, s);
+            refresh();
+          })();
+        },
+      });
+      return { ok: true, value: null };
     });
   };
 
@@ -347,7 +450,23 @@ function EditorForm({
         </fieldset>
       )}
 
-      <RemindersSection detail={detail} onChanged={refresh} openRef={openReminder} />
+      <ReminderPicker
+        picks={[...detail.reminders, ...waiting]}
+        when={when}
+        day={today}
+        disabled={changing === detail.reminders}
+        onWhen={(patch) => {
+          setWhen((w) => ({ ...w, ...patch }));
+          setError(null);
+        }}
+        onAdd={addReminder}
+        onChange={changeReminder}
+        onRemove={removeReminders}
+      />
+      {waiting.some((w) => reminderProblem(w.trigger, when) === null) && (
+        <p className="azu-muted azu-under">Saved with the new time when you save or close this.</p>
+      )}
+      <ReminderAccessNotes reminders={detail.reminders} />
 
       {habit && (
         <button

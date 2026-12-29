@@ -208,7 +208,7 @@ const lengthLabel = (m: number): string => {
 };
 
 /** A new start time moves the end along, so the length stays; not past midnight. */
-function withStart(f: WhenForm, time: string): Partial<WhenForm> {
+export function withStart(f: WhenForm, time: string): Partial<WhenForm> {
   const [was, end, start] = [minutesOf(f.time), minutesOf(f.endTime), minutesOf(time)];
   if (was === null || end === null || start === null || end <= was) return { time };
   const moved = wallTimeFromMinutes(start + end - was);

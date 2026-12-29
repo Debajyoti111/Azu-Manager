@@ -5,7 +5,6 @@ import {
   parseCivilDate,
   parseQuickAdd,
   type QuickAddContext,
-  type ReminderDelivery,
   type Task,
 } from '@azu/core';
 import { errorText } from '../api.js';
@@ -28,9 +27,9 @@ import {
   whenFrom,
   type WhenForm,
 } from './task-form.js';
+import { ReminderPicker, reminderProblem, type ReminderPick } from './reminders.js';
 import { whatHappens } from './what-happens.js';
 
-const LEADS = ['0', '5', '10', '15', '30', '60'];
 const WEEKDAY =
   /(^|\s)(?:every\s+|on\s+)?(sun|mon|tues?|weds?|thu|thurs?|fri|sat|(?:sun|mon|tues|wednes|thurs|fri|satur)day)(?=\s|$)/i;
 
@@ -48,7 +47,8 @@ export interface QuickAddDraft {
   readonly when: WhenForm;
   readonly followTitle: boolean;
   readonly place: { projectId: string; milestoneId: string; touched: boolean };
-  readonly reminder: { delivery: ReminderDelivery | 'none'; lead: string; touched: boolean };
+  /** null until one is set by hand: then "!alarm" in the title counts no more. */
+  readonly reminders: readonly ReminderPick[] | null;
   readonly description: string;
 }
 
@@ -98,9 +98,7 @@ export function QuickAddSheet({
       touched: false,
     },
   );
-  const [reminder, setReminder] = useState<QuickAddDraft['reminder']>(
-    draft?.reminder ?? { delivery: 'none', lead: '0', touched: false },
-  );
+  const [reminders, setReminders] = useState<QuickAddDraft['reminders']>(draft?.reminders ?? null);
   const [description, setDescription] = useState(draft?.description ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -150,14 +148,20 @@ export function QuickAddSheet({
     projects.state === 'ready'
       ? projects.data.find((p) => p.project.id === target)?.project.title
       : undefined;
-  const delivery = !reminder.touched && found?.reminder ? found.reminder : reminder.delivery;
+  const picks: readonly ReminderPick[] =
+    reminders ??
+    (found?.reminder ? [{ delivery: found.reminder, trigger: { mode: 'at_start' } }] : []);
+  const setPicks = (next: readonly ReminderPick[]) => {
+    setReminders(next);
+    setError(null);
+  };
   const title = found ? found.title : typed;
   const titleError = nameless
     ? `Add a name, such as “${habit ? 'Yoga' : 'Call mum'}”.`
     : parsed !== null && !parsed.ok
       ? parsed.error.message
       : null;
-  const canRemind = when.time !== '';
+  const silent = picks.map((p) => reminderProblem(p.trigger, when)).find((x) => x !== null) ?? null;
   const schedule = scheduleFrom(when);
 
   /** A field set by hand ends the reading of the title; what it gave so far is kept. */
@@ -166,8 +170,7 @@ export function QuickAddSheet({
       setText(found.title);
       if (tagged && !place.touched)
         setPlace({ projectId: tagged.project.id, milestoneId: '', touched: true });
-      if (found.reminder && !reminder.touched)
-        setReminder({ ...reminder, delivery: found.reminder, touched: true });
+      if (found.reminder && reminders === null) setReminders(picks);
     }
     if (nameless) setText('');
     setManualWhen({ ...when, ...patch });
@@ -185,7 +188,7 @@ export function QuickAddSheet({
   useEffect(() => {
     guardRef.current = () => {
       if (!made.current && typed !== '')
-        onDropped({ text, when: manualWhen, followTitle, place, reminder, description });
+        onDropped({ text, when: manualWhen, followTitle, place, reminders, description });
       return false;
     };
     return () => {
@@ -198,6 +201,10 @@ export function QuickAddSheet({
     if (busy || title === '' || titleError) return;
     if (!schedule.ok) {
       setError(schedule.error);
+      return;
+    }
+    if (silent) {
+      setError(`Your reminder is not set: ${silent}. Fill it in, or turn the reminder off.`);
       return;
     }
     setBusy(true);
@@ -227,17 +234,13 @@ export function QuickAddSheet({
         }
       }
       let muted = false;
-      if (delivery !== 'none' && canRemind) {
-        const added = await api.addReminder(r.value.id, {
-          delivery,
-          trigger:
-            reminder.lead === '0'
-              ? { mode: 'at_start' }
-              : { mode: 'minutes_before', offsetMinutes: Number(reminder.lead) },
-        });
-        if (!added.ok) {
-          fail(`Added, but the reminder failed: ${errorText(added.error)}`);
-          return;
+      if (picks.length > 0) {
+        for (const pick of picks) {
+          const added = await api.addReminder(r.value.id, pick);
+          if (!added.ok) {
+            fail(`Added, but the reminder failed: ${errorText(added.error)}`);
+            return;
+          }
         }
         // Asked when the first reminder is saved (§8.1.1). Without it, it would stay silent.
         const { notifications } = api;
@@ -378,54 +381,21 @@ export function QuickAddSheet({
             }}
           />
           {projectId === undefined && milestone}
-          {canRemind ? (
-            <div className="azu-field">
-              <div className="azu-pair">
-                <label className="azu-field">
-                  <span>Reminder</span>
-                  <select
-                    className="azu-input"
-                    value={delivery}
-                    onChange={(e) => {
-                      setReminder({
-                        ...reminder,
-                        delivery: e.target.value as ReminderDelivery | 'none',
-                        touched: true,
-                      });
-                    }}
-                  >
-                    <option value="none">None</option>
-                    <option value="notification">Notification</option>
-                    <option value="alarm">Alarm</option>
-                  </select>
-                </label>
-                {delivery !== 'none' && (
-                  <label className="azu-field">
-                    <span>Remind me</span>
-                    <select
-                      className="azu-input"
-                      value={reminder.lead}
-                      onChange={(e) => {
-                        setReminder({
-                          delivery,
-                          lead: e.target.value,
-                          touched: true,
-                        });
-                      }}
-                    >
-                      {LEADS.map((l) => (
-                        <option key={l} value={l}>
-                          {l === '0' ? 'At the start' : `${l} min before`}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-            </div>
-          ) : (
-            <p className="azu-muted">Set a start time above to add a reminder or an alarm.</p>
-          )}
+          <ReminderPicker
+            picks={picks}
+            when={when}
+            day={day ?? today}
+            onWhen={changeWhen}
+            onAdd={(pick) => {
+              setPicks([...picks, pick]);
+            }}
+            onChange={(old, next) => {
+              setPicks(picks.map((p) => (p === old ? next : p)));
+            }}
+            onRemove={(gone) => {
+              setPicks(picks.filter((p) => !gone.includes(p)));
+            }}
+          />
           {!habit && (
             <>
               {notes}
@@ -470,8 +440,8 @@ export function QuickAddSheet({
                 schedule: schedule.value,
                 today,
                 project: inProject,
-                delivery: canRemind ? delivery : 'none',
-                lead: Number(reminder.lead),
+                reminders: picks.filter((p) => reminderProblem(p.trigger, when) === null),
+                silent,
               })}
           </p>
           <button

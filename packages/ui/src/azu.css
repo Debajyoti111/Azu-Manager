@@ -1320,7 +1320,7 @@ body {
   min-height: var(--azu-touch);
 }
 
-/* Two fields on one line when there is room (time and duration, reminder and lead). */
+/* Two fields on one line when there is room. */
 .azu-pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
@@ -8006,6 +8006,54 @@ body {
 .azu-offer .azu-icon {
   width: 1.25rem;
   height: 1.25rem;
+}
+/* Reminders: four choices, then a row for each one that is on. */
+.azu-reminder-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+@media (min-width: 600px) {
+  .azu-reminder-choices {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+.azu-reminder-choices .azu-chip {
+  min-width: 0;
+  padding: 0 0.375rem;
+}
+.azu-reminder-ask {
+  margin-top: 0.5rem;
+}
+.azu-reminders .azu-reminder-choices .azu-chip[aria-pressed='true'] {
+  background: var(--azu-accent);
+  border-color: var(--azu-accent);
+  color: var(--azu-on-accent);
+  font-weight: 700;
+}
+.azu-reminder-ask .azu-pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  width: 100%;
+}
+.azu-reminder {
+  display: grid;
+  gap: 0.375rem;
+  padding-block: 0.5rem;
+}
+.azu-reminder p {
+  margin: 0;
+}
+.azu-reminder-set {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.azu-reminder-set .azu-input {
+  flex: 1 1 6.5rem;
+  min-width: 0;
+}
+.azu-reminder-set .azu-icon-button {
+  flex: none;
 }
 .azu-happens {
   margin: 0;

@@ -485,17 +485,25 @@
         "type": "string",
         "enum": [
          "at_start",
+         "at_end",
          "before_start",
+         "after_start",
          "at_due",
          "at_time"
         ],
-        "description": "at_start and before_start need a start time; at_due needs a due time; at_time fires at \"time\""
+        "description": "at_start, before_start and after_start need a start time; at_end (or at_due) needs an end time, or the due time of a multi-day task; at_time fires at \"time\""
        },
        "minutes_before": {
         "type": "integer",
         "minimum": 0,
         "maximum": 10080,
         "description": "For before_start"
+       },
+       "minutes_after": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1440,
+        "description": "For after_start"
        },
        "time": {
         "type": "string",
@@ -942,17 +950,25 @@
      "type": "string",
      "enum": [
       "at_start",
+      "at_end",
       "before_start",
+      "after_start",
       "at_due",
       "at_time"
      ],
-     "description": "at_start and before_start need a start time; at_due needs a due time; at_time fires at \"time\""
+     "description": "at_start, before_start and after_start need a start time; at_end (or at_due) needs an end time, or the due time of a multi-day task; at_time fires at \"time\""
     },
     "minutes_before": {
      "type": "integer",
      "minimum": 0,
      "maximum": 10080,
      "description": "For before_start"
+    },
+    "minutes_after": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 1440,
+     "description": "For after_start"
     },
     "time": {
      "type": "string",

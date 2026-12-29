@@ -121,7 +121,18 @@ describe('reminder rules', () => {
       ).ok,
     ).toBe(true);
   });
-  it('allows at_due only on a long-term task with a due time', () => {
+  it('allows minutes after only with a start time, up to a day', () => {
+    const after = (offsetMinutes: number) => ({ mode: 'minutes_after', offsetMinutes }) as const;
+    expect(validateReminderFor(timed, after(1440), 10).ok).toBe(true);
+    expect(validateReminderFor(timed, after(1441), 10).ok).toBe(false);
+    expect(validateReminderFor(timed, after(0), 10).ok).toBe(false);
+    expect(validateReminderFor(untimed, after(5), 10).ok).toBe(false);
+  });
+
+  it('allows at_due only with an end time or a due time', () => {
+    expect(validateReminderFor({ ...timed, endTime: t('10:00') }, { mode: 'at_due' }, 10).ok).toBe(
+      true,
+    );
     expect(validateReminderFor(long, { mode: 'at_due' }, 10).ok).toBe(true);
     expect(validateReminderFor(timed, { mode: 'at_due' }, 10).ok).toBe(false);
   });

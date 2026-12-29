@@ -295,6 +295,52 @@ describe('reminder window', () => {
     expect(out[2]?.delivery).toBe('alarm');
   });
 
+  it('fires at the end and after the start, past midnight too, but not for a day that is done', () => {
+    const habit = task({
+      kind: 'recurring',
+      horizon: 'intraday',
+      weekdays: mask(0, 1, 2, 3, 4, 5, 6),
+      startTime: t('22:00'),
+      endTime: t('23:00'),
+      activeDateRange: null,
+    });
+    const days = task({
+      kind: 'once',
+      horizon: 'long_term',
+      dateRange: { start: d('2026-12-08'), end: d('2026-12-10') },
+      startTime: t('09:00'),
+      endTime: t('10:00'),
+      dueTime: null,
+    });
+    const run = (done: string[]) =>
+      expandReminderWindow({
+        reminders: [
+          reminder(habit.id, { mode: 'at_due' }),
+          reminder(habit.id, { mode: 'minutes_after', offsetMinutes: 1440 }),
+          reminder(habit.id, { mode: 'minutes_after', offsetMinutes: 180 }),
+          reminder(days.id, { mode: 'at_due' }),
+        ],
+        tasks: new Map([habit, days].map((x) => [x.id, x])),
+        closedOccurrences: new Set(done.map((x) => `${habit.id}:${x}`)),
+        fromUtcMs: at('2026-12-09T00:30:00Z'),
+        zone: UTC,
+        days: 1,
+      }).map((f) => new Date(f.fireAtUtc).toISOString().slice(0, 16));
+    // The first two hang on the 8th, before the window starts.
+    const today = ['2026-12-09T22:00', '2026-12-09T23:00'];
+    expect(run([])).toEqual(['2026-12-09T01:00', ...today]);
+    expect(run(['2026-12-08'])).toEqual(['2026-12-09T23:00']);
+    expect(
+      expandReminderWindow({
+        reminders: [reminder(days.id, { mode: 'at_due' })],
+        tasks: new Map([[days.id, days]]),
+        closedOccurrences: new Set(),
+        fromUtcMs: at('2026-12-09T00:30:00Z'),
+        zone: UTC,
+      }).map((f) => new Date(f.fireAtUtc).toISOString()),
+    ).toEqual(['2026-12-10T10:00:00.000Z']);
+  });
+
   it('keeps occurrence keys stable across a time-zone change (idempotency)', () => {
     const habit = task({
       kind: 'recurring',

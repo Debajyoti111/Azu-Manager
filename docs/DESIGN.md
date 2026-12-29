@@ -344,6 +344,10 @@ export interface Reminder extends SyncMeta {
 // [v1.5.1 NEW] `at_due` is valid only for a 'long_term' task with a dueTime; it is the only horizon
 // with a due time. A 'dated' task's end time is the end of a block, not a deadline; to be reminded
 // at it, use custom_time. *Why:* v1.5 offered at_due on dated tasks, which have no due time.
+// [beta 27 CHANGED] `at_due` means "at the end": the dueTime of a 'long_term' task, else the endTime
+// of any task or habit that has one. "After start" is stored as `at_start` plus `after_minutes`
+// (1 to 1440, migration 006). The app offers four choices (at start, at end, before start, after
+// start) and sets one with a tap; `custom_time` still works but only assistants set it.
 
 export type WorkflowTrigger =
   | { readonly type: 'schedule_daily'; readonly time: WallTime; readonly weekdays: WeekdayMask }

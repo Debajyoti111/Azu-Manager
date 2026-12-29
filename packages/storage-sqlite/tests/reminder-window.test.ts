@@ -77,6 +77,40 @@ describe('buildReminderWindow', () => {
     expect(env.firings()).toEqual([]);
   });
 
+  it('keeps minutes after the start, and rings again today when the time is changed', async () => {
+    const env = await setup();
+    const { habit } = await dailyHabitWithAlarm(env);
+    const after = unwrap(
+      await env.service.addReminder(habit.id, {
+        delivery: 'notification',
+        trigger: { mode: 'minutes_after', offsetMinutes: 5 },
+        snoozeMinutes: 3,
+      }),
+    );
+    env.clock.set(Date.parse('2026-12-09T20:06:00Z'));
+    const [first] = (await env.window()).filter((f) => f.reminderId === after.id);
+    expect(first?.fireAtUtc).toBe(Date.parse('2026-12-10T20:05:00Z'));
+    const key = firingKey(after.id, `${habit.id}:2026-12-09:20:00`);
+    await applyFiringEvents(
+      env.db,
+      [{ type: 'delivered', firingKey: key, atUtc: env.clock.nowUtcMs() }],
+      env.clock.nowUtcMs(),
+    );
+    const later = unwrap(
+      await env.service.replaceReminder(habit.id, after.id, {
+        delivery: 'alarm',
+        trigger: { mode: 'minutes_after', offsetMinutes: 30 },
+      }),
+    );
+    expect(later).toMatchObject({ snoozeMinutes: 3, delivery: 'alarm', deletedAtUtc: null });
+    const w = await env.window();
+    expect(w.some((f) => f.reminderId === after.id)).toBe(false);
+    expect(w[0]).toMatchObject({
+      reminderId: later.id,
+      fireAtUtc: Date.parse('2026-12-09T20:30:00Z'),
+    });
+  });
+
   it('never rings a completed one-off task', async () => {
     const env = await setup();
     const task = unwrap(

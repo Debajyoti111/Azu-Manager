@@ -263,6 +263,19 @@ export async function applyRemoteChanges(
   });
 }
 
+/**
+ * A row as other devices get it. Before beta 27 `after_minutes` was unknown, and a row with an
+ * unknown column is refused, so it is sent only when used. It is never cleared again: a changed
+ * reminder is a new row.
+ */
+export function rowToSend(
+  entityType: string,
+  row: Readonly<Record<string, SqlValue>>,
+): Readonly<Record<string, SqlValue>> {
+  if (entityType !== 'reminder' || (row['after_minutes'] ?? null) !== null) return row;
+  return Object.fromEntries(Object.entries(row).filter(([name]) => name !== 'after_minutes'));
+}
+
 /** Rows this version does not know come from a newer app; the message is shown as it is. */
 const newerApp = (detail: string): Error =>
   new Error(
@@ -415,12 +428,13 @@ async function readChanges(
     )) {
       const entityId = pk.map((k) => String(row[k])).join('|');
       const hlc = String(row['hlc']);
+      const sent = rowToSend(entityType, row);
       // A clock newer than its row would be refused by the other side; it cannot happen
       // through this module, so drop it rather than fail the whole sync.
       const fields = Object.fromEntries(
-        Object.entries(clocks.get(entityId) ?? {}).filter(([n, h]) => h <= hlc && n in row),
+        Object.entries(clocks.get(entityId) ?? {}).filter(([n, h]) => h <= hlc && n in sent),
       );
-      out.push({ entityType, entityId, hlc, originDeviceId: origin, row, fields });
+      out.push({ entityType, entityId, hlc, originDeviceId: origin, row: sent, fields });
     }
   }
   return out;

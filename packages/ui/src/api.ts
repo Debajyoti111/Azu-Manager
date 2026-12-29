@@ -612,6 +612,8 @@ export interface PickedFile {
 export interface AzuApi {
   /** The effective today (§6.2, honours dayStartsAt) and the user's date order. */
   quickAddContext(): QuickAddContext;
+  /** The clock on the wall, for saying whether a time today has passed. */
+  localNow(): { readonly date: CivilDate; readonly minutes: number };
   /** One day's plan; today when no date is given. Overdue is listed only for today. */
   today(date?: CivilDate): Promise<TodayData>;
   /** Task counts for `count` days from `from` (at most 62). */
@@ -710,6 +712,12 @@ export interface AzuApi {
   /** Opens a web page in the browser, outside the app. */
   openLink(url: string): Promise<AccountResult>;
   addReminder(taskId: EntityId, input: NewReminder): Promise<Result<Reminder, DomainError>>;
+  /** Changes when or how it fires; the result has a new id. */
+  replaceReminder(
+    taskId: EntityId,
+    reminderId: EntityId,
+    input: NewReminder,
+  ): Promise<Result<Reminder, DomainError>>;
   deleteReminder(taskId: EntityId, reminderId: EntityId): Promise<Result<null, DomainError>>;
   /** First run on this device with nothing created yet (§11.1 item 8). */
   onboardingNeeded(): Promise<boolean>;

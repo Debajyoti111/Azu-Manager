@@ -352,6 +352,7 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
 
   const api: AzuApi = {
     quickAddContext: () => ({ today: today(), dateOrder: deps.dateOrder }),
+    localNow: () => utcToLocal(deps.clock.nowUtcMs(), deps.clock.currentTimezone()),
     async today(date) {
       const real = today();
       const day = date ?? real;
@@ -469,6 +470,8 @@ export function createAzuApi(deps: ApiDeps): AzuApi {
       }
     },
     addReminder: (taskId, input) => service.addReminder(taskId, input),
+    replaceReminder: (taskId, reminderId, input) =>
+      service.replaceReminder(taskId, reminderId, input),
     deleteReminder: (taskId, reminderId) => service.deleteReminder(taskId, reminderId),
     async onboardingNeeded() {
       if (prefs.get(onboarded) === '1') return false;

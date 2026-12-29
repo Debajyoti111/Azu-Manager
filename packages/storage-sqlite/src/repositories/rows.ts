@@ -247,10 +247,11 @@ export const rowToOccurrence = (r: Row): TaskOccurrence => ({
 
 function triggerColumns(t: ReminderTrigger): RowObject {
   return {
-    trigger_mode: t.mode,
+    trigger_mode: t.mode === 'minutes_after' ? 'at_start' : t.mode,
     offset_minutes: t.mode === 'minutes_before' ? t.offsetMinutes : null,
     custom_date: t.mode === 'custom_time' ? t.customDate : null,
     custom_time: t.mode === 'custom_time' ? t.customTime : null,
+    after_minutes: t.mode === 'minutes_after' ? t.offsetMinutes : null,
   };
 }
 
@@ -266,8 +267,12 @@ function rowToTrigger(r: Row): ReminderTrigger {
         customDate: strOrNull(r, 'custom_date') as CivilDate | null,
         customTime: str(r, 'custom_time') as WallTime,
       };
-    default:
-      return { mode: 'at_start' };
+    default: {
+      const after = numOrNull(r, 'after_minutes');
+      return after === null
+        ? { mode: 'at_start' }
+        : { mode: 'minutes_after', offsetMinutes: after };
+    }
   }
 }
 

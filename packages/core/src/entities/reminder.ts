@@ -10,6 +10,9 @@ export type ReminderDelivery = 'notification' | 'alarm';
 export type ReminderTrigger =
   | { readonly mode: 'at_start' }
   | { readonly mode: 'minutes_before'; readonly offsetMinutes: number }
+  /** From 1 to MAX_AFTER_MINUTES after the start. */
+  | { readonly mode: 'minutes_after'; readonly offsetMinutes: number }
+  /** At the end: the due time of a multi-day task, else the end time. */
   | { readonly mode: 'at_due' }
   /** customDate null: on every due day of a habit, or on the task's own date. */
   | {
@@ -30,6 +33,25 @@ export interface Reminder extends SyncMeta {
 }
 
 export const MAX_OFFSET_MINUTES = 10_080;
+/** One day, because the reminder window looks back no further for habit days already done. */
+export const MAX_AFTER_MINUTES = 1440;
+
+/** The times a reminder can hang on; null where this schedule has none. */
+export function reminderTimes(s: TaskSchedule): {
+  readonly start: WallTime | null;
+  readonly end: WallTime | null;
+} {
+  switch (s.horizon) {
+    case 'unscheduled':
+    case 'flexible':
+      return { start: null, end: null };
+    case 'long_term':
+      return { start: s.startTime, end: s.dueTime ?? s.endTime };
+    case 'intraday':
+    case 'dated':
+      return { start: s.startTime, end: s.endTime };
+  }
+}
 
 /** The §4.2 validation rules: a reminder must have a time it can actually fire at. */
 export function validateReminderFor(
@@ -42,10 +64,8 @@ export function validateReminderFor(
   if (schedule.horizon === 'unscheduled')
     return err(validation('trigger', 'give the task a date before adding a reminder'));
 
-  const hasStart =
-    schedule.horizon === 'intraday' ||
-    ((schedule.horizon === 'dated' || schedule.horizon === 'long_term') &&
-      schedule.startTime !== null);
+  const times = reminderTimes(schedule);
+  const hasStart = times.start !== null;
 
   switch (trigger.mode) {
     case 'at_start':
@@ -62,10 +82,20 @@ export function validateReminderFor(
       return hasStart
         ? ok(trigger)
         : err(validation('trigger', 'this task has no start time; pick a time instead'));
-    case 'at_due':
-      return schedule.horizon === 'long_term' && schedule.dueTime !== null
+    case 'minutes_after':
+      if (
+        !Number.isInteger(trigger.offsetMinutes) ||
+        trigger.offsetMinutes < 1 ||
+        trigger.offsetMinutes > MAX_AFTER_MINUTES
+      )
+        return err(validation('offsetMinutes', 'offset must be 1 to 1440 minutes'));
+      return hasStart
         ? ok(trigger)
-        : err(validation('trigger', 'only a multi-day task with a due time has a due time'));
+        : err(validation('trigger', 'this task has no start time; pick a time instead'));
+    case 'at_due':
+      return times.end !== null
+        ? ok(trigger)
+        : err(validation('trigger', 'this task has no end time or due time'));
     case 'custom_time':
       if (schedule.kind === 'recurring' && trigger.customDate !== null)
         return err(

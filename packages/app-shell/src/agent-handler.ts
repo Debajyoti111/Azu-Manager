@@ -415,6 +415,7 @@ function patchSchedule(
 function reminderFrom(a: Args): NewReminder {
   const type = a.string('type');
   const minutes = a.optInt('minutes_before', 0, 10_080);
+  const after = a.optInt('minutes_after', 1, 1440);
   const time = a.optTime('time');
   const date = a.optDate('date');
   const delivery = a.optString('delivery') ?? 'notification';
@@ -426,6 +427,7 @@ function reminderFrom(a: Args): NewReminder {
     case 'at_start':
       trigger = { mode: 'at_start' };
       break;
+    case 'at_end':
     case 'at_due':
       trigger = { mode: 'at_due' };
       break;
@@ -433,15 +435,21 @@ function reminderFrom(a: Args): NewReminder {
       if (minutes === undefined) throw invalid('before_start needs minutes_before');
       trigger = { mode: 'minutes_before', offsetMinutes: minutes };
       break;
+    case 'after_start':
+      if (after === undefined) throw invalid('after_start needs minutes_after');
+      trigger = { mode: 'minutes_after', offsetMinutes: after };
+      break;
     case 'at_time':
       if (time === undefined) throw invalid('at_time needs time');
       trigger = { mode: 'custom_time', customDate: date ?? null, customTime: time };
       break;
     default:
-      throw invalid('type is at_start, before_start, at_due or at_time');
+      throw invalid('type is at_start, at_end, before_start, after_start, at_due or at_time');
   }
   if (minutes !== undefined && type !== 'before_start')
     throw invalid('minutes_before goes with before_start');
+  if (after !== undefined && type !== 'after_start')
+    throw invalid('minutes_after goes with after_start');
   if ((time !== undefined || date !== undefined) && type !== 'at_time')
     throw invalid('time and date go with at_time');
   return { delivery, trigger, ...(snoozeMinutes === undefined ? {} : { snoozeMinutes }) };
