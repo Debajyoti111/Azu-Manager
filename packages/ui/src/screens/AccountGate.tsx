@@ -422,15 +422,18 @@ function useFieldAboveKeyboard() {
       const field = document.activeElement;
       const keyboard = parseFloat(root.style.getPropertyValue('--azu-keyboard')) || 0;
       if (keyboard > 0 && field instanceof HTMLInputElement) {
-        field.scrollIntoView({ block: 'nearest' });
+        // Not 'nearest': Android's web view takes a covered field for a visible one.
+        field.scrollIntoView({ block: 'end' });
       }
     };
     const watch = new MutationObserver(reveal);
     watch.observe(root, { attributes: true, attributeFilter: ['style'] });
     document.addEventListener('focusin', reveal);
+    document.addEventListener('input', reveal);
     return () => {
       watch.disconnect();
       document.removeEventListener('focusin', reveal);
+      document.removeEventListener('input', reveal);
     };
   }, []);
 }

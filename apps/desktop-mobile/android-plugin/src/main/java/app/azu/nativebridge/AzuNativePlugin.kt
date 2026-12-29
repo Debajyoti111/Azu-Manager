@@ -51,6 +51,9 @@ private const val DRIVE_APPDATA = "https://www.googleapis.com/auth/drive.appdata
 private const val INSET_TRIES = 200
 private const val INSET_RETRY_MS = 50L
 
+/** The phone's text size, in percent, from which screens drop what they can do without. */
+private const val LARGE_TEXT = 140
+
 // Bounds on what the app may hand over; anything outside them is a bug in the caller.
 private const val MAX_WINDOW = 100
 private const val MAX_TITLE = 200
@@ -162,7 +165,8 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
 
   /**
    * Safe-area and keyboard insets as CSS variables (--azu-inset-*), because env(safe-area-*)
-   * is unreliable in Android WebView and does not include the keyboard.
+   * is unreliable in Android WebView and does not include the keyboard. The phone's text size goes
+   * with them: it enlarges the letters without changing rem, so CSS cannot see it.
    */
   private fun exposeInsets(webView: WebView) {
     ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
@@ -171,11 +175,14 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
       val density = view.resources.displayMetrics.density
       fun css(px: Int) = "${(px / density).toInt()}px"
       val bottom = maxOf(bars.bottom, ime.bottom)
-      val js = "(function(s){s.setProperty('--azu-inset-top','${css(bars.top)}');" +
+      val textZoom = webView.settings.textZoom
+      val js = "(function(d){var s=d.style;d.toggleAttribute('data-large-text',${textZoom >= LARGE_TEXT});" +
+        "s.setProperty('--azu-text-scale','${textZoom / 100f}');" +
+        "s.setProperty('--azu-inset-top','${css(bars.top)}');" +
         "s.setProperty('--azu-inset-right','${css(bars.right)}');" +
         "s.setProperty('--azu-inset-bottom','${css(bottom)}');" +
         "s.setProperty('--azu-inset-left','${css(bars.left)}');" +
-        "s.setProperty('--azu-keyboard','${css(ime.bottom)}');})(document.documentElement.style);location.protocol"
+        "s.setProperty('--azu-keyboard','${css(ime.bottom)}');})(document.documentElement);location.protocol"
       insetsJs = js
       webView.post { applyInsets(webView, js, INSET_TRIES) }
       insets

@@ -1549,7 +1549,6 @@ body {
 .azu-gate-panel {
   width: 100%;
   max-width: 32rem;
-  container: gate / inline-size;
   animation: azu-enter 300ms ease-out;
 }
 .azu-gate-panel h1 {
@@ -1569,7 +1568,7 @@ body {
 }
 /* Room for that bar and the keyboard under the field being typed in. */
 .azu-gate .azu-input {
-  scroll-margin: 2rem 0 calc(var(--azu-bottom) + 5.5rem);
+  scroll-margin: 2rem 0 calc(var(--azu-bottom) + 3.5rem + 2rem * var(--azu-text-scale, 1));
 }
 .azu-gate-brand {
   display: flex;
@@ -1687,19 +1686,17 @@ body {
 .azu-gate .azu-form > p {
   margin: 0;
 }
-/* Very large text: the page starts with its heading, so that a style is in sight. A media query's
-   rem ignores the text size; a container's follows it. */
-@container gate (max-width: 16rem) {
-  .azu-gate-brand {
-    display: none;
-  }
-  .azu-gate-panel h1 {
-    margin: 0;
-    font-size: min(1.625rem, 8vw);
-  }
-  .azu-gate-next {
-    flex-wrap: nowrap;
-  }
+/* Very large text on Android: the page starts with its heading, on one line, so that a style is
+   in sight. The phone enlarges the letters only and rem stays 16px, so it tells the page. */
+[data-large-text] .azu-gate-brand {
+  display: none;
+}
+[data-large-text] .azu-gate-panel h1 {
+  margin: 0;
+  font-size: min(1.625rem, 8vw / var(--azu-text-scale));
+}
+[data-large-text] .azu-gate-next {
+  flex-wrap: nowrap;
 }
 @media (max-width: 30rem) {
   .azu-gate {
@@ -1727,7 +1724,7 @@ body {
     padding: 0 0.5rem;
   }
   .azu-gate .azu-style-sample-bar {
-    font-size: 1rem;
+    font-size: calc(1rem / var(--azu-text-scale, 1));
   }
   .azu-gate .azu-style-sample-row::before {
     width: 0.6875rem;
