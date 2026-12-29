@@ -188,6 +188,27 @@ describe('account screen', () => {
     expect(screen.getByRole('radio', { name: /Neon/ }).getAttribute('aria-checked')).toBe('true');
   });
 
+  it('scrolls the field into sight when the keyboard comes up over it', async () => {
+    const seen: unknown[] = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      seen.push(this);
+    };
+    const root = document.documentElement.style;
+    try {
+      render(<AccountGate accounts={fakeAccounts([], [])} onOpen={() => undefined} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Add account' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+      expect(seen).toEqual([]);
+      root.setProperty('--azu-keyboard', '300px');
+      await waitFor(() => {
+        expect(seen).toContain(screen.getByLabelText('Your name'));
+      });
+    } finally {
+      root.removeProperty('--azu-keyboard');
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  });
+
   it('puts the style from before back when a new account is cancelled', async () => {
     render(<AccountGate accounts={fakeAccounts([], [])} onOpen={() => undefined} />);
     const add = await screen.findByRole('button', { name: 'Add account' });

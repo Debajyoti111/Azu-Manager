@@ -57,6 +57,7 @@ export function AccountGate({
 }) {
   const [view, setView] = useState<View>({ kind: 'loading' });
   useBars(device);
+  useFieldAboveKeyboard();
   useEffect(() => {
     accounts.state().then(
       (state) => {
@@ -163,17 +164,6 @@ export function AccountGate({
             }}
           />
         )}
-        {view.kind === 'create' && view.state.accounts.length === 0 && accounts.lan && (
-          <button
-            type="button"
-            className="azu-text-button"
-            onClick={() => {
-              setView({ kind: 'import', state: view.state });
-            }}
-          >
-            Already use Questline on another device? Import existing profile
-          </button>
-        )}
         {view.kind === 'create' && (
           <CreateAccount
             state={view.state}
@@ -189,7 +179,13 @@ export function AccountGate({
                     setView({ kind: 'list', state: view.state });
                   },
                 }
-              : {})}
+              : accounts.lan
+                ? {
+                    onImport: () => {
+                      setView({ kind: 'import', state: view.state });
+                    },
+                  }
+                : {})}
           />
         )}
       </main>
@@ -415,6 +411,30 @@ function ResetWithKey({
   );
 }
 
+/**
+ * Android lays the keyboard over the page and only sets --azu-keyboard, so the browser doesn't
+ * know that the field being typed in is covered. How far to scroll is the field's scroll margin.
+ */
+function useFieldAboveKeyboard() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const reveal = () => {
+      const field = document.activeElement;
+      const keyboard = parseFloat(root.style.getPropertyValue('--azu-keyboard')) || 0;
+      if (keyboard > 0 && field instanceof HTMLInputElement) {
+        field.scrollIntoView({ block: 'nearest' });
+      }
+    };
+    const watch = new MutationObserver(reveal);
+    watch.observe(root, { attributes: true, attributeFilter: ['style'] });
+    document.addEventListener('focusin', reveal);
+    return () => {
+      watch.disconnect();
+      document.removeEventListener('focusin', reveal);
+    };
+  }, []);
+}
+
 type Step = 'style' | 'name' | 'picture' | 'lock';
 
 function CreateAccount({
@@ -423,12 +443,15 @@ function CreateAccount({
   initialAvatar,
   onCreated,
   onCancel,
+  onImport,
 }: {
   readonly state: AccountsState;
   readonly accounts: AccountsApi;
   readonly initialAvatar: AvatarPref;
   readonly onCreated: () => void;
   readonly onCancel?: () => void;
+  /** First device only: take a profile over from another device instead. */
+  readonly onImport?: () => void;
 }) {
   const steps: Step[] = [
     'style',
@@ -520,11 +543,10 @@ function CreateAccount({
         <>
           <h1>{first ? 'Welcome to Questline' : 'Pick a style'}</h1>
           <p className="azu-muted">
-            {first
-              ? 'Which style do you like? You can change it later in Settings.'
-              : 'You can change it later in Settings.'}
+            {first ? 'Which style do you like?' : 'You can change it later in Settings.'}
           </p>
           <StylePicker value={style} onPick={setStyle} />
+          {first && <p className="azu-muted">You can change it later in Settings.</p>}
         </>
       )}
       {step === 'name' && (
@@ -666,7 +688,7 @@ function CreateAccount({
           {error}
         </p>
       )}
-      <div className={step === 'style' ? 'azu-actions azu-gate-next' : 'azu-actions'}>
+      <div className="azu-actions azu-gate-next">
         {index > 0 ? (
           <button
             type="button"
@@ -681,6 +703,10 @@ function CreateAccount({
         ) : onCancel ? (
           <button type="button" className="azu-text-button" onClick={onCancel}>
             Cancel
+          </button>
+        ) : onImport ? (
+          <button type="button" className="azu-text-button" onClick={onImport}>
+            Import profile
           </button>
         ) : (
           <span />

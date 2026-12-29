@@ -1595,5 +1595,5 @@ Owner requests of 29 December 2026.
 
 | # | Area | Change | Section |
 | :-- | :-- | :-- | :-- |
-| 1 | Setup | The style is the first page, before the name. On a phone the styles are a list, and Next stays in sight. | §11.2 |
+| 1 | Setup | The style is the first page, before the name. On a phone the styles are a list. Next stays in sight on every page, above the keyboard too, with Import profile beside it on the first. | §11.2 |
 | 2 | Styles | Neon is the default in place of Handheld. Existing profiles keep their style. Each style says in a few words how it feels and moves. | §11.2 |
