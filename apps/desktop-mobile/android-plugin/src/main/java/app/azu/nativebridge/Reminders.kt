@@ -135,6 +135,7 @@ object Reminders {
       .setSmallIcon(R.drawable.ic_stat_azu)
       .setContentTitle(e.title)
       .setContentText(if (e.isAlarm) "Alarm" else "Reminder")
+      .setGroup(ownGroup(id))
       .setContentIntent(openAppPendingIntent(ctx, e.taskId))
       .addAction(0, "Snooze ${e.snoozeMinutes} min", snooze)
     if (e.isAlarm) {
@@ -167,6 +168,7 @@ object Reminders {
       .setSmallIcon(R.drawable.ic_stat_azu)
       .setContentTitle("Missed while your phone was off")
       .setContentText(text)
+      .setGroup(ownGroup(MISSED_SUMMARY_ID))
       .setContentIntent(openAppPendingIntent(ctx, null))
       .setAutoCancel(true)
       .build()
@@ -195,6 +197,14 @@ object Reminders {
 
   /** Stable per firing, so a re-post replaces rather than stacks. Avoids the summary's id. */
   fun notificationId(firingKey: String): Int = firingKey.hashCode().let { if (it == MISSED_SUMMARY_ID) 2 else it }
+
+  /**
+   * Android 16 bundles an app's ungrouped notifications from the second one on, and marks the new
+   * one silent before it decides whether to ring: an alarm then made no sound and opened no full
+   * screen while an older reminder was unread. One with a group of its own rings first; Android
+   * may bundle it three seconds later.
+   */
+  private fun ownGroup(notificationId: Int): String = "reminder:$notificationId"
 
   // One PendingIntent per fire minute: minutes since epoch fit an Int request code until 6053.
   private fun firePendingIntent(ctx: Context, minute: Long): PendingIntent =
