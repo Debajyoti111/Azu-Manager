@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ensureDeviceState } from '@azu/storage-sqlite';
-import { AccountGate, AzuApp, applyTheme, parseAvatar, type AvatarPref } from '@azu/ui';
+import { AccountGate, AzuApp, applyTheme, guardWorld, parseAvatar, type AvatarPref } from '@azu/ui';
 import '@azu/ui/ui.css';
 import './opening.css';
 import {
@@ -24,6 +24,8 @@ import {
   playFirstUse,
   playTips,
 } from './adapters/native.js';
+import { keepOpening } from './adapters/opening.js';
+import { worldGuard } from './adapters/world-guard.js';
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
 import { autoBackupIfDue, tauriBackups } from './adapters/backups.js';
 import { invoke } from '@tauri-apps/api/core';
@@ -31,6 +33,9 @@ import { PICK_FLAG, tauriAccounts } from './adapters/accounts.js';
 import { tauriCloud } from './adapters/cloud.js';
 import { tauriLanSync } from './adapters/lan-sync.js';
 import { tauriAgents } from './adapters/agents.js';
+
+const android = /Android/i.test(navigator.userAgent);
+const windows = /Windows/.test(navigator.userAgent);
 
 /** UI preferences only (first run, theme, picture); tasks and secrets never go in localStorage. */
 const webviewPrefs: PrefsPort = {
@@ -56,6 +61,11 @@ async function start(): Promise<void> {
     return;
   }
   applyTheme(savedTheme(webviewPrefs));
+  guardWorld(worldGuard(webviewPrefs));
+  keepOpening(webviewPrefs, (opening) => {
+    // Android keeps it with the bar style. A name that was not kept only shows for a moment.
+    if (windows) invoke('keep_opening', { opening }).catch(() => undefined);
+  });
   const state = await tauriAccounts.state();
   // A switch restarts here with the flag set: the list ("1") or the chosen account's id.
   const flag = sessionStorage.getItem(PICK_FLAG);
@@ -75,6 +85,7 @@ async function start(): Promise<void> {
             initialAvatar={earlierAvatar()}
             {...(target ? { startWith: target.id } : {})}
             intro={!pick}
+            {...(android ? { device: androidDevice } : {})}
             onOpen={() => {
               boot(false).catch(failed);
             }}
@@ -87,7 +98,6 @@ async function start(): Promise<void> {
   await boot(!pick);
 }
 
-const android = /Android/i.test(navigator.userAgent);
 /** The picture from before accounts existed (kept in local storage then). */
 function earlierAvatar(): AvatarPref {
   try {
@@ -133,7 +143,7 @@ async function boot(intro: boolean): Promise<void> {
     ...(android ? { device: androidDevice, handwriting: androidHandwriting } : {}),
     tips: __GOOGLE_PLAY__ ? playTips : { kind: 'page' },
     ...(__GOOGLE_PLAY__ ? { firstUse: playFirstUse } : {}),
-    ...(/Windows/.test(navigator.userAgent) ? { agents: tauriAgents } : {}),
+    ...(windows ? { agents: tauriAgents } : {}),
   });
   autoBackupIfDue(Date.now()).catch((e: unknown) => {
     // A revoked folder permission lands here; Settings shows "last backup" going stale.

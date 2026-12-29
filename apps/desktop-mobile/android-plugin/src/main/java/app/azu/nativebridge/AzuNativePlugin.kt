@@ -43,6 +43,8 @@ import org.json.JSONArray
 private const val NOTIFICATIONS = "notifications"
 private const val CAMERA = "camera"
 private const val PREFS = "azu_native"
+/** Read by MainActivity. */
+private const val PREF_OPENING = "opening"
 private const val PREF_FOLDER = "backup_folder_tree_uri"
 private const val DRIVE_APPDATA = "https://www.googleapis.com/auth/drive.appdata"
 
@@ -104,6 +106,9 @@ class FirstUseArgs {
 @InvokeArg
 class BarStyleArgs {
   var dark: Boolean = true
+
+  /** The style and theme on screen, which the next start begins with. */
+  var opening: String? = null
 }
 
 @InvokeArg
@@ -146,9 +151,11 @@ class OpenDocumentArgs {
 class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
   private val ctx: Context get() = activity.applicationContext
   private var insetsJs: String? = null
+  private var web: WebView? = null
 
   override fun load(webView: WebView) {
     super.load(webView)
+    web = webView
     Reminders.ensureChannels(ctx)
     exposeInsets(webView)
   }
@@ -321,15 +328,31 @@ class AzuNativePlugin(private val activity: Activity) : Plugin(activity) {
    */
   @Command
   fun setBarStyle(invoke: Invoke) {
-    val dark = invoke.parseArgs(BarStyleArgs::class.java).dark
+    val args = invoke.parseArgs(BarStyleArgs::class.java)
+    val dark = args.dark
+    args.opening?.let {
+      ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PREF_OPENING, it).apply()
+    }
     activity.runOnUiThread {
       val window = activity.window
       WindowCompat.getInsetsController(window, window.decorView).apply {
         isAppearanceLightStatusBars = !dark
         isAppearanceLightNavigationBars = !dark
       }
+      showPage()
     }
     invoke.resolve()
+  }
+
+  /** MainActivity keeps the page out of sight until it has been drawn once. */
+  private fun showPage() {
+    val view = web ?: return
+    if (view.alpha == 1f) return
+    view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+      override fun onComplete(requestId: Long) {
+        view.alpha = 1f
+      }
+    })
   }
 
   /** Downloads what is needed to read a language by hand, unless it is there already. */

@@ -37,6 +37,7 @@ export default tseslint.config(
       '**/gen/**',
       // Served as-is to the browser, outside the TypeScript project.
       'apps/web/public/**',
+      'apps/desktop-mobile/public/**',
       'site/**',
       'coverage/**',
       '.claude/**',

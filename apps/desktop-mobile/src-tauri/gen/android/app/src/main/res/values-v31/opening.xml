@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android draws the start screen before the app runs. MainActivity picks one of these for the next
+     start. -->
+<resources>
+    <style name="Opening.handheld" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_handheld</item>
+    </style>
+    <style name="Opening.handheld_light" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_handheld_light</item>
+    </style>
+    <style name="Opening.handheld_dark" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_handheld_dark</item>
+    </style>
+    <style name="Opening.line" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_line</item>
+    </style>
+    <style name="Opening.line_light" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_line_light</item>
+    </style>
+    <style name="Opening.line_dark" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_line_dark</item>
+    </style>
+    <style name="Opening.paper" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_paper</item>
+    </style>
+    <style name="Opening.paper_light" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_paper_light</item>
+    </style>
+    <style name="Opening.paper_dark" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_paper_dark</item>
+    </style>
+    <style name="Opening.neon" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_neon</item>
+    </style>
+    <style name="Opening.neon_light" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_neon_light</item>
+    </style>
+    <style name="Opening.neon_dark" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_neon_dark</item>
+    </style>
+    <style name="Opening.minimal" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_minimal</item>
+    </style>
+    <style name="Opening.minimal_light" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_minimal_light</item>
+    </style>
+    <style name="Opening.minimal_dark" parent="Theme.azu_manager">
+        <item name="android:windowSplashScreenBackground">@color/opening_minimal_dark</item>
+    </style>
+</resources>

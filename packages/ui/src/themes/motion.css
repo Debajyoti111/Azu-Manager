@@ -1,0 +1,517 @@
+/* How each style moves. The opening, screens, sheets, rows and ticks have the same timing in every
+   style; what differs is the way. `translate`, `rotate` and `scale` are used instead of
+   `transform`, because azu.css places some of these things with `transform`. */
+
+.azu-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.azu-flight {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.azu-flight > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The opening */
+.azu-intro {
+  --leave: 420ms 2280ms;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: var(--azu-surface);
+  pointer-events: none;
+}
+.azu-intro-word {
+  position: absolute;
+  inset: calc(var(--azu-top) + 14vh) 0 auto;
+  margin: 0;
+  color: var(--azu-text);
+  font-family: var(--azu-font-display);
+  font-size: clamp(3rem, 17vw, 7.5rem);
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+}
+.azu-intro-word > span {
+  display: inline-block;
+}
+.azu-intro-line {
+  position: absolute;
+  inset: 40% 0 auto;
+  width: 100%;
+  height: 40%;
+  /* Uncovered, not drawn with a dash: the picture is stretched to the window but its stroke is not,
+     so a dash comes out with the wrong length. */
+  animation: azu-line-on 1500ms 200ms cubic-bezier(0.6, 0, 0.2, 1) backwards;
+}
+.azu-intro-line > path {
+  fill: none;
+  stroke: var(--azu-accent);
+  stroke-width: 8;
+  vector-effect: non-scaling-stroke;
+}
+@keyframes azu-line-on {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* The same climb in each style's hand: square steps, a tram line, a scrawl or a bolt. */
+[data-style='handheld'] .azu-intro-line > path {
+  d: path('M-10 170H70V140H140V110H210V80H280V50H410');
+}
+[data-style='line'] .azu-intro-line > path {
+  d: path('M-10 160H120L190 60H410');
+  stroke-width: 14;
+}
+[data-style='paper'] .azu-intro-line > path {
+  d: path(
+    'M-10 170C40 120 70 190 110 150S120 90 150 110 190 160 220 110 260 30 300 70 350 90 410 40'
+  );
+  stroke-width: 4;
+}
+:root:not([data-style]) .azu-intro-line > path {
+  d: path('M-10 170L90 150L120 180L180 90L215 130L270 60L300 85L410 30');
+  stroke-width: 5;
+}
+.azu-flight[data-on] ~ .azu-intro-line {
+  display: none;
+}
+/* The lit rays were the background before there was a world. */
+.azu-flight[data-on] ~ .azu-reward-rays,
+.azu-unlock:has(> .azu-flight[data-on]) .azu-reward-rays {
+  display: none;
+}
+.azu-reward:has(> .azu-flight[data-on]) :is(.azu-reward-title, .azu-reward-text),
+.azu-unlock:has(> .azu-flight[data-on]) .azu-unlock-words {
+  padding: 0.25rem 1rem;
+  background: var(--azu-surface);
+}
+.azu-unlock > .azu-flight {
+  position: fixed;
+}
+.azu-unlock-words {
+  position: relative;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The ground behind the words comes with them, not while the lock still shakes. */
+  .azu-unlock:has(> .azu-flight[data-on]) .azu-unlock-words {
+    animation: azu-plate 260ms calc(var(--wait) + 220ms) var(--azu-out) backwards;
+  }
+  @keyframes azu-plate {
+    from {
+      clip-path: inset(0 50%);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+
+  /* ---- Handheld: whole steps, like a small screen that is drawn again ---- */
+  [data-style='handheld'] .azu-intro {
+    animation: azu-blocks-out var(--leave) steps(7) forwards;
+  }
+  @keyframes azu-blocks-out {
+    from {
+      clip-path: inset(0);
+    }
+    to {
+      clip-path: inset(50% 0);
+    }
+  }
+  [data-style='handheld'] .azu-intro-word > span {
+    animation: azu-drop 320ms steps(4) backwards;
+  }
+  @keyframes azu-drop {
+    from {
+      opacity: 0;
+      translate: 0 -8rem;
+    }
+  }
+  [data-style='handheld'] .azu-main[data-from] > * {
+    animation: azu-blocks-in 300ms steps(6);
+  }
+  @keyframes azu-blocks-in {
+    from {
+      clip-path: inset(0 0 100%);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  [data-style='handheld'] .azu-screen-layer {
+    animation: azu-blocks-in 300ms steps(7);
+  }
+  [data-style='handheld'] .azu-overlay:not(.is-leaving) .azu-sheet {
+    animation: azu-climb 300ms steps(6);
+  }
+  @keyframes azu-climb {
+    from {
+      translate: 0 100%;
+    }
+  }
+  [data-style='handheld'] .azu-list > li:not(.is-leaving, .is-fresh) {
+    animation-name: azu-typed;
+    animation-duration: 280ms;
+    animation-timing-function: steps(8);
+    animation-fill-mode: backwards;
+  }
+  @keyframes azu-typed {
+    from {
+      clip-path: inset(-0.5rem 100% -0.5rem 0);
+    }
+    to {
+      clip-path: inset(-0.5rem 0);
+    }
+  }
+  [data-style='handheld'] .azu-day-marks > .is-done {
+    animation: azu-blink 420ms steps(2, jump-none) backwards;
+  }
+  @keyframes azu-blink {
+    0%,
+    50% {
+      opacity: 0;
+    }
+    25%,
+    100% {
+      opacity: 1;
+    }
+  }
+  [data-style='handheld'] .azu-tab[aria-current='page'] .azu-icon {
+    animation: azu-hop 360ms steps(4);
+  }
+  @keyframes azu-hop {
+    50% {
+      translate: 0 -0.5rem;
+    }
+  }
+
+  /* ---- The Line: everything pulls in like a train, and doors open ---- */
+  [data-style='line'] .azu-intro {
+    animation: azu-doors-out var(--leave) cubic-bezier(0.6, 0, 0.2, 1) forwards;
+  }
+  @keyframes azu-doors-out {
+    from {
+      clip-path: polygon(0 0, 50% 0, 50% 100%, 50% 100%, 50% 0, 100% 0, 100% 100%, 0 100%);
+    }
+    to {
+      clip-path: polygon(0 0, 0 0, 0 100%, 100% 100%, 100% 0, 100% 0, 100% 100%, 0 100%);
+    }
+  }
+  /* The letters turn over like a departures board. */
+  [data-style='line'] .azu-intro-word > span {
+    animation: azu-flap 380ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  }
+  @keyframes azu-flap {
+    from {
+      opacity: 0;
+      transform: perspective(20rem) rotateX(-95deg);
+    }
+  }
+  [data-style='line'] .azu-main[data-from] > * {
+    animation: azu-pull-in 420ms cubic-bezier(0.12, 0.8, 0.2, 1);
+  }
+  [data-style='line'] .azu-main[data-from='left'] > * {
+    animation-name: azu-pull-in-left;
+  }
+  @keyframes azu-pull-in {
+    from {
+      translate: 100% 0;
+    }
+  }
+  @keyframes azu-pull-in-left {
+    from {
+      translate: -100% 0;
+    }
+  }
+  [data-style='line'] .azu-main .azu-header h1 {
+    animation: azu-flap 420ms 160ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  }
+  [data-style='line'] .azu-overlay:not(.is-leaving) .azu-sheet {
+    animation: azu-doors-in 380ms cubic-bezier(0.3, 0, 0.1, 1);
+  }
+  @keyframes azu-doors-in {
+    from {
+      clip-path: inset(0 50%);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  [data-style='line'] .azu-list > li:not(.is-leaving, .is-fresh) {
+    animation-name: azu-coach;
+    animation-duration: 420ms;
+    animation-timing-function: cubic-bezier(0.12, 0.8, 0.2, 1);
+  }
+  @keyframes azu-coach {
+    from {
+      opacity: 0;
+      translate: 3.5rem 0;
+    }
+  }
+  [data-style='line'] .azu-quest:is(.is-next) .azu-check-mark {
+    animation: azu-arrive 520ms 300ms cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
+  }
+  @keyframes azu-arrive {
+    from {
+      scale: 0;
+      rotate: -90deg;
+    }
+  }
+
+  /* ---- Squared Paper: pages turn, and what you did is written in ---- */
+  [data-style='paper'] .azu-intro {
+    transform-origin: left;
+    animation: azu-leaf-out var(--leave) cubic-bezier(0.5, 0, 0.8, 0.5) forwards;
+  }
+  @keyframes azu-leaf-out {
+    from {
+      transform: perspective(100rem) rotateY(0);
+    }
+    to {
+      transform: perspective(100rem) rotateY(-100deg);
+    }
+  }
+  [data-style='paper'] .azu-intro-word > span {
+    animation: azu-written 260ms linear backwards;
+  }
+  @keyframes azu-written {
+    from {
+      clip-path: inset(-20% 100% -20% 0);
+      rotate: 9deg;
+    }
+    to {
+      clip-path: inset(-20% -10%);
+    }
+  }
+  [data-style='paper'] .azu-main[data-from] > * {
+    transform-origin: left;
+    animation: azu-leaf-in 440ms cubic-bezier(0.2, 0.6, 0.2, 1);
+  }
+  [data-style='paper'] .azu-main[data-from='right'] > * {
+    transform-origin: right;
+    animation-name: azu-leaf-in-right;
+  }
+  @keyframes azu-leaf-in {
+    from {
+      transform: perspective(90rem) rotateY(-82deg);
+    }
+    to {
+      transform: perspective(90rem) rotateY(0);
+    }
+  }
+  @keyframes azu-leaf-in-right {
+    from {
+      transform: perspective(90rem) rotateY(82deg);
+    }
+    to {
+      transform: perspective(90rem) rotateY(0);
+    }
+  }
+  [data-style='paper'] .azu-overlay:not(.is-leaving) .azu-sheet {
+    animation: azu-laid-down 380ms cubic-bezier(0.2, 1.2, 0.4, 1);
+  }
+  @keyframes azu-laid-down {
+    from {
+      translate: 0 100%;
+      rotate: 7deg;
+    }
+  }
+  [data-style='paper'] .azu-list > li:not(.is-leaving, .is-fresh) {
+    animation-name: azu-typed;
+    animation-duration: 420ms;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1);
+    animation-fill-mode: backwards;
+  }
+  [data-style='paper'] :is(.azu-quest.is-done, .azu-pick.is-done) .azu-check-mark::after {
+    animation: azu-pen 240ms linear backwards;
+  }
+  [data-style='paper'] .azu-quest.is-done .azu-strike::after {
+    animation: azu-pen 320ms 200ms ease-out backwards;
+  }
+  @keyframes azu-pen {
+    from {
+      clip-path: inset(-20% 100% -20% 0);
+    }
+    to {
+      clip-path: inset(-20%);
+    }
+  }
+  [data-style='paper'] .azu-rail-day.is-selected::after {
+    animation: azu-ringed 420ms ease-out backwards;
+  }
+  @keyframes azu-ringed {
+    from {
+      clip-path: polygon(50% 50%, 50% -20%, 50% -20%, 50% -20%, 50% -20%, 50% -20%);
+    }
+    25% {
+      clip-path: polygon(50% 50%, 50% -20%, 120% -20%, 120% 50%, 120% 50%, 120% 50%);
+    }
+    50% {
+      clip-path: polygon(50% 50%, 50% -20%, 120% -20%, 120% 120%, 50% 120%, 50% 120%);
+    }
+    75% {
+      clip-path: polygon(50% 50%, 50% -20%, 120% -20%, 120% 120%, -20% 120%, -20% 50%);
+    }
+    to {
+      clip-path: polygon(-20% -20%, 50% -20%, 120% -20%, 120% 120%, -20% 120%, -20% 50%);
+    }
+  }
+
+  /* ---- Neon: tubes that catch, and a picture that snaps into place ---- */
+  :root:not([data-style]) .azu-intro {
+    animation: azu-tube-off var(--leave) cubic-bezier(0.7, 0, 0.3, 1) forwards;
+  }
+  /* Like an old set that is switched off: a bright line, then nothing. */
+  @keyframes azu-tube-off {
+    60% {
+      clip-path: inset(49.7% 0);
+      filter: brightness(2);
+    }
+    from {
+      clip-path: inset(0);
+    }
+    to {
+      clip-path: inset(49.7% 50%);
+      filter: brightness(3);
+    }
+  }
+  :root:not([data-style]) .azu-intro-word > span {
+    animation: azu-catch 520ms steps(1, end) backwards;
+  }
+  @keyframes azu-catch {
+    0%,
+    30%,
+    55% {
+      opacity: 0.08;
+    }
+    15%,
+    42%,
+    70% {
+      opacity: 1;
+    }
+    62% {
+      opacity: 0.5;
+    }
+  }
+  :root:not([data-style]) .azu-main[data-from] > * {
+    animation: azu-snap 280ms cubic-bezier(0.1, 0.9, 0.2, 1);
+  }
+  :root:not([data-style]) .azu-main[data-from='left'] > * {
+    animation-name: azu-snap-left;
+  }
+  @keyframes azu-snap {
+    from {
+      opacity: 0;
+      transform: translateX(45%) skewX(-14deg);
+    }
+  }
+  @keyframes azu-snap-left {
+    from {
+      opacity: 0;
+      transform: translateX(-45%) skewX(14deg);
+    }
+  }
+  :root:not([data-style]) :is(.azu-main, .azu-screen-layer) .azu-header h1 {
+    animation: azu-catch 560ms 120ms steps(1, end) backwards;
+  }
+  :root:not([data-style]) .azu-overlay:not(.is-leaving) .azu-sheet {
+    animation: azu-lit-up 340ms cubic-bezier(0.1, 0.9, 0.2, 1);
+  }
+  @keyframes azu-lit-up {
+    from {
+      clip-path: inset(49% 0);
+      filter: brightness(2.4);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  :root:not([data-style]) .azu-list > li:not(.is-leaving, .is-fresh) {
+    animation-name: azu-snap;
+    animation-duration: 340ms;
+    animation-timing-function: cubic-bezier(0.1, 0.9, 0.2, 1);
+  }
+
+  /* ---- Minimal: one soft spring, and nothing else ---- */
+  [data-style='minimal'] .azu-intro {
+    animation: azu-lift-off var(--leave) cubic-bezier(0.5, 0, 0.9, 0.4) forwards;
+  }
+  @keyframes azu-lift-off {
+    to {
+      translate: 0 -100%;
+    }
+  }
+  [data-style='minimal'] .azu-intro-word > span {
+    animation: azu-spring-up 620ms cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+  }
+  @keyframes azu-spring-up {
+    from {
+      opacity: 0;
+      translate: 0 3rem;
+    }
+  }
+  [data-style='minimal'] .azu-main[data-from] > * {
+    animation: azu-glide 460ms cubic-bezier(0.2, 1.25, 0.4, 1);
+  }
+  [data-style='minimal'] .azu-main[data-from='left'] > * {
+    animation-name: azu-glide-left;
+  }
+  @keyframes azu-glide {
+    from {
+      opacity: 0;
+      translate: 5rem 0;
+    }
+  }
+  @keyframes azu-glide-left {
+    from {
+      opacity: 0;
+      translate: -5rem 0;
+    }
+  }
+  [data-style='minimal'] .azu-list > li:not(.is-leaving, .is-fresh) {
+    animation-name: azu-spring-up;
+    animation-duration: 520ms;
+    animation-timing-function: cubic-bezier(0.2, 1.4, 0.4, 1);
+  }
+
+  /* The line that joins the day's tasks is drawn from the top down when a list opens. */
+  :root:not([data-style='handheld']) .azu-list > .azu-quest::before {
+    transform-origin: top;
+    animation: azu-track-on 260ms cubic-bezier(0.4, 0, 0.6, 1) backwards;
+  }
+  :root:not([data-style='handheld']) .azu-list > .azu-quest:nth-child(2)::before {
+    animation-delay: 90ms;
+  }
+  :root:not([data-style='handheld']) .azu-list > .azu-quest:nth-child(3)::before {
+    animation-delay: 180ms;
+  }
+  :root:not([data-style='handheld']) .azu-list > .azu-quest:nth-child(4)::before {
+    animation-delay: 270ms;
+  }
+  :root:not([data-style='handheld']) .azu-list > .azu-quest:nth-child(5)::before {
+    animation-delay: 360ms;
+  }
+  :root:not([data-style='handheld']) .azu-list > .azu-quest:nth-child(n + 6)::before {
+    animation-delay: 450ms;
+  }
+  @keyframes azu-track-on {
+    from {
+      scale: 1 0;
+    }
+  }
+}

@@ -146,6 +146,9 @@ describe('Phase 1 screens on the real api', () => {
     expect(env.raw.prepare('SELECT deleted_at_utc AS d FROM tasks').get()).toEqual({ d: null });
     fireEvent.click(within(editor).getByRole('button', { name: 'Move to Trash' }));
     ask = await screen.findByRole('alertdialog', { name: 'Move “Call bank” to Trash?' });
+    expect(
+      within(ask).getByRole('button', { name: 'Move to Trash' }).querySelector('svg'),
+    ).toBeTruthy();
     fireEvent.click(within(ask).getByRole('button', { name: 'Move to Trash' }));
     const undo = await screen.findByRole('button', { name: 'Undo' });
     await screen.findByText('Nothing due today');

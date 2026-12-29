@@ -295,7 +295,7 @@
 [data-style='line'] .azu-tabs .azu-tab[aria-current='page'] {
   font-weight: 800;
 }
-[data-style='line'] :is(.azu-fab, .azu-button) {
+[data-style='line'] :is(.azu-fab, .azu-button:not(.azu-button-danger)) {
   background: var(--azu-text);
   color: var(--azu-surface);
 }

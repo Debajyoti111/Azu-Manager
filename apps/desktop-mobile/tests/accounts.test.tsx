@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { browserAccounts, memoryPrefs } from '@azu/app-shell';
 import {
@@ -401,5 +401,31 @@ describe('import existing profile', () => {
     fireEvent.click(go);
     expect(received).toEqual(['new-secret']);
     expect(opened).toBe(true);
+  });
+});
+
+describe('the phone’s own bars', () => {
+  afterEach(() => {
+    delete document.documentElement.dataset['theme'];
+  });
+
+  it('follow the app’s theme before a profile is open', async () => {
+    const styles: boolean[] = [];
+    const device = {
+      setBarStyle: (dark: boolean) => {
+        styles.push(dark);
+        return Promise.resolve();
+      },
+    };
+    document.documentElement.dataset['theme'] = 'dark';
+    render(
+      <AccountGate accounts={fakeAccounts([], [])} device={device} onOpen={() => undefined} />,
+    );
+    await screen.findByText('Locked one');
+    expect(styles.at(-1)).toBe(true);
+    document.documentElement.dataset['theme'] = 'light';
+    await waitFor(() => {
+      expect(styles.at(-1)).toBe(false);
+    });
   });
 });

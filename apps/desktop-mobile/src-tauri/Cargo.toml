@@ -4,7 +4,7 @@ resolver = "3"
 
 [package]
 name = "azu-manager"
-version = "0.1.0-beta.24"
+version = "0.1.0-beta.25"
 edition = "2024"
 description = "Questline"
 publish = false
@@ -42,6 +42,10 @@ strip = true
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-dialog = "2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Ending the process without its clean-up (lib.rs).
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 # Assistant access (docs/AGENT_ACCESS.md) is a Windows feature.

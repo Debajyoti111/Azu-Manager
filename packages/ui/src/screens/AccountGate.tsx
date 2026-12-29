@@ -1,5 +1,12 @@
 import { useEffect, useState, type SyntheticEvent } from 'react';
-import type { AccountProfile, AccountsApi, AccountsState, AvatarPref, UiStyle } from '../api.js';
+import type {
+  AccountProfile,
+  AccountsApi,
+  AccountsState,
+  AvatarPref,
+  DeviceApi,
+  UiStyle,
+} from '../api.js';
 import {
   nicknameProblem,
   normalizeUsername,
@@ -12,7 +19,7 @@ import { Intro } from '../components/Intro.js';
 import { Logo } from '../components/Logo.js';
 import { StylePicker } from '../components/StylePicker.js';
 import { DEFAULT_STYLE } from '../looks.js';
-import { applyStyle } from './AppearanceSection.js';
+import { applyStyle, useBars } from './AppearanceSection.js';
 import { ImportProfile } from '../sync/ImportProfile.js';
 import { RecoveryKeySetup } from '../sync/parts.js';
 
@@ -34,18 +41,22 @@ export function AccountGate({
   initialAvatar = { kind: 'none' },
   intro = false,
   startWith,
+  device,
   onOpen,
 }: {
   /** Goes straight to this account's password screen, after a switch from the account menu. */
   readonly startWith?: string;
-  /** The installed apps' opening animation, when this is the first screen. */
+  /** The installed apps' opening, when this is the first screen. It waits for the style. */
   readonly intro?: boolean;
   readonly accounts: AccountsApi;
   /** A picture chosen before accounts existed, offered to the first account. */
   readonly initialAvatar?: AvatarPref;
+  /** The phone, whose bars follow the theme here too. */
+  readonly device?: Pick<DeviceApi, 'setBarStyle'>;
   readonly onOpen: () => void;
 }) {
   const [view, setView] = useState<View>({ kind: 'loading' });
+  useBars(device);
   useEffect(() => {
     accounts.state().then(
       (state) => {
@@ -179,7 +190,7 @@ export function AccountGate({
           />
         )}
       </main>
-      {intro && <Intro />}
+      {intro && (view.kind === 'loading' ? <div className="azu-intro" /> : <Intro />)}
     </div>
   );
 }

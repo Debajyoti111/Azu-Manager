@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import type { ThemeMode, ThemePref, UiStyle } from '../api.js';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import type { DeviceApi, ThemeMode, ThemePref, UiStyle } from '../api.js';
 import { StylePicker } from '../components/StylePicker.js';
 import { useApp } from '../context.js';
 
@@ -16,11 +16,37 @@ export function applyTheme(t: ThemePref): void {
   else root.dataset['theme'] = t.mode;
 }
 
-const isDark = (t: ThemePref): boolean =>
-  t.mode === 'dark' ||
-  (t.mode === 'system' &&
-    typeof matchMedia === 'function' &&
-    matchMedia('(prefers-color-scheme: dark)').matches);
+/** What <html> shows now: its own theme, or without one the device's. */
+const isDark = (): boolean => {
+  const own = document.documentElement.dataset['theme'];
+  if (own) return own === 'dark';
+  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+};
+
+type Bars = Pick<DeviceApi, 'setBarStyle'>;
+
+/**
+ * Keeps the icons in the phone's own bars readable: they follow the theme of the app, not only
+ * the phone's. Every first screen needs it, also the ones before a profile is open.
+ */
+export function useBars(device: Bars | undefined): void {
+  useEffect(() => {
+    if (!device) return;
+    const follow = () => {
+      device.setBarStyle(isDark()).catch(() => undefined);
+    };
+    follow();
+    const scheme =
+      typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+    scheme?.addEventListener('change', follow);
+    const theme = new MutationObserver(follow);
+    theme.observe(document.documentElement, { attributeFilter: ['data-theme', 'data-style'] });
+    return () => {
+      scheme?.removeEventListener('change', follow);
+      theme.disconnect();
+    };
+  }, [device]);
+}
 
 /** Puts the account's look on <html>; Neon is the stylesheet's default. */
 export function applyStyle(style: UiStyle): void {
@@ -32,21 +58,12 @@ export function applyStyle(style: UiStyle): void {
 /** Applies the saved theme and the account's style once at start. */
 export function useSavedTheme(): void {
   const { api } = useApp();
-  useEffect(() => {
+  // Before anything drawn by hand reads its colours from the page.
+  useLayoutEffect(() => {
     applyTheme(api.theme());
     applyStyle(api.profile().style);
-    // The phone's own bars follow the app's theme, not only the phone's.
-    const bars = () => {
-      api.device?.setBarStyle(isDark(api.theme())).catch(() => undefined);
-    };
-    bars();
-    const scheme =
-      typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
-    scheme?.addEventListener('change', bars);
-    return () => {
-      scheme?.removeEventListener('change', bars);
-    };
   }, [api]);
+  useBars(api.device);
 }
 
 export function AppearanceSection() {
@@ -57,7 +74,6 @@ export function AppearanceSection() {
     setTheme(t);
     api.setTheme(t);
     applyTheme(t);
-    api.device?.setBarStyle(isDark(t)).catch(() => undefined);
   };
   return (
     <section className="azu-group" aria-labelledby="azu-appearance">

@@ -321,6 +321,7 @@ function Diary({
                   title: `Move “${diary.title}” to Trash?`,
                   message: `${plural(stored.length, 'page')} go with it. You can restore it for 30 days.`,
                   confirmLabel: 'Move to Trash',
+                  icon: 'trash',
                 }).then(async (yes) => {
                   if (yes && (await remove('note', diary.id, 'Diary'))) nav.close();
                 });

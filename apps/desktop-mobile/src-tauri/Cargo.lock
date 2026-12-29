@@ -195,7 +195,7 @@ dependencies = [
 
 [[package]]
 name = "azu-manager"
-version = "0.1.0-beta.24"
+version = "0.1.0-beta.25"
 dependencies = [
  "argon2",
  "azu-agents",
@@ -206,6 +206,7 @@ dependencies = [
  "chacha20poly1305",
  "getrandom 0.4.4",
  "hex",
+ "libc",
  "qrcode",
  "serde",
  "serde_json",

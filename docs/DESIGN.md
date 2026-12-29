@@ -1279,7 +1279,7 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 - **Today.** A dial with one part per task, the level bar and today's XP. From 1100 px wide these move to a side panel with the activity heatmap. Inbox is a chip beside the filters.
 - **Habits.** One tap on a card's large tick finishes today's habit. The week is a line of seven stops; a rest day is a small diamond, so it never looks missed.
 - **Colour roles.** Cyan is progress and the main action, magenta is XP, level and **+**, gold (`--azu-gold`) is only for a finished day and for goals.
-- **Motion.** XP rises from the tick that earned it and shows the real change in the total. Tabs slide from the side their button is on, screens come from the right, sheets from below, and each leaves the way it came in about 200 ms. A sheet can be pulled down by its head. Nothing loops while the app is idle, and nothing blurs what is behind it. Level-up and Daily Sweep are the only full-screen moments, last 2.6 seconds and never take input.
+- **Motion.** XP rises from the tick that earned it and shows the real change in the total. Tabs slide from the side their button is on, screens come from the right, sheets from below, and each leaves the way it came in about 200 ms. A sheet can be pulled down by its head. The opening, a level-up and an unlock fly through a 3D world that each style draws its own way (`packages/ui/src/motion/`), and a ticked task sends a line to the next one. The world is drawn only during the flight; without a real GPU, or after two failed starts, a flat line is drawn instead, and with reduced motion everything stays still. Nothing loops while the app is idle, and nothing blurs what is behind it. Level-up and Daily Sweep are the only full-screen moments, last 2.6 seconds and never take input.
 - *Why:* owner request, 23 December 2026: more engaging and easier to use on both platforms.
 
 **[v1.8 CHANGED] Logs and project pages (beta 10).** Where this block and the ones above differ, this block is current. The mockups are in the same canvas.
@@ -1291,7 +1291,7 @@ The smallest version of Azu Manager that someone can use every day. **[v1.4 CHAN
 - **Habits** that rest today say "Not due today" in a quiet red (`--azu-soft-red`) and name the next day.
 - **Dialogs** are drawn over the whole window, never inside a panel: a parent with a `clip-path` or `transform` would trap them.
 
-**[v1.9 NEW] Logo (beta 13).** A Q whose tail is a trail of light ending in a star. `scripts/make-icons.mjs` holds its shapes and colours and writes every icon: Windows, Android (adaptive, themed, status bar), web, website, and the store pictures in `brand/`. Change the logo there and run `npm run icons`. At 32 px and below a heavier drawing is used. The start screen, the opening animation (`components/Intro.tsx`) and the website show the unlit mark, then the line lights it up.
+**[v1.9 NEW] Logo (beta 13).** A Q whose tail is a trail of light ending in a star. `scripts/make-icons.mjs` holds its shapes and colours and writes every icon: Windows, Android (adaptive, themed, status bar), web, website, and the store pictures in `brand/`. Change the logo there and run `npm run icons`. At 32 px and below a heavier drawing is used. Since beta 25 the opening animation (`components/Intro.tsx`) shows the name over the style's 3D world instead of the logo.
 
 **[v1.9 CHANGED] Tablets and the pen (beta 11).**
 - **From 600 px, when at least 480 px high,** a slim rail stands on the left in place of the tab bar: **+**, the tabs, the level. From 1100 px it is the full sidebar. Phones keep the tab bar, except on their side from 840 px, where a lower rail fits better.
@@ -1578,3 +1578,13 @@ Owner requests of 28 and 29 December 2026.
 | 1 | Styles | Handheld (the default), The Line and Squared Paper join Neon and Minimal, which have new colours. New profiles see all five; existing ones keep theirs. | §11.2 |
 | 2 | Words | Plainer texts in setup, the tour, empty screens and the store listings. | §11.2 |
 | 3 | Projects | A project without a picture shows its first letter. The percentage says that it counts tasks. | §11.2 |
+
+## Appendix K: Change Log for beta 25
+
+Owner requests of 29 December 2026.
+
+| # | Area | Change | Section |
+| :-- | :-- | :-- | :-- |
+| 1 | Motion | 3D flights at the opening, a level-up and an unlock, a line from a ticked task to the next, and tick, tab and sheet effects, drawn differently in each of the five styles. | §11.2 |
+| 2 | Trash | The buttons that move something to Trash carry a trash can. | §11.2 |
+| 3 | Android | Bottom bar labels fit at large text sizes. Status bar icons follow the app's light or dark mode on every screen. | §11.2 |
