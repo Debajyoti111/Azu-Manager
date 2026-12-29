@@ -1,7 +1,16 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ensureDeviceState } from '@azu/storage-sqlite';
-import { AccountGate, AzuApp, applyTheme, guardWorld, parseAvatar, type AvatarPref } from '@azu/ui';
+import {
+  AccountGate,
+  AzuApp,
+  applyTheme,
+  dropOldSteps,
+  guardWorld,
+  parseAvatar,
+  watchSteps,
+  type AvatarPref,
+} from '@azu/ui';
 import '@azu/ui/ui.css';
 import './opening.css';
 import {
@@ -24,6 +33,7 @@ import {
   playFirstUse,
   playTips,
 } from './adapters/native.js';
+import { takeBack } from './adapters/android-back.js';
 import { keepOpening } from './adapters/opening.js';
 import { worldGuard } from './adapters/world-guard.js';
 import { createWindowsReminderPlugin, windowsNotifications } from './adapters/windows-reminders.js';
@@ -62,6 +72,8 @@ async function start(): Promise<void> {
   }
   applyTheme(savedTheme(webviewPrefs));
   guardWorld(worldGuard(webviewPrefs));
+  await dropOldSteps();
+  if (android) watchSteps(takeBack);
   keepOpening(webviewPrefs, (opening) => {
     // Android keeps it with the bar style. A name that was not kept only shows for a moment.
     if (windows) invoke('keep_opening', { opening }).catch(() => undefined);

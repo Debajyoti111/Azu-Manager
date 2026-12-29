@@ -963,11 +963,12 @@ body {
   .azu-sheet-layer {
     justify-content: center;
     align-items: center;
-    padding: 1.5rem;
+    padding: 1.5rem 1.5rem calc(1.5rem + var(--azu-keyboard, 0px));
   }
   .azu-sheet {
     width: 100%;
     max-width: 34rem;
+    max-height: calc(100dvh - var(--azu-top) - 2rem - var(--azu-keyboard, 0px));
     border: 1px solid var(--azu-accent);
     box-shadow: 0 16px 40px rgb(0 0 0 / 28%);
   }
@@ -1341,11 +1342,12 @@ body {
   grid-template-columns: minmax(0, 24rem);
   place-content: center;
   padding: min(1.5rem, 6vw);
+  padding-bottom: calc(min(1.5rem, 6vw) + var(--azu-keyboard, 0px));
 }
 .azu-confirm {
   position: relative;
   box-sizing: border-box;
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(100dvh - 2rem - var(--azu-keyboard, 0px));
   overflow-y: auto;
   overflow-wrap: anywhere;
   padding: 1.25rem;
@@ -1557,6 +1559,15 @@ body {
   font-size: 1.625rem;
   text-shadow: 0 0 0.75rem var(--azu-glow);
 }
+/* The styles are taller than a small phone, and the keyboard covers the foot of the page. Next
+   stays in sight above both: --azu-bottom includes the keyboard. */
+.azu-gate-next {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -1rem;
+  padding: 0.75rem 1rem calc(var(--azu-bottom) + 0.75rem);
+  background: var(--azu-surface);
+}
 .azu-gate-brand {
   display: flex;
   align-items: center;
@@ -1668,6 +1679,55 @@ body {
 .azu-style-sample-row.is-done::after {
   width: 45%;
   opacity: 0.45;
+}
+/* On a phone the first page is a list, so that all the styles fit or are clearly cut off. */
+.azu-gate .azu-form > p {
+  margin: 0;
+}
+/* Very large text on Android: the page starts with its heading, on one line, so that a style is
+   in sight. The phone enlarges the letters only and rem stays 16px, so it tells the page. */
+[data-large-text] .azu-gate-brand {
+  display: none;
+}
+[data-large-text] .azu-gate-panel h1 {
+  margin: 0;
+  font-size: min(1.625rem, 8vw / var(--azu-text-scale));
+}
+[data-large-text] .azu-gate-next {
+  flex-wrap: nowrap;
+}
+@media (max-width: 30rem) {
+  .azu-gate {
+    padding-top: calc(var(--azu-top) + 1rem);
+  }
+  .azu-gate-brand {
+    margin-bottom: 0.75rem;
+  }
+  .azu-gate-panel .azu-form h1 {
+    margin: 0;
+  }
+  .azu-gate .azu-style-cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .azu-gate .azu-style-card {
+    grid-template: auto 1fr / min(5.5rem, 25vw) minmax(0, 1fr);
+    gap: 0 0.75rem;
+    padding: 0.5rem;
+  }
+  .azu-gate .azu-style-sample {
+    grid-row: 1 / 3;
+    gap: 0.1875rem;
+    height: 3.25rem;
+    padding: 0 0.5rem;
+  }
+  .azu-gate .azu-style-sample-bar {
+    font-size: calc(1rem / var(--azu-text-scale, 1));
+  }
+  .azu-gate .azu-style-sample-row::before {
+    width: 0.6875rem;
+    height: 0.6875rem;
+  }
 }
 .is-handheld .azu-style-sample {
   --g: #d5dea6;
@@ -3876,6 +3936,10 @@ body {
   padding: 0.5rem 0 var(--edge);
   background: var(--azu-raised);
 }
+/* Tab brings a field into sight above the bar, not behind it. */
+.azu-sheet:has(.azu-submit-bar) {
+  scroll-padding-bottom: calc(7rem + var(--azu-bottom));
+}
 .azu-submit {
   width: 100%;
   min-height: 3.25rem;
@@ -4339,6 +4403,9 @@ body {
     border: 0;
     border-top: 2px solid var(--azu-accent);
     animation: azu-dialog-in 220ms var(--azu-out);
+  }
+  .azu-submit-bar {
+    --edge: 1.5rem;
   }
   .is-leaving .azu-sheet {
     animation: azu-dialog-out 160ms ease-in forwards;
@@ -4903,6 +4970,10 @@ body {
   z-index: 7;
   right: calc(var(--azu-right) + 1rem);
   bottom: calc(var(--azu-bottom) + 1rem);
+}
+/* It would cover the button under the field being typed in. */
+[data-keyboard] .azu-page-add {
+  display: none;
 }
 .azu-page-add .azu-fab {
   width: 3.75rem;

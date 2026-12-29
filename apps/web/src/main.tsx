@@ -1,7 +1,14 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ensureDeviceState, normalizeSql } from '@azu/storage-sqlite';
-import { AccountGate, AzuApp, applyTheme, parseAvatar, type AvatarPref } from '@azu/ui';
+import {
+  AccountGate,
+  AzuApp,
+  applyTheme,
+  dropOldSteps,
+  parseAvatar,
+  type AvatarPref,
+} from '@azu/ui';
 import '@azu/ui/ui.css';
 import {
   browserAccounts,
@@ -84,6 +91,7 @@ function earlierAvatar(): AvatarPref {
 
 async function start(): Promise<void> {
   applyTheme(savedTheme(prefs));
+  await dropOldSteps();
   const state = await accounts.state();
   // A switch restarts here with the flag set: the list ("1") or the chosen account's id.
   const flag = sessionStorage.getItem(PICK_FLAG);

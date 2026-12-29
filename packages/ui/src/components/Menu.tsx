@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackCloses } from '../back.js';
 import { Icon, type IconName } from './Icon.js';
 
 const GAP = 8;
@@ -12,7 +13,7 @@ export interface MenuItem {
 }
 
 /**
- * A button that opens a short list of actions. Escape, a press elsewhere and scrolling close it.
+ * A button that opens a short list of actions. Back, Escape, a press elsewhere and scrolling close it.
  * The list is drawn on <body>, so cut corners and scrolling parts around the button never cut it.
  */
 export function Menu({
@@ -32,22 +33,26 @@ export function Menu({
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  useBackCloses(open, () => {
+    setOpen(false);
+  });
   useEffect(() => {
     if (!open) return;
     list.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
-    const away = (e: PointerEvent) => {
+    // A click, not the first touch: Android's edge swipe starts with a touch and then goes Back.
+    const away = (e: MouseEvent) => {
       const at = e.target as Node;
       if (!list.current?.contains(at) && !button.current?.contains(at)) setOpen(false);
     };
     const close = () => {
       setOpen(false);
     };
-    document.addEventListener('pointerdown', away);
+    document.addEventListener('click', away);
     // Capture: scrolling parts do not bubble their scroll.
     document.addEventListener('scroll', close, true);
     window.addEventListener('resize', close);
     return () => {
-      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('click', away);
       document.removeEventListener('scroll', close, true);
       window.removeEventListener('resize', close);
     };

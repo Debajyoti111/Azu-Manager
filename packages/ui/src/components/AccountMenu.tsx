@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccountProfile } from '../api.js';
+import { useBackCloses } from '../back.js';
 import { useApp } from '../context.js';
 import { useNav } from '../navigation.js';
 import { Avatar } from './Avatar.js';
@@ -34,6 +35,9 @@ export function AccountMenu({
   const [others, setOthers] = useState<readonly AccountProfile[]>([]);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  useBackCloses(open, () => {
+    setOpen(false);
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -45,13 +49,14 @@ export function AccountMenu({
       () => undefined,
     );
     root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const away = (e: PointerEvent) => {
+    // A click, not the first touch: Android's edge swipe starts with a touch and then goes Back.
+    const away = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener('pointerdown', away);
+    document.addEventListener('click', away);
     return () => {
       live = false;
-      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('click', away);
     };
   }, [api, me.id, open]);
 

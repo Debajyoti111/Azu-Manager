@@ -2,8 +2,8 @@
     <!-- Android 12+ draws the start screen from the launcher icon, whose colours need a dark ground.
          The screen round it matches the opening animation that follows. -->
     <style name="Theme.azu_manager" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/opening_handheld</item>
-        <item name="android:windowSplashScreenBackground">@color/opening_handheld</item>
+        <item name="android:windowBackground">@color/opening_neon</item>
+        <item name="android:windowSplashScreenBackground">@color/opening_neon</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/opening_neon_dark</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
     </style>

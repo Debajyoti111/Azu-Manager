@@ -1,4 +1,4 @@
-import { useEffect, useState, type SyntheticEvent } from 'react';
+import { useEffect, useLayoutEffect, useState, type SyntheticEvent } from 'react';
 import type {
   AccountProfile,
   AccountsApi,
@@ -18,6 +18,7 @@ import { Avatar, PictureChooser } from '../components/Avatar.js';
 import { Intro } from '../components/Intro.js';
 import { Logo } from '../components/Logo.js';
 import { StylePicker } from '../components/StylePicker.js';
+import { useFieldAboveKeyboard } from '../keyboard.js';
 import { DEFAULT_STYLE } from '../looks.js';
 import { applyStyle, useBars } from './AppearanceSection.js';
 import { ImportProfile } from '../sync/ImportProfile.js';
@@ -57,6 +58,7 @@ export function AccountGate({
 }) {
   const [view, setView] = useState<View>({ kind: 'loading' });
   useBars(device);
+  useFieldAboveKeyboard();
   useEffect(() => {
     accounts.state().then(
       (state) => {
@@ -163,17 +165,6 @@ export function AccountGate({
             }}
           />
         )}
-        {view.kind === 'create' && view.state.accounts.length === 0 && accounts.lan && (
-          <button
-            type="button"
-            className="azu-text-button"
-            onClick={() => {
-              setView({ kind: 'import', state: view.state });
-            }}
-          >
-            Already use Questline on another device? Import existing profile
-          </button>
-        )}
         {view.kind === 'create' && (
           <CreateAccount
             state={view.state}
@@ -183,10 +174,19 @@ export function AccountGate({
             {...(view.state.accounts.length > 0
               ? {
                   onCancel: () => {
+                    // The first page tries styles on, so put back the one from before.
+                    const last = view.state.accounts.find((a) => a.id === view.state.lastUsed);
+                    applyStyle(last?.style ?? DEFAULT_STYLE);
                     setView({ kind: 'list', state: view.state });
                   },
                 }
-              : {})}
+              : accounts.lan
+                ? {
+                    onImport: () => {
+                      setView({ kind: 'import', state: view.state });
+                    },
+                  }
+                : {})}
           />
         )}
       </main>
@@ -420,16 +420,19 @@ function CreateAccount({
   initialAvatar,
   onCreated,
   onCancel,
+  onImport,
 }: {
   readonly state: AccountsState;
   readonly accounts: AccountsApi;
   readonly initialAvatar: AvatarPref;
   readonly onCreated: () => void;
   readonly onCancel?: () => void;
+  /** First device only: take a profile over from another device instead. */
+  readonly onImport?: () => void;
 }) {
   const steps: Step[] = [
-    'name',
     'style',
+    'name',
     'picture',
     ...(accounts.passwords ? ['lock' as const] : []),
   ];
@@ -446,11 +449,15 @@ function CreateAccount({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [keyFor, setKeyFor] = useState<string | null>(null);
-  const step = steps[index] ?? 'name';
+  const step = steps[index] ?? 'style';
   // The whole screen previews the chosen style.
   useEffect(() => {
     applyStyle(style);
   }, [style]);
+  // A page starts at its top, not where the one before was scrolled to.
+  useLayoutEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, [index]);
   const first = state.accounts.length === 0;
 
   const username =
@@ -511,18 +518,21 @@ function CreateAccount({
   return (
     <form className="azu-form" onSubmit={next}>
       <p className="azu-muted">
-        {first ? 'Set up Questline' : 'New account'} · Step {index + 1} of {steps.length}
+        {!first && 'New account · '}Step {index + 1} of {steps.length}
       </p>
       {step === 'style' && (
         <>
-          <h1>Pick a style</h1>
-          <p className="azu-muted">You can change it later in Settings.</p>
+          <h1>{first ? 'Welcome to Questline' : 'Pick a style'}</h1>
+          <p className="azu-muted">
+            {first ? 'Which style do you like?' : 'You can change it later in Settings.'}
+          </p>
           <StylePicker value={style} onPick={setStyle} />
+          {first && <p className="azu-muted">You can change it later in Settings.</p>}
         </>
       )}
       {step === 'name' && (
         <>
-          <h1>{first ? 'Welcome to Questline' : 'Who is this for?'}</h1>
+          <h1>{first ? 'What should we call you?' : 'Who is this for?'}</h1>
           <label className="azu-field">
             <span>Your name</span>
             <input
@@ -659,7 +669,7 @@ function CreateAccount({
           {error}
         </p>
       )}
-      <div className="azu-actions">
+      <div className="azu-actions azu-gate-next">
         {index > 0 ? (
           <button
             type="button"
@@ -674,6 +684,10 @@ function CreateAccount({
         ) : onCancel ? (
           <button type="button" className="azu-text-button" onClick={onCancel}>
             Cancel
+          </button>
+        ) : onImport ? (
+          <button type="button" className="azu-text-button" onClick={onImport}>
+            Import profile
           </button>
         ) : (
           <span />

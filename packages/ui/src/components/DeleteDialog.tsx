@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { AccountResult } from '../api.js';
+import { useBackCloses } from '../back.js';
 import { useApp } from '../context.js';
 
 const WORD = 'DELETE';
@@ -31,6 +32,9 @@ export function DeleteDialog({
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useBackCloses(true, () => {
+    if (!busy) onClose();
+  });
   useEffect(() => {
     cancel.current?.focus();
   }, []);

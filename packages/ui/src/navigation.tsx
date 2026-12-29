@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from 'react';
 import type { CivilDate, EntityId } from '@azu/core';
+import { addEntry, backTaken, pushStep, stepBack, stepsChanged } from './back.js';
 import { motionAllowed } from './effects.js';
 import type { QuickAddDraft } from './sheets/QuickAddSheet.js';
 
@@ -131,8 +132,10 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onPop = () => {
+      stepsChanged();
+      if (backTaken()) return;
       if (depth.current > 0 && guardRef.current?.()) {
-        window.history.pushState({ azu: depth.current }, '');
+        addEntry(depth.current);
         return;
       }
       if (depth.current > 0) {
@@ -151,7 +154,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
 
   const open = useCallback((o: Overlay) => {
     depth.current++;
-    window.history.pushState({ azu: depth.current }, '');
+    pushStep(depth.current);
     const id = nextId.current++;
     setLeaving(null);
     setStack((s) => [...s, { id, overlay: o }]);
@@ -163,15 +166,14 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const close = useCallback(() => {
-    if (depth.current > 0) window.history.back();
+    if (depth.current > 0) stepBack();
   }, []);
 
   const setTab = useCallback(
     (t: Tab) => {
       // Leaving Today adds one entry so back returns to Today before leaving the app.
-      if (t !== 'today' && tab === 'today' && depth.current === 0)
-        window.history.pushState({ azu: 'tab' }, '');
-      if (t === 'today' && tab !== 'today' && depth.current === 0) window.history.back();
+      if (t !== 'today' && tab === 'today' && depth.current === 0) pushStep('tab');
+      if (t === 'today' && tab !== 'today' && depth.current === 0) stepBack();
       else setTabState(t);
     },
     [tab],

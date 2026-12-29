@@ -65,12 +65,14 @@ export function NewProjectSheet({
             {error}
           </p>
         )}
-        <p className="azu-happens">
-          The project opens next. Add its tasks, milestones and files there.
-        </p>
-        <button type="submit" className="azu-button" disabled={title.trim() === ''}>
-          Create project
-        </button>
+        <div className="azu-submit-bar">
+          <p className="azu-happens">
+            The project opens next. Add its tasks, milestones and files there.
+          </p>
+          <button type="submit" className="azu-button azu-submit" disabled={title.trim() === ''}>
+            Create project
+          </button>
+        </div>
       </form>
     </Sheet>
   );

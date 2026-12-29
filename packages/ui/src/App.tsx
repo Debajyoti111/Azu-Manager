@@ -23,6 +23,7 @@ import { DiaryScreen } from './logs/DiaryScreen.js';
 import { LogsScreen } from './logs/LogsScreen.js';
 import { NewLogSheet } from './logs/NewLogSheet.js';
 import { NoteScreen } from './logs/NoteScreen.js';
+import { useFieldAboveKeyboard } from './keyboard.js';
 import { useSavedTheme } from './screens/AppearanceSection.js';
 import { TrashScreen } from './screens/TrashScreen.js';
 import { levelShare } from './levels/ranks.js';
@@ -235,6 +236,7 @@ function Shell({ appVersion, intro }: { readonly appVersion: string; readonly in
   const { open } = nav;
   const { api, refresh } = useApp();
   useSavedTheme();
+  useFieldAboveKeyboard();
   useEffect(() => api.cloud?.onRemoteRows(refresh), [api, refresh]);
   useEffect(() => api.agents?.onChanged(refresh), [api, refresh]);
   const [onboarding, setOnboarding] = useState(false);

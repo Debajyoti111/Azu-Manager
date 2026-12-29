@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useBackCloses } from '../back.js';
 import { Icon, type IconName } from './Icon.js';
 
 interface ConfirmRequest {
@@ -61,6 +62,9 @@ function ConfirmDialog({
 }) {
   const id = useId();
   const cancel = useRef<HTMLButtonElement>(null);
+  useBackCloses(true, () => {
+    onAnswer(false);
+  });
   useEffect(() => {
     cancel.current?.focus();
   }, []);

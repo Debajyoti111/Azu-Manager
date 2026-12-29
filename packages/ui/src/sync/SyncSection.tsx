@@ -387,8 +387,8 @@ export function SyncSection() {
             ]}
           />
           <p className="azu-callout" role="note">
-            A new phone with no profile: choose Import existing profile on its first screen. Do not
-            make a new profile there.
+            A new phone with no profile: choose Import profile on its first screen. Do not make a
+            new profile there.
           </p>
         </>
       )}

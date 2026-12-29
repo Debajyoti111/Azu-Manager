@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackCloses } from '../back.js';
 import {
   addDays,
   civilDateFromParts,
@@ -181,6 +182,7 @@ export function QuestMap({
     onPick(d);
     onClose();
   };
+  useBackCloses(true, onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();

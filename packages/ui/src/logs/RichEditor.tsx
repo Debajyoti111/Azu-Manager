@@ -31,6 +31,7 @@ import { inkFile } from '../ink/draw.js';
 import { InkBlock, type InkDesk, type InkPlace, type OpenPad } from '../ink/InkBlock.js';
 import { PenToText } from '../ink/PenToText.js';
 import type { PickedFile } from '../api.js';
+import { keyboardHeight, onKeyboard } from '../keyboard.js';
 import { toBlocks, toDoc } from './convert.js';
 import { makeRoom } from './room.js';
 import { schema } from './schema.js';
@@ -39,6 +40,18 @@ const { nodes, marks } = schema;
 
 const FULL =
   'This is as long as one note or page can be, so that was not added. Continue in a new one.';
+
+// Room for the toolbar and the keyboard under the line being written. Some web views already make
+// the visual viewport smaller for the keyboard, and the editor measures by that.
+const ROOM = {
+  top: 80,
+  get bottom() {
+    const counted = innerHeight - (visualViewport?.height ?? innerHeight);
+    return 120 + Math.max(0, keyboardHeight() - counted);
+  },
+  left: 0,
+  right: 0,
+};
 
 export interface RichEditorProps {
   readonly api: AzuApi;
@@ -484,9 +497,8 @@ export default function RichEditor(props: RichEditorProps) {
         'aria-label': label,
         'data-placeholder': placeholder,
       },
-      // Room for the toolbar and the keyboard's edge under the line being written.
-      scrollMargin: { top: 80, bottom: 120, left: 0, right: 0 },
-      scrollThreshold: { top: 80, bottom: 120, left: 0, right: 0 },
+      scrollMargin: ROOM,
+      scrollThreshold: ROOM,
       nodeViews: {
         item: itemView,
         picture: (n, vw, pos) => pictureView(n, vw, pos, desk),
@@ -526,7 +538,11 @@ export default function RichEditor(props: RichEditorProps) {
     mark(v.state);
     view.current = v;
     if (autoFocus) v.focus();
+    const stop = onKeyboard(() => {
+      if (keyboardHeight() > 0 && v.hasFocus()) v.dispatch(v.state.tr.scrollIntoView());
+    });
     return () => {
+      stop();
       view.current = null;
       v.destroy();
     };

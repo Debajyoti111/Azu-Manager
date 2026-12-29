@@ -21,11 +21,17 @@ concurrency:
 
 jobs:
   # The default token cannot write to another repository. Fail before the long builds when the
-  # Questline token is missing or expired.
+  # Questline token is missing or expired, or when nobody wrote notes for this version.
   token:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v5
+      - if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          test -s "docs/releases/$TAG.md" || { echo "::error::docs/releases/$TAG.md is missing: write the release notes first"; exit 1; }
       - env:
           GH_TOKEN: ${{ secrets.QUESTLINE_RELEASE_TOKEN }}
         run: |
@@ -147,6 +153,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           path: out
@@ -157,8 +164,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           # Every release, beta included, becomes "latest": the install site's download links
-          # use releases/latest, which skips pre-releases. Fixed notes: generated ones would list
-          # the website's commits, not the app's changes. Edit them on GitHub after publishing.
+          # use releases/latest, which skips pre-releases. Generated notes would list the website's
+          # commits, not the app's changes, so each version has its own in docs/releases.
           gh release create "$TAG" --repo "$PUBLIC_REPO" --target main --title "Questline $TAG" \
-            --notes "New: Questline is completely free, in every version, with everything in it. Levels now go up to 70, and avatars and picture frames unlock along the way, the animated ones from level 42. What you wear now stays yours. If you enjoy the app, there is a Tip button to feed my AI tokens. To update, install this over your current version. Your data stays. Make a backup first." \
+            --notes-file "docs/releases/$TAG.md" \
             --latest out/Questline-Setup.exe out/Questline.apk

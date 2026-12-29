@@ -134,6 +134,10 @@ describe('account screen', () => {
     render(<AccountGate accounts={fakeAccounts(created, [])} onOpen={() => undefined} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add account' }));
 
+    fireEvent.click(await screen.findByRole('radio', { name: /Minimal/ }));
+    expect(document.documentElement.dataset['style']).toBe('minimal');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
     fireEvent.change(await screen.findByLabelText('Your name'), {
       target: { value: 'Trin' },
     });
@@ -143,10 +147,6 @@ describe('account screen', () => {
     fireEvent.change(screen.getByLabelText(/^Username/), { target: { value: 'locked' } });
     expect(await screen.findByText('That username is already used here.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^Username/), { target: { value: 'trinity' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-
-    fireEvent.click(await screen.findByRole('radio', { name: /Minimal/ }));
-    expect(document.documentElement.dataset['style']).toBe('minimal');
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
     fireEvent.click(await screen.findByRole('button', { name: /Kira/ }));
@@ -171,6 +171,54 @@ describe('account screen', () => {
         password: '271828',
       },
     ]);
+  });
+
+  it('starts with the style on a new device', async () => {
+    const accounts = {
+      ...fakeAccounts([], []),
+      state: () =>
+        Promise.resolve({ accounts: [], lastUsed: null, current: null, hasEarlierData: false }),
+    };
+    render(<AccountGate accounts={accounts} onOpen={() => undefined} />);
+    expect(await screen.findByRole('heading', { name: 'Welcome to Questline' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /Neon/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Your name'));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('radio', { name: /Neon/ }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('scrolls a field that the keyboard covers into sight', async () => {
+    const page = document.documentElement;
+    render(<AccountGate accounts={fakeAccounts([], [])} onOpen={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add account' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    const field = screen.getByLabelText('Your name');
+    // jsdom has no layout: a field at the foot of the page that follows the scrolling.
+    field.getBoundingClientRect = () => new DOMRect(0, innerHeight - 60 - page.scrollTop, 300, 48);
+    Object.defineProperty(document, 'scrollingElement', { configurable: true, value: page });
+    try {
+      page.style.setProperty('--azu-keyboard', '300px');
+      await waitFor(() => {
+        expect(field.getBoundingClientRect().bottom).toBeLessThan(innerHeight - 300);
+      });
+    } finally {
+      page.style.removeProperty('--azu-keyboard');
+      Reflect.deleteProperty(document, 'scrollingElement');
+      page.scrollTop = 0;
+    }
+  });
+
+  it('puts the style from before back when a new account is cancelled', async () => {
+    render(<AccountGate accounts={fakeAccounts([], [])} onOpen={() => undefined} />);
+    const add = await screen.findByRole('button', { name: 'Add account' });
+    const before = document.documentElement.dataset['style'];
+    fireEvent.click(add);
+    const other = before === 'paper' ? /The Line/ : /Squared Paper/;
+    fireEvent.click(await screen.findByRole('radio', { name: other }));
+    expect(document.documentElement.dataset['style']).not.toBe(before);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(document.documentElement.dataset['style']).toBe(before);
   });
 });
 
