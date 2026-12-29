@@ -1351,7 +1351,6 @@ body {
   padding: 1.25rem;
   border: 1px solid var(--azu-danger);
   background: var(--azu-raised);
-  box-shadow: 0 0 2rem color-mix(in srgb, var(--azu-danger) 35%, transparent);
   animation: azu-pop 200ms ease-out;
 }
 .azu-confirm h2 {
@@ -4043,7 +4042,8 @@ body {
 /* Rewards */
 .azu-xp-float {
   position: fixed;
-  z-index: 45;
+  z-index: 61; /* Over the sparks. */
+  white-space: nowrap;
   pointer-events: none;
   color: var(--azu-accent-2);
   font-family: var(--azu-font-display);
@@ -7050,6 +7050,7 @@ body {
 }
 .azu-unlock-stage {
   position: relative;
+  isolation: isolate; /* Keeps the rings behind the words below. */
   display: grid;
   place-items: center;
   flex: none;
@@ -7207,6 +7208,9 @@ body {
     opacity: 0;
     transform: translateY(5rem) rotate(8deg) scale(0.7);
   }
+}
+.azu-unlock-words > .azu-unlock-actions {
+  animation-delay: calc(var(--wait) + 900ms);
 }
 .azu-unlock-actions {
   display: grid;

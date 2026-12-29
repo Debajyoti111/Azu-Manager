@@ -9,7 +9,8 @@ export function motionAllowed(): boolean {
 }
 
 /** Where the last check-off happened, so the XP it earns can rise from there. */
-let lastCheck: { readonly x: number; readonly y: number; readonly at: number } | null = null;
+let lastCheck:
+  (Point & { readonly at: number; /** Where its row ends. */ readonly end: Point }) | null = null;
 const CHECK_FRESH_MS = 1500;
 
 /**
@@ -29,15 +30,16 @@ export function useXpFloat(totalXp: number | null): void {
     label.className = 'azu-xp-float';
     label.setAttribute('aria-hidden', 'true');
     label.textContent = `+${String(totalXp - was)} XP`;
-    label.style.left = `${String(from.x)}px`;
-    label.style.top = `${String(from.y)}px`;
+    // At the end of the row, clear of the new tick, the name and the line to the next task.
+    label.style.left = `${String(from.end.x)}px`;
+    label.style.top = `${String(from.end.y)}px`;
     document.body.append(label);
     const rise = label.animate(
       [
-        { opacity: 0, transform: 'translate(-30%, 0) scale(0.7)' },
-        { opacity: 1, transform: 'translate(-30%, -1.25rem) scale(1.1)', offset: 0.25 },
-        { opacity: 1, transform: 'translate(-30%, -1.75rem) scale(1)', offset: 0.65 },
-        { opacity: 0, transform: 'translate(-30%, -2.75rem) scale(1)' },
+        { opacity: 0, transform: 'translate(-100%, 0) scale(0.7)' },
+        { opacity: 1, transform: 'translate(-100%, -1.25rem) scale(1.1)', offset: 0.25 },
+        { opacity: 1, transform: 'translate(-100%, -1.75rem) scale(1)', offset: 0.65 },
+        { opacity: 0, transform: 'translate(-100%, -2.75rem) scale(1)' },
       ],
       { duration: 900, easing: 'ease-out' },
     );
@@ -95,7 +97,9 @@ const SETTLE_MS = 260;
 export function sparkBurst(origin: Element): void {
   if (!motionAllowed()) return;
   let from = middleOf(origin);
-  lastCheck = { x: from.x, y: from.y - 12, at: performance.now() };
+  const row = (origin.closest('li') ?? origin).getBoundingClientRect();
+  const end = { x: row.right - 8, y: row.top + row.height / 2 };
+  lastCheck = { x: from.x, y: from.y - 12, at: performance.now(), end };
   sparks(from);
   const kind = origin.classList[0];
   if (!kind) return;
