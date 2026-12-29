@@ -188,24 +188,24 @@ describe('account screen', () => {
     expect(screen.getByRole('radio', { name: /Neon/ }).getAttribute('aria-checked')).toBe('true');
   });
 
-  it('scrolls the field into sight when the keyboard comes up over it', async () => {
-    const seen: unknown[] = [];
-    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-      seen.push(this);
-    };
-    const root = document.documentElement.style;
+  it('scrolls a field that the keyboard covers into sight', async () => {
+    const page = document.documentElement;
+    render(<AccountGate accounts={fakeAccounts([], [])} onOpen={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add account' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    const field = screen.getByLabelText('Your name');
+    // jsdom has no layout: a field at the foot of the page that follows the scrolling.
+    field.getBoundingClientRect = () => new DOMRect(0, innerHeight - 60 - page.scrollTop, 300, 48);
+    Object.defineProperty(document, 'scrollingElement', { configurable: true, value: page });
     try {
-      render(<AccountGate accounts={fakeAccounts([], [])} onOpen={() => undefined} />);
-      fireEvent.click(await screen.findByRole('button', { name: 'Add account' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
-      expect(seen).toEqual([]);
-      root.setProperty('--azu-keyboard', '300px');
+      page.style.setProperty('--azu-keyboard', '300px');
       await waitFor(() => {
-        expect(seen).toContain(screen.getByLabelText('Your name'));
+        expect(field.getBoundingClientRect().bottom).toBeLessThan(innerHeight - 300);
       });
     } finally {
-      root.removeProperty('--azu-keyboard');
-      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+      page.style.removeProperty('--azu-keyboard');
+      Reflect.deleteProperty(document, 'scrollingElement');
+      page.scrollTop = 0;
     }
   });
 

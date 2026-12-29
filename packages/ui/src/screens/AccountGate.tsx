@@ -1,4 +1,4 @@
-import { useEffect, useState, type SyntheticEvent } from 'react';
+import { useEffect, useLayoutEffect, useState, type SyntheticEvent } from 'react';
 import type {
   AccountProfile,
   AccountsApi,
@@ -18,6 +18,7 @@ import { Avatar, PictureChooser } from '../components/Avatar.js';
 import { Intro } from '../components/Intro.js';
 import { Logo } from '../components/Logo.js';
 import { StylePicker } from '../components/StylePicker.js';
+import { useFieldAboveKeyboard } from '../keyboard.js';
 import { DEFAULT_STYLE } from '../looks.js';
 import { applyStyle, useBars } from './AppearanceSection.js';
 import { ImportProfile } from '../sync/ImportProfile.js';
@@ -411,33 +412,6 @@ function ResetWithKey({
   );
 }
 
-/**
- * Android lays the keyboard over the page and only sets --azu-keyboard, so the browser doesn't
- * know that the field being typed in is covered. How far to scroll is the field's scroll margin.
- */
-function useFieldAboveKeyboard() {
-  useEffect(() => {
-    const root = document.documentElement;
-    const reveal = () => {
-      const field = document.activeElement;
-      const keyboard = parseFloat(root.style.getPropertyValue('--azu-keyboard')) || 0;
-      if (keyboard > 0 && field instanceof HTMLInputElement) {
-        // Not 'nearest': Android's web view takes a covered field for a visible one.
-        field.scrollIntoView({ block: 'end' });
-      }
-    };
-    const watch = new MutationObserver(reveal);
-    watch.observe(root, { attributes: true, attributeFilter: ['style'] });
-    document.addEventListener('focusin', reveal);
-    document.addEventListener('input', reveal);
-    return () => {
-      watch.disconnect();
-      document.removeEventListener('focusin', reveal);
-      document.removeEventListener('input', reveal);
-    };
-  }, []);
-}
-
 type Step = 'style' | 'name' | 'picture' | 'lock';
 
 function CreateAccount({
@@ -480,6 +454,10 @@ function CreateAccount({
   useEffect(() => {
     applyStyle(style);
   }, [style]);
+  // A page starts at its top, not where the one before was scrolled to.
+  useLayoutEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, [index]);
   const first = state.accounts.length === 0;
 
   const username =

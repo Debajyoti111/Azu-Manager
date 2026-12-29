@@ -963,11 +963,12 @@ body {
   .azu-sheet-layer {
     justify-content: center;
     align-items: center;
-    padding: 1.5rem;
+    padding: 1.5rem 1.5rem calc(1.5rem + var(--azu-keyboard, 0px));
   }
   .azu-sheet {
     width: 100%;
     max-width: 34rem;
+    max-height: calc(100dvh - var(--azu-top) - 2rem - var(--azu-keyboard, 0px));
     border: 1px solid var(--azu-accent);
     box-shadow: 0 16px 40px rgb(0 0 0 / 28%);
   }
@@ -1341,11 +1342,12 @@ body {
   grid-template-columns: minmax(0, 24rem);
   place-content: center;
   padding: min(1.5rem, 6vw);
+  padding-bottom: calc(min(1.5rem, 6vw) + var(--azu-keyboard, 0px));
 }
 .azu-confirm {
   position: relative;
   box-sizing: border-box;
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(100dvh - 2rem - var(--azu-keyboard, 0px));
   overflow-y: auto;
   overflow-wrap: anywhere;
   padding: 1.25rem;
@@ -1565,10 +1567,6 @@ body {
   margin: 0 -1rem;
   padding: 0.75rem 1rem calc(var(--azu-bottom) + 0.75rem);
   background: var(--azu-surface);
-}
-/* Room for that bar and the keyboard under the field being typed in. */
-.azu-gate .azu-input {
-  scroll-margin: 2rem 0 calc(var(--azu-bottom) + 3.5rem + 2rem * var(--azu-text-scale, 1));
 }
 .azu-gate-brand {
   display: flex;
@@ -4401,6 +4399,9 @@ body {
     border: 0;
     border-top: 2px solid var(--azu-accent);
     animation: azu-dialog-in 220ms var(--azu-out);
+  }
+  .azu-submit-bar {
+    --edge: 1.5rem;
   }
   .is-leaving .azu-sheet {
     animation: azu-dialog-out 160ms ease-in forwards;
