@@ -40,7 +40,7 @@ export function useBars(device: Bars | undefined): void {
       typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
     scheme?.addEventListener('change', follow);
     const theme = new MutationObserver(follow);
-    theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+    theme.observe(document.documentElement, { attributeFilter: ['data-theme', 'data-style'] });
     return () => {
       scheme?.removeEventListener('change', follow);
       theme.disconnect();

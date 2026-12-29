@@ -10,6 +10,7 @@ import type {
   ValueResult,
 } from '@azu/ui';
 import type { FirstUseKeeper, MirrorEntry, OutsidePort } from '@azu/app-shell';
+import { openingName } from './opening.js';
 
 export type { MirrorEntry } from '@azu/app-shell';
 
@@ -69,7 +70,7 @@ export const androidDevice: DeviceApi = {
     await invoke('plugin:azu-native|share_text', { text });
   },
   setBarStyle: async (dark) => {
-    await invoke('plugin:azu-native|set_bar_style', { dark });
+    await invoke('plugin:azu-native|set_bar_style', { dark, opening: openingName() });
   },
   openAppSettings: async () => {
     await invoke('plugin:azu-native|open_app_settings');

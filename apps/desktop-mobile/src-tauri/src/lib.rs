@@ -8,6 +8,8 @@ mod backup;
 mod cloud;
 mod files;
 #[cfg(windows)]
+mod opening;
+#[cfg(windows)]
 mod store_edition;
 mod sync;
 mod vault;
@@ -138,6 +140,17 @@ pub fn run() {
     } else {
         None
     };
+    #[cfg(windows)]
+    let context = {
+        let mut context = context;
+        let config = context.config_mut();
+        if let Some(ground) = opening::last_ground(&config.identifier) {
+            for window in &mut config.app.windows {
+                window.background_color = Some(ground);
+            }
+        }
+        context
+    };
     let builder = tauri::Builder::default().plugin(tauri_plugin_azu_native::init());
     // Desktop backups use the system file dialog from Rust; no dialog permission is granted
     // to the webview (capabilities list none).
@@ -239,6 +252,8 @@ pub fn run() {
             cloud::cloud_disconnect,
             cloud::cloud_delete_data,
             files::open_link,
+            #[cfg(windows)]
+            opening::keep_opening,
             files::save_attachment,
             files::spike_save_document,
             files::spike_open_document,

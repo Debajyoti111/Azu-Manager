@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="opening_handheld">@color/opening_handheld_dark</color>
+    <color name="opening_line">@color/opening_line_dark</color>
+    <color name="opening_paper">@color/opening_paper_dark</color>
+    <color name="opening_neon">@color/opening_neon_dark</color>
+    <color name="opening_minimal">@color/opening_minimal_dark</color>
+</resources>

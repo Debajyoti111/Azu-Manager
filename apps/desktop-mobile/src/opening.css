@@ -1,8 +1,7 @@
-/* Until React draws, keep the dark ground of the system start screen and of the opening
-   animation, so the light theme does not flash between them. Same colour as
-   `backgroundColor` in tauri.conf.json and `opening_background` in the Android colours. */
+/* Until React draws, show the ground of the opening animation in the style and theme that
+   public/opening.js put on the page. */
 #root:empty {
   position: fixed;
   inset: 0;
-  background: #0b0d10;
+  background: var(--azu-surface);
 }

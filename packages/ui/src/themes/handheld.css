@@ -134,7 +134,7 @@
 }
 
 [data-style='handheld'] .azu-rail-day {
-  height: 4rem;
+  min-height: 4rem;
 }
 [data-style='handheld'] .azu-rail-n {
   font-size: 1.625rem;

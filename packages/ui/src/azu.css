@@ -487,7 +487,7 @@ textarea.azu-input {
   color: var(--azu-surface);
 }
 .azu-toast .azu-text-button {
-  color: var(--azu-surface);
+  color: inherit; /* A style may give the bar another ground. */
   text-decoration: underline;
 }
 
@@ -2224,7 +2224,7 @@ body {
   flex-direction: column;
   justify-content: center;
   gap: 0.15rem;
-  height: 4.25rem;
+  min-height: 4.25rem;
   margin: 0.25rem 0 0.75rem 1rem;
   padding: 0 0.6rem;
 }
@@ -2255,7 +2255,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.2rem;
-  height: 4.25rem;
+  min-height: 4.25rem; /* Large text on a phone makes it taller. */
   padding: 0;
   border: 1px solid var(--azu-border);
   border-radius: var(--azu-radius);
@@ -3048,9 +3048,8 @@ body {
   padding: 0.125rem 1rem 0.75rem;
 }
 .azu-rail-day {
-  flex: 0 0 calc((100% - 1.5rem) / 7);
-  min-width: 3rem;
-  height: 4.25rem;
+  flex: 0 0 max(3rem, calc((100% - 1.5rem) / 7));
+  min-width: min-content;
   gap: 0.3rem;
   border-color: transparent;
   background: none;

@@ -13,11 +13,15 @@ export function Intro() {
   const [shown, setShown] = useState(motionAllowed);
   useEffect(() => {
     if (!shown) return;
-    const t = setTimeout(() => {
+    const end = () => {
       setShown(false);
-    }, LENGTH_MS);
+    };
+    const t = setTimeout(end, LENGTH_MS);
+    // Leaving the app ends it too: nothing should be drawing while the app closes.
+    document.addEventListener('visibilitychange', end);
     return () => {
       clearTimeout(t);
+      document.removeEventListener('visibilitychange', end);
     };
   }, [shown]);
   if (!shown) return null;
@@ -26,7 +30,7 @@ export function Intro() {
       <Flight kind="opening" />
       {/* In place of the flight where there is no graphics chip for it. */}
       <svg className="azu-intro-line" viewBox="0 0 400 200" preserveAspectRatio="none">
-        <path d="M-10 170H70L130 110H210L270 60H410" pathLength="1" />
+        <path d="M-10 170H70L130 110H210L270 60H410" />
       </svg>
       <p className="azu-intro-word">
         {Array.from('Questline').map((letter, i) => (

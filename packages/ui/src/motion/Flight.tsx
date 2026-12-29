@@ -100,6 +100,7 @@ export function Flight({ kind }: { readonly kind: FlightKind }) {
     let watch: ResizeObserver | null = null;
     const stop = () => {
       canvas.removeEventListener('webglcontextlost', stop);
+      document.removeEventListener('visibilitychange', leave);
       cancelAnimationFrame(frame);
       watch?.disconnect();
       world?.dispose();
@@ -107,7 +108,14 @@ export function Flight({ kind }: { readonly kind: FlightKind }) {
       canvas.remove();
       delete host.dataset['on'];
     };
+    // The graphics memory goes back before Android can take the page away.
+    const leave = () => {
+      if (document.visibilityState !== 'hidden') return;
+      guard.worked();
+      stop();
+    };
     canvas.addEventListener('webglcontextlost', stop);
+    document.addEventListener('visibilitychange', leave);
     guard.trying();
     try {
       world = createWorld(canvas, readPaint());
