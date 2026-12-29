@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The ground the app opens on: --azu-surface of each style (packages/ui/src). The name without a
+<!-- The ground the app opens on: the surface colour of each style (packages/ui/src). The name without a
      theme follows the phone; values-night has its dark half. -->
 <resources>
     <color name="opening_handheld_light">#D5DEA6</color>
