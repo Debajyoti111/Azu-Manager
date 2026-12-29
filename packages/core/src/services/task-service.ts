@@ -255,6 +255,8 @@ export class TaskService {
         const reminder: Reminder = {
           ...old,
           ...newSyncMeta(uow.nowUtcMs, await uow.nextHlc()),
+          // Reminders are listed in this order, so the changed one keeps its place.
+          createdAtUtc: old.createdAtUtc,
           id: this.deps.ids.newId(),
           delivery: input.delivery,
           trigger: trigger.value,

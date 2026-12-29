@@ -347,7 +347,7 @@ export interface Reminder extends SyncMeta {
 // [beta 27 CHANGED] `at_due` means "at the end": the dueTime of a 'long_term' task, else the endTime
 // of any task or habit that has one. "After start" is stored as `at_start` plus `after_minutes`
 // (1 to 1440, migration 006). The app offers four choices (at start, at end, before start, after
-// start) and sets one with a tap; `custom_time` still works but only assistants set it.
+// start) and sets one with a tap, or more through "Add another reminder"; `custom_time` still works but only assistants set it.
 
 export type WorkflowTrigger =
   | { readonly type: 'schedule_daily'; readonly time: WallTime; readonly weekdays: WeekdayMask }

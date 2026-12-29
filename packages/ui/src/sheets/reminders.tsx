@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   parseCivilDate,
   parseWallTime,
+  TaskService,
   wallTimeFromMinutes,
   wallTimeMinutes,
   type CivilDate,
@@ -24,19 +25,18 @@ export interface ReminderPick {
 
 type Choice = 'at_start' | 'at_end' | 'before' | 'after';
 
-const CHOICES: readonly { choice: Choice; label: string; trigger: ReminderTrigger }[] = [
-  { choice: 'at_start', label: 'At start', trigger: { mode: 'at_start' } },
-  { choice: 'at_end', label: 'At end', trigger: { mode: 'at_due' } },
-  {
-    choice: 'before',
-    label: 'Before start',
-    trigger: { mode: 'minutes_before', offsetMinutes: 15 },
-  },
-  { choice: 'after', label: 'After start', trigger: { mode: 'minutes_after', offsetMinutes: 15 } },
+const CHOICES: readonly { choice: Choice; label: string }[] = [
+  { choice: 'at_start', label: 'At start' },
+  { choice: 'at_end', label: 'At end' },
+  { choice: 'before', label: 'Before start' },
+  { choice: 'after', label: 'After start' },
 ];
 
 const AMOUNTS = [5, 10, 15, 30, 45, 60, 120, 180, 1440] as const;
 const LONG_BEFORE = [2880, 10_080] as const;
+
+/** What a second one of a kind starts at, so that it is not a copy of the first. */
+const NEXT_AMOUNTS = [15, 30, 60, 5, 10, 45, 120] as const;
 
 /** null: at a clock time of its own, which only older versions and assistants set. */
 function choiceOf(t: ReminderTrigger): Choice | null {
@@ -52,6 +52,24 @@ function choiceOf(t: ReminderTrigger): Choice | null {
     case 'custom_time':
       return null;
   }
+}
+
+/** One more reminder of this kind that is not there yet, or null when there is none to add. */
+function another(choice: Choice, picks: readonly ReminderPick[]): ReminderPick | null {
+  const delivery = picks.at(-1)?.delivery ?? 'notification';
+  const same = picks.filter((p) => choiceOf(p.trigger) === choice);
+  if (choice === 'before' || choice === 'after') {
+    const used = same.map((p) => ('offsetMinutes' in p.trigger ? p.trigger.offsetMinutes : 0));
+    const offsetMinutes = NEXT_AMOUNTS.find((m) => !used.includes(m)) ?? 15;
+    const mode = choice === 'before' ? 'minutes_before' : 'minutes_after';
+    return { delivery, trigger: { mode, offsetMinutes } };
+  }
+  // At the same moment a second one only makes sense as the other type.
+  const free = ([delivery, delivery === 'alarm' ? 'notification' : 'alarm'] as const).find(
+    (d) => !same.some((p) => p.delivery === d),
+  );
+  if (!free) return null;
+  return { delivery: free, trigger: { mode: choice === 'at_start' ? 'at_start' : 'at_due' } };
 }
 
 function minutesLabel(m: number): string {
@@ -167,7 +185,8 @@ const FIELD_LABEL: Record<TimeField, string> = {
 
 /**
  * The one way to set reminders, in the add and the edit forms. A tap on a choice sets it and a
- * second tap takes it off; there is no step after that. A choice that needs a time the item
+ * second tap takes it off; there is no step after that. More of the same kind come from "Add
+ * another reminder", which sets one with a tap too. A choice that needs a time the item
  * does not have asks for it here, and says that it is not set until then.
  */
 export function ReminderPicker({
@@ -194,6 +213,8 @@ export function ReminderPicker({
   const { api } = useApp();
   // A box asked for here stays while it is filled in: a time is valid before it is all typed.
   const [asked, setAsked] = useState<ReadonlySet<TimeField>>(new Set());
+  const [more, setMore] = useState(false);
+  const full = picks.length >= TaskService.MAX_REMINDERS_PER_TASK;
   const needed = new Set(picks.flatMap((p) => missingTimes(p.trigger, when)));
   const boxes = (['time', 'endTime', 'dueTime'] as const).filter(
     (f) => needed.has(f) || (asked.has(f) && picks.length > 0),
@@ -217,7 +238,7 @@ export function ReminderPicker({
     <fieldset className="azu-field azu-reminders">
       <legend>Remind me</legend>
       <div className="azu-reminder-choices">
-        {CHOICES.map(({ choice, label, trigger }) => {
+        {CHOICES.map(({ choice, label }) => {
           const on = picks.filter((p) => choiceOf(p.trigger) === choice);
           return (
             <button
@@ -225,10 +246,14 @@ export function ReminderPicker({
               type="button"
               className="azu-chip"
               aria-pressed={on.length > 0}
+              disabled={full && on.length === 0}
               onClick={() => {
                 if (disabled) return;
                 if (on.length > 0) onRemove(on);
-                else onAdd({ delivery: picks.at(-1)?.delivery ?? 'notification', trigger });
+                else {
+                  const pick = another(choice, picks);
+                  if (pick) onAdd(pick);
+                }
               }}
             >
               {label}
@@ -296,7 +321,7 @@ export function ReminderPicker({
                 {offset !== null && (
                   <select
                     className="azu-input"
-                    aria-label={t.mode === 'minutes_before' ? 'How long before' : 'How long after'}
+                    aria-label={`${t.mode === 'minutes_before' ? 'How long before' : 'How long after'}${nth > 0 ? `, reminder ${String(nth + 1)}` : ''}`}
                     value={offset}
                     onChange={(e) => {
                       if (disabled) return;
@@ -341,6 +366,42 @@ export function ReminderPicker({
           );
         })}
       </ul>
+      {full && <p className="azu-muted azu-under">That is the most: five reminders.</p>}
+      {picks.length > 0 && !full && (
+        <button
+          type="button"
+          className="azu-text-button azu-reminder-more"
+          aria-expanded={more}
+          onClick={() => {
+            setMore(!more);
+          }}
+        >
+          Add another reminder
+        </button>
+      )}
+      {more && picks.length > 0 && !full && (
+        <div className="azu-reminder-choices" role="group" aria-label="Another reminder">
+          {CHOICES.map(({ choice, label }) => {
+            const pick = another(choice, picks);
+            return (
+              pick && (
+                <button
+                  key={choice}
+                  type="button"
+                  className="azu-chip"
+                  onClick={() => {
+                    if (disabled) return;
+                    setMore(false);
+                    onAdd(pick);
+                  }}
+                >
+                  {label}
+                </button>
+              )
+            );
+          })}
+        </div>
+      )}
       {picks.some((p) => p.delivery === 'alarm') && (
         <p className="azu-muted azu-under">An alarm rings until you stop it.</p>
       )}

@@ -329,6 +329,41 @@ describe('Phase 1 screens on the real api', () => {
     await e.findByText(/15:15/);
   });
 
+  it('adds another reminder of the same kind, up to five, and each keeps its place', async () => {
+    const env = await boot();
+    await quickAdd('Dentist today 3pm');
+    fireEvent.click(await screen.findByRole('button', { name: /^Dentist/ }));
+    const e = within(await screen.findByRole('dialog', { name: 'Edit task' }));
+    expect(e.queryByRole('button', { name: 'Add another reminder' })).toBeNull();
+    fireEvent.click(await e.findByRole('button', { name: 'Before start' }));
+    await e.findByText(/14:45/);
+    const more = async (label: string, shows: RegExp) => {
+      env.clock.advance(1000);
+      fireEvent.click(e.getByRole('button', { name: 'Add another reminder' }));
+      const group = within(e.getByRole('group', { name: 'Another reminder' }));
+      fireEvent.click(group.getByRole('button', { name: label }));
+      await e.findByText(shows);
+      expect(e.queryByRole('group', { name: 'Another reminder' })).toBeNull();
+    };
+    await more('Before start', /14:30/);
+    fireEvent.change(e.getByLabelText('How long before'), { target: { value: '120' } });
+    await e.findByText(/13:00/);
+    expect(e.getByLabelText<HTMLSelectElement>('How long before').value).toBe('120');
+    expect(e.getByLabelText<HTMLSelectElement>('How long before, reminder 2').value).toBe('30');
+    await more('At start', /15:00/);
+    await more('At start', /An alarm rings until you stop it/);
+    await more('After start', /15:15/);
+    e.getByText('That is the most: five reminders.');
+    expect(e.queryByRole('button', { name: 'Add another reminder' })).toBeNull();
+    fireEvent.click(e.getByRole('button', { name: 'Remove the reminder 30 min before the start' }));
+    await waitFor(() => {
+      expect(e.queryByText(/14:30/)).toBeNull();
+    });
+    expect(
+      env.raw.prepare('SELECT count(*) AS n FROM reminders WHERE deleted_at_utc IS NULL').get(),
+    ).toEqual({ n: 4 });
+  });
+
   it('asks for the time a reminder needs and says it is not set until then', async () => {
     const env = await boot();
     const { api } = env;

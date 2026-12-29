@@ -8022,6 +8022,13 @@ body {
   min-width: 0;
   padding: 0 0.375rem;
 }
+.azu-reminder-choices .azu-chip:disabled {
+  opacity: 0.4;
+}
+.azu-reminder-more {
+  justify-self: start;
+  align-self: flex-start;
+}
 .azu-reminder-ask {
   margin-top: 0.5rem;
 }
