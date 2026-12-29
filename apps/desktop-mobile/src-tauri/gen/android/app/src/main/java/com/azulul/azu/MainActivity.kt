@@ -59,6 +59,6 @@ class MainActivity : TauriActivity() {
   /** AzuNativePlugin.setBarStyle keeps the name. */
   private fun opening(): Opening {
     val kept = getSharedPreferences("azu_native", Context.MODE_PRIVATE).getString("opening", null)
-    return OPENINGS[kept] ?: OPENINGS.getValue("handheld")
+    return OPENINGS[kept] ?: OPENINGS.getValue("neon")
   }
 }

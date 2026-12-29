@@ -677,7 +677,7 @@ pub(crate) fn create_imported<R: Runtime>(
         username.clone(),
         username,
         serde_json::json!({ "kind": "none" }),
-        Style::Handheld,
+        Style::Neon,
         Some(password),
         Some(profile_id.to_string()),
     )

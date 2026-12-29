@@ -2,7 +2,7 @@
 // on their ground. src/adapters/opening.ts keeps the style; the theme is the saved preference.
 {
   const root = document.documentElement;
-  let style = 'handheld';
+  let style = 'neon';
   try {
     const kept = localStorage.getItem('azu.style');
     if (/^(handheld|line|paper|neon|minimal)$/.test(kept ?? '')) style = kept;

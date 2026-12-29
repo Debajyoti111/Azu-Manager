@@ -33,8 +33,8 @@ afterEach(() => {
 });
 
 describe('the ground the app opens on', () => {
-  it('starts in Handheld and the theme of the device', () => {
-    expect(nextStart()).toEqual({ style: 'handheld', theme: undefined });
+  it('starts in Neon, which has no name on the page, and the theme of the device', () => {
+    expect(nextStart()).toEqual({ style: undefined, theme: undefined });
   });
 
   it('starts in the style and theme that were last on screen', async () => {
@@ -61,7 +61,23 @@ describe('the ground the app opens on', () => {
   it('is not thrown by preferences that make no sense', () => {
     prefs.set('azu.style', 'gone');
     prefs.set('azu.theme', '{');
-    expect(nextStart()).toEqual({ style: 'handheld', theme: undefined });
+    expect(nextStart()).toEqual({ style: undefined, theme: undefined });
+  });
+
+  it('opens a new installation in the style that a new profile starts with', () => {
+    const main = join('src-tauri', 'gen', 'android', 'app', 'src', 'main');
+    const looks = read('..', '..', 'packages', 'ui', 'src', 'looks.ts');
+    const first = /DEFAULT_STYLE: UiStyle = '(\w+)'/.exec(looks)?.[1] ?? '';
+    expect(first).not.toBe('');
+    expect(script).toContain(`let style = '${first}'`);
+    expect(read('src-tauri', 'src', 'opening.rs')).toMatch(new RegExp(`= \\[\\s*\\("${first}"`));
+    expect(read(main, 'java', 'com', 'azulul', 'azu', 'MainActivity.kt')).toContain(
+      `OPENINGS.getValue("${first}")`,
+    );
+    for (const values of ['values', 'values-v31'])
+      expect(read(main, 'res', values, 'themes.xml')).toContain(
+        `windowBackground">@color/opening_${first}<`,
+      );
   });
 
   it('has the same colours on Android and Windows as in the styles', () => {

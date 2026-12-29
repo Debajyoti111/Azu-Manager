@@ -514,7 +514,7 @@ function CreateAccount({
   return (
     <form className="azu-form" onSubmit={next}>
       <p className="azu-muted">
-        {first ? 'Set up Questline' : 'New account'} · Step {index + 1} of {steps.length}
+        {!first && 'New account · '}Step {index + 1} of {steps.length}
       </p>
       {step === 'style' && (
         <>

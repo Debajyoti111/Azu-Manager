@@ -2,6 +2,6 @@
     <!-- Base application theme. -->
     <style name="Theme.azu_manager" parent="Theme.Material3.DayNight.NoActionBar">
         <!-- The default style's ground, for the first start. MainActivity sets the last one used. -->
-        <item name="android:windowBackground">@color/opening_handheld</item>
+        <item name="android:windowBackground">@color/opening_neon</item>
     </style>
 </resources>

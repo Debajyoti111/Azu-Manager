@@ -13,10 +13,10 @@ const FILE: &str = "opening.txt";
 /// --azu-surface of each style, light and dark. A test keeps them equal (tests/opening.test.ts).
 /// The first is the one a new installation starts in.
 const GROUNDS: [(&str, &str, &str); 5] = [
+    ("neon", "#eff1f3", "#0b0d10"),
     ("handheld", "#d5dea6", "#17271c"),
     ("line", "#f6f8f4", "#0c2a2f"),
     ("paper", "#f3f7fb", "#1c1b1a"),
-    ("neon", "#eff1f3", "#0b0d10"),
     ("minimal", "#f4f4f3", "#121312"),
 ];
 
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn opens_in_the_first_style_when_the_name_makes_no_sense() {
-        assert_eq!(ground("", Theme::Light), "#d5dea6");
-        assert_eq!(ground("gone-sideways", Theme::Dark), "#17271c");
+        assert_eq!(ground("", Theme::Light), "#eff1f3");
+        assert_eq!(ground("gone-sideways", Theme::Dark), "#0b0d10");
     }
 }

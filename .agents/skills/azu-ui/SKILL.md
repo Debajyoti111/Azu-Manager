@@ -11,7 +11,7 @@ The canonical spec is `docs/DESIGN.md` §11.2 (screens and visual design) and §
 
 ## Direction: five styles
 
-Handheld (the default), The Line, Squared Paper, Neon and Minimal, each dark and light (owner decision, 2026-12-28). `docs/DESIGN.md` §11.2, block v2.0, says what each one is. No other themes without the owner asking.
+Neon (the default), Handheld, The Line, Squared Paper and Minimal, each dark and light (owner decision, 2026-12-28). `docs/DESIGN.md` §11.2, block v2.0, says what each one is. No other themes without the owner asking.
 
 - The list and the default are in `packages/ui/src/looks.ts`. `azu.css` is the base and holds Neon and Minimal, `themes/drawn.css` what the other three share, and `themes/<style>.css` the rest. Check a changed screen in all five.
 - Fonts are bundled in `packages/ui/src/fonts` and declared in `fonts.css`. Use `--azu-font-display` and `--azu-font-text`.
