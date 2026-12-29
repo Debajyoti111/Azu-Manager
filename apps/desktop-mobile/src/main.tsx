@@ -62,9 +62,9 @@ async function start(): Promise<void> {
   }
   applyTheme(savedTheme(webviewPrefs));
   guardWorld(worldGuard(webviewPrefs));
-  keepOpening(webviewPrefs, (ground, theme) => {
-    // Android keeps it with the bar style. A colour that was not kept only shows for a moment.
-    if (windows) invoke('keep_opening', { ground, theme }).catch(() => undefined);
+  keepOpening(webviewPrefs, (opening) => {
+    // Android keeps it with the bar style. A name that was not kept only shows for a moment.
+    if (windows) invoke('keep_opening', { opening }).catch(() => undefined);
   });
   const state = await tauriAccounts.state();
   // A switch restarts here with the flag set: the list ("1") or the chosen account's id.

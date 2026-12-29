@@ -8,7 +8,7 @@ const style = (): string => root.dataset['style'] ?? 'neon';
 
 /**
  * The style on screen and, when the app has a theme of its own, that theme: `line` or `line-dark`.
- * MainActivity.kt has a start screen for each.
+ * MainActivity.kt and opening.rs have the ground for each.
  */
 export const openingName = (): string => {
   const theme = root.dataset['theme'];
@@ -17,19 +17,15 @@ export const openingName = (): string => {
 
 /**
  * Keeps what is on screen for the next start, which draws its ground before it can read a profile.
- * `tell` gets the colour of that ground, for a window that is there before the page, and the theme
- * the app has of its own, or null when it follows the system.
+ * `tell` gets the name of it, for a window that is there before the page.
  */
 export function keepOpening(
   prefs: PrefsPort,
-  tell: (ground: string, theme: string | null) => void = () => undefined,
+  tell: (opening: string) => void = () => undefined,
 ): void {
   const keep = () => {
     prefs.set(KEY, style());
-    tell(
-      getComputedStyle(root).getPropertyValue('--azu-surface').trim(),
-      root.dataset['theme'] ?? null,
-    );
+    tell(openingName());
   };
   keep();
   new MutationObserver(keep).observe(root, { attributeFilter: ['data-style', 'data-theme'] });

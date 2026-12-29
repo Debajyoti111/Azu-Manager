@@ -48,7 +48,7 @@ describe('the ground the app opens on', () => {
     expect(nextStart()).toEqual({ style: 'paper', theme: 'light' });
     expect(openingName()).toBe('paper-light');
     await vi.waitFor(() => {
-      expect(tell).toHaveBeenLastCalledWith(expect.any(String), 'light');
+      expect(tell).toHaveBeenLastCalledWith('paper-light');
     });
   });
 
@@ -64,9 +64,10 @@ describe('the ground the app opens on', () => {
     expect(nextStart()).toEqual({ style: 'handheld', theme: undefined });
   });
 
-  it('has the same colours on Android as in the styles', () => {
+  it('has the same colours on Android and Windows as in the styles', () => {
     const res = join('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'res');
     const colours = read(res, 'values', 'opening.xml');
+    const windows = read('src-tauri', 'src', 'opening.rs');
     const ui = join('..', '..', 'packages', 'ui', 'src');
     const azu = read(ui, 'azu.css');
     const minimal = azu.indexOf("[data-style='minimal']");
@@ -86,6 +87,7 @@ describe('the ground the app opens on', () => {
         const name = `opening_${style}_${String(theme)}`;
         expect(colours.toLowerCase()).toContain(`"${name}">${String(colour)}<`);
       }
+      expect(windows).toContain(`("${style}", "${String(light)}", "${String(dark)}")`);
     }
   });
 });
