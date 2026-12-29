@@ -183,6 +183,9 @@ export function AccountGate({
             {...(view.state.accounts.length > 0
               ? {
                   onCancel: () => {
+                    // The first page tries styles on, so put back the one from before.
+                    const last = view.state.accounts.find((a) => a.id === view.state.lastUsed);
+                    applyStyle(last?.style ?? DEFAULT_STYLE);
                     setView({ kind: 'list', state: view.state });
                   },
                 }
@@ -428,8 +431,8 @@ function CreateAccount({
   readonly onCancel?: () => void;
 }) {
   const steps: Step[] = [
-    'name',
     'style',
+    'name',
     'picture',
     ...(accounts.passwords ? ['lock' as const] : []),
   ];
@@ -446,7 +449,7 @@ function CreateAccount({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [keyFor, setKeyFor] = useState<string | null>(null);
-  const step = steps[index] ?? 'name';
+  const step = steps[index] ?? 'style';
   // The whole screen previews the chosen style.
   useEffect(() => {
     applyStyle(style);
@@ -515,14 +518,18 @@ function CreateAccount({
       </p>
       {step === 'style' && (
         <>
-          <h1>Pick a style</h1>
-          <p className="azu-muted">You can change it later in Settings.</p>
+          <h1>{first ? 'Welcome to Questline' : 'Pick a style'}</h1>
+          <p className="azu-muted">
+            {first
+              ? 'Which style do you like? You can change it later in Settings.'
+              : 'You can change it later in Settings.'}
+          </p>
           <StylePicker value={style} onPick={setStyle} />
         </>
       )}
       {step === 'name' && (
         <>
-          <h1>{first ? 'Welcome to Questline' : 'Who is this for?'}</h1>
+          <h1>{first ? 'What should we call you?' : 'Who is this for?'}</h1>
           <label className="azu-field">
             <span>Your name</span>
             <input
@@ -659,7 +666,7 @@ function CreateAccount({
           {error}
         </p>
       )}
-      <div className="azu-actions">
+      <div className={step === 'style' ? 'azu-actions azu-gate-next' : 'azu-actions'}>
         {index > 0 ? (
           <button
             type="button"

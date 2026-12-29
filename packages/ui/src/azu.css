@@ -1557,6 +1557,14 @@ body {
   font-size: 1.625rem;
   text-shadow: 0 0 0.75rem var(--azu-glow);
 }
+/* The styles are taller than a phone. Next stays in sight, so the first page has a way on. */
+.azu-gate-next {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -1rem;
+  padding: 0.75rem 1rem calc(var(--azu-bottom) + 0.75rem);
+  background: var(--azu-surface);
+}
 .azu-gate-brand {
   display: flex;
   align-items: center;
@@ -1668,6 +1676,34 @@ body {
 .azu-style-sample-row.is-done::after {
   width: 45%;
   opacity: 0.45;
+}
+/* On a phone the first page is a list, so that all the styles fit or are clearly cut off. */
+.azu-gate .azu-form > p {
+  margin: 0;
+}
+@media (max-width: 30rem) {
+  .azu-gate .azu-style-cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .azu-gate .azu-style-card {
+    grid-template: auto 1fr / min(5.5rem, 25vw) minmax(0, 1fr);
+    gap: 0 0.75rem;
+    padding: 0.5rem;
+  }
+  .azu-gate .azu-style-sample {
+    grid-row: 1 / 3;
+    gap: 0.25rem;
+    height: 4.25rem;
+    padding: 0.25rem 0.5rem;
+  }
+  .azu-gate .azu-style-sample-bar {
+    font-size: 1.25rem;
+  }
+  .azu-gate .azu-style-sample-row::before {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
 }
 .is-handheld .azu-style-sample {
   --g: #d5dea6;
