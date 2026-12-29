@@ -27,6 +27,36 @@ export function stepsChanged(): void {
   onSteps(window.history.state !== null);
 }
 
+/** How far this entry is from the first. It is kept in the entry, so it outlives a restart. */
+function position(): number {
+  const state = window.history.state as { at?: unknown } | null;
+  return typeof state?.at === 'number' ? state.at : 0;
+}
+
+export function addEntry(azu: number | string): void {
+  window.history.pushState({ azu, at: position() + 1 }, '');
+  stepsChanged();
+}
+
+/**
+ * After a restart of the page, which opens with nothing on it but keeps the entries: goes back to
+ * the first one, or Back would have to pass them all before it leaves the app.
+ */
+export async function dropOldSteps(): Promise<void> {
+  const old = position();
+  if (old === 0) return;
+  await new Promise<void>((done) => {
+    const finish = () => {
+      clearTimeout(late);
+      window.removeEventListener('popstate', finish);
+      done();
+    };
+    const late = setTimeout(finish, TIDY_MS);
+    window.addEventListener('popstate', finish);
+    window.history.go(-old);
+  });
+}
+
 function settled(run: () => void): void {
   if (waiting) waiting.push(run);
   else run();
@@ -65,9 +95,8 @@ export function useBackCloses(open: boolean, close: () => void): void {
     layers.push(layer);
     settled(() => {
       if (entries >= layers.length) return;
-      window.history.pushState({ azu: 'layer' }, '');
+      addEntry('layer');
       entries++;
-      stepsChanged();
     });
     return () => {
       layers.splice(layers.indexOf(layer), 1);
@@ -80,13 +109,13 @@ export function useBackCloses(open: boolean, close: () => void): void {
 }
 
 /** Adds a step to the history, in the place of a layer's entry if it was opened from one. */
-export function pushStep(state: unknown): void {
+export function pushStep(azu: number | string): void {
   settled(() => {
     if (entries > 0) {
       entries--;
-      window.history.replaceState(state, '');
-    } else window.history.pushState(state, '');
-    stepsChanged();
+      window.history.replaceState({ azu, at: position() }, '');
+      stepsChanged();
+    } else addEntry(azu);
   });
 }
 

@@ -5,6 +5,7 @@ import {
   AccountGate,
   AzuApp,
   applyTheme,
+  dropOldSteps,
   guardWorld,
   parseAvatar,
   watchSteps,
@@ -71,6 +72,7 @@ async function start(): Promise<void> {
   }
   applyTheme(savedTheme(webviewPrefs));
   guardWorld(worldGuard(webviewPrefs));
+  await dropOldSteps();
   if (android) watchSteps(takeBack);
   keepOpening(webviewPrefs, (opening) => {
     // Android keeps it with the bar style. A name that was not kept only shows for a moment.

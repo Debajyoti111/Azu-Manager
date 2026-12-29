@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CivilDate } from '@azu/core';
-import { AzuApp, type BackupsApi } from '@azu/ui';
+import { AzuApp, dropOldSteps, type BackupsApi } from '@azu/ui';
 import { testApi } from './support.js';
 
 afterEach(cleanup);
@@ -198,6 +198,21 @@ describe('Phase 1 screens on the real api', () => {
     expect(screen.getByRole('button', { name: 'Add to this project' })).toBeTruthy();
     await back();
     expect(screen.queryByRole('button', { name: 'Add to this project' })).toBeNull();
+  });
+
+  it('forgets the steps of before when the page restarts', async () => {
+    const { api } = await boot();
+    await api.createProject({
+      title: 'Thesis',
+      dates: { start: '2026-12-01' as CivilDate, end: null },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Thesis/ }));
+    await screen.findByRole('button', { name: 'Add to this project' });
+    expect(window.history.state).not.toBeNull();
+    cleanup();
+    await dropOldSteps();
+    expect(window.history.state).toBeNull();
   });
 
   it('shows habits with their week strip and projects with progress', async () => {
