@@ -103,8 +103,14 @@ describe('Phase 1 screens on the real api', () => {
     fireEvent.change(within(dialog).getByLabelText('Start time'), { target: { value: '15:00' } });
     expect(within(dialog).getByText('Takes 1 h.')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: /^Advanced/ }));
-    fireEvent.change(within(dialog).getByLabelText('Reminder'), { target: { value: 'alarm' } });
-    fireEvent.change(within(dialog).getByLabelText('Remind me'), { target: { value: '10' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Before start' }));
+    fireEvent.change(within(dialog).getByLabelText('How long before'), { target: { value: '10' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Type of the reminder/), {
+      target: { value: 'alarm' },
+    });
+    expect(
+      within(dialog).getByText(/An alarm rings 10 min before the start, until you stop it\./),
+    ).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add task' }));
     await screen.findByRole('button', { name: 'Mark Dentist done' });
     expect(env.raw.prepare('SELECT start_time AS s, end_time AS e FROM tasks').get()).toEqual({
@@ -283,27 +289,183 @@ describe('Phase 1 screens on the real api', () => {
     expect(screen.queryByRole('dialog', { name: 'Quest map' })).toBeNull();
   });
 
-  it('adds and removes a reminder from the editor', async () => {
+  it('sets, changes and takes off reminders in the editor with one tap each', async () => {
     const env = await boot();
     await quickAdd('Dentist today 3pm');
     fireEvent.click(await screen.findByRole('button', { name: /^Dentist/ }));
     const editor = await screen.findByRole('dialog', { name: 'Edit task' });
-    fireEvent.click(await within(editor).findByRole('button', { name: 'Alarm' }));
-    fireEvent.click(within(editor).getByRole('button', { name: 'Before start' }));
-    fireEvent.change(within(editor).getByLabelText('How long before'), { target: { value: '30' } });
-    fireEvent.click(within(editor).getByRole('button', { name: 'Add reminder' }));
-    await within(editor).findByText('Alarm · 30 min before');
-    expect(env.raw.prepare('SELECT delivery, offset_minutes AS m FROM reminders').get()).toEqual({
+    const live = () =>
+      env.raw
+        .prepare(
+          `SELECT delivery AS d, trigger_mode AS t, offset_minutes AS b, after_minutes AS a
+           FROM reminders WHERE deleted_at_utc IS NULL ORDER BY trigger_mode, after_minutes`,
+        )
+        .all();
+    const e = within(editor);
+    expect(e.queryByRole('button', { name: /Add reminder/ })).toBeNull();
+    fireEvent.click(await e.findByRole('button', { name: 'Before start' }));
+    await e.findByText(/14:45/);
+    // A second tap before the first one shows changes nothing.
+    fireEvent.click(e.getByRole('button', { name: 'After start' }));
+    fireEvent.click(e.getByRole('button', { name: 'After start' }));
+    await e.findByText(/15:15/);
+    expect(live()).toEqual([
+      { d: 'notification', t: 'at_start', b: null, a: 15 },
+      { d: 'notification', t: 'minutes_before', b: 15, a: null },
+    ]);
+    fireEvent.change(e.getByLabelText('How long before'), { target: { value: '30' } });
+    await e.findByText(/14:30/);
+    fireEvent.change(e.getByLabelText('Type of the reminder 30 min before the start'), {
+      target: { value: 'alarm' },
+    });
+    await e.findByText('An alarm rings until you stop it.');
+    fireEvent.click(e.getByRole('button', { name: 'After start' }));
+    await screen.findByText('Reminder removed.');
+    await waitFor(() => {
+      expect(e.queryByText(/15:15/)).toBeNull();
+    });
+    expect(live()).toEqual([{ d: 'alarm', t: 'minutes_before', b: 30, a: null }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await e.findByText(/15:15/);
+  });
+
+  it('adds another reminder of the same kind, up to five, and each keeps its place', async () => {
+    const env = await boot();
+    await quickAdd('Dentist today 3pm');
+    fireEvent.click(await screen.findByRole('button', { name: /^Dentist/ }));
+    const e = within(await screen.findByRole('dialog', { name: 'Edit task' }));
+    expect(e.queryByRole('button', { name: 'Add another reminder' })).toBeNull();
+    fireEvent.click(await e.findByRole('button', { name: 'Before start' }));
+    await e.findByText(/14:45/);
+    const more = async (label: string, shows: RegExp) => {
+      env.clock.advance(1000);
+      fireEvent.click(e.getByRole('button', { name: 'Add another reminder' }));
+      const group = within(e.getByRole('group', { name: 'Another reminder' }));
+      fireEvent.click(group.getByRole('button', { name: label }));
+      await e.findByText(shows);
+      expect(e.queryByRole('group', { name: 'Another reminder' })).toBeNull();
+    };
+    await more('Before start', /14:30/);
+    fireEvent.change(e.getByLabelText('How long before'), { target: { value: '120' } });
+    await e.findByText(/13:00/);
+    expect(e.getByLabelText<HTMLSelectElement>('How long before').value).toBe('120');
+    expect(e.getByLabelText<HTMLSelectElement>('How long before, reminder 2').value).toBe('30');
+    await more('At start', /15:00/);
+    await more('At start', /An alarm rings until you stop it/);
+    await more('After start', /15:15/);
+    e.getByText('That is the most: five reminders.');
+    expect(e.queryByRole('button', { name: 'Add another reminder' })).toBeNull();
+    fireEvent.click(e.getByRole('button', { name: 'Remove the reminder 30 min before the start' }));
+    await waitFor(() => {
+      expect(e.queryByText(/14:30/)).toBeNull();
+    });
+    expect(
+      env.raw.prepare('SELECT count(*) AS n FROM reminders WHERE deleted_at_utc IS NULL').get(),
+    ).toEqual({ n: 4 });
+  });
+
+  it('asks for the time a reminder needs and says it is not set until then', async () => {
+    const env = await boot();
+    const { api } = env;
+    await quickAdd('Read every day', 'habit');
+    const id = env.raw.prepare('SELECT id FROM tasks').get()?.['id'] as never;
+    fireEvent.click(screen.getByRole('button', { name: 'Habits' }));
+    const open = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /^Read/ }));
+      return within(await screen.findByRole('dialog', { name: 'Edit habit' }));
+    };
+    let e = await open();
+    fireEvent.click(e.getByRole('button', { name: 'At end' }));
+    expect(e.getByText('Not set yet. Fill this in to be reminded:')).toBeTruthy();
+    fireEvent.click(e.getByRole('button', { name: 'Save' }));
+    await e.findByText(/Your reminder is not set: it needs a start and an end time/);
+    fireEvent.change(e.getByLabelText('Start time for the reminder'), {
+      target: { value: '07:00' },
+    });
+    fireEvent.change(e.getByLabelText('End time for the reminder'), { target: { value: '08:00' } });
+    expect(e.queryByText(/Not set yet/)).toBeNull();
+    fireEvent.click(e.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved. Reminder: Notification at the end.');
+    expect((await api.task(id))?.reminders.map((r) => r.trigger)).toEqual([{ mode: 'at_due' }]);
+
+    // Taking the time away says what it does to the reminder.
+    e = await open();
+    fireEvent.click(e.getByRole('button', { name: 'Clear end time' }));
+    expect(e.getByText(/Off: it needs an end time/)).toBeTruthy();
+    fireEvent.click(e.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved. Reminder off, its time is gone: Notification at the end.');
+  });
+
+  it('lets a reminder that lost its time be changed together with the new time', async () => {
+    const env = await boot();
+    await quickAdd('Dentist today 3pm');
+    const id = env.raw.prepare('SELECT id FROM tasks').get()?.['id'] as never;
+    await env.api.addReminder(id, {
+      delivery: 'notification',
+      trigger: { mode: 'minutes_before', offsetMinutes: 15 },
+    });
+    const task = (await env.api.task(id))?.task;
+    if (task?.schedule.horizon !== 'dated') throw new Error('not dated');
+    await env.api.updateTask(id, { schedule: { ...task.schedule, startTime: null } });
+    fireEvent.click(screen.getByRole('button', { name: 'Habits' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Dentist/ }));
+    const e = within(await screen.findByRole('dialog', { name: 'Edit task' }));
+    fireEvent.change(e.getByLabelText('How long before'), { target: { value: '30' } });
+    await e.findByText('30 min before the start');
+    fireEvent.change(e.getByLabelText('Start time for the reminder'), {
+      target: { value: '16:00' },
+    });
+    fireEvent.click(e.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => {
+      expect((await env.api.task(id))?.reminders.map((r) => r.trigger)).toEqual([
+        { mode: 'minutes_before', offsetMinutes: 30 },
+      ]);
+    });
+  });
+
+  it('keeps a reminder at a clock time that an earlier version set', async () => {
+    const env = await boot();
+    await quickAdd('Vitamins every day', 'habit');
+    const id = env.raw.prepare('SELECT id FROM tasks').get()?.['id'] as never;
+    await env.api.addReminder(id, {
       delivery: 'alarm',
-      m: 30,
+      trigger: { mode: 'custom_time', customDate: null, customTime: '20:00' as never },
     });
-    fireEvent.click(within(editor).getByRole('button', { name: 'Remove Alarm · 30 min before' }));
-    const ask = await screen.findByRole('alertdialog', { name: 'Remove this reminder?' });
-    fireEvent.click(within(ask).getByRole('button', { name: 'Remove' }));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
+    fireEvent.click(screen.getByRole('button', { name: 'Habits' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Vitamins/ }));
+    const e = within(await screen.findByRole('dialog', { name: 'Edit habit' }));
+    expect(e.getByText('At 20:00')).toBeTruthy();
+    fireEvent.change(e.getByLabelText('Type of the reminder at 20:00'), {
+      target: { value: 'notification' },
     });
-    expect(within(editor).queryByText('Alarm · 30 min before')).toBeNull();
+    await waitFor(async () => {
+      expect((await env.api.task(id))?.reminders).toMatchObject([
+        { delivery: 'notification', trigger: { mode: 'custom_time', customTime: '20:00' } },
+      ]);
+    });
+  });
+
+  it('does not add a task while its reminder lacks a time', async () => {
+    const env = await boot();
+    fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
+    const e = within(await screen.findByRole('dialog', { name: 'New task' }));
+    fireEvent.change(e.getByRole('textbox', { name: 'Title' }), { target: { value: 'Post' } });
+    fireEvent.click(e.getByRole('button', { name: /^Advanced/ }));
+    fireEvent.click(e.getByRole('button', { name: 'At start' }));
+    fireEvent.click(e.getByRole('button', { name: 'Add task' }));
+    await e.findByText(/Your reminder is not set: it needs a start time/);
+    expect(env.raw.prepare('SELECT count(*) AS n FROM tasks').get()).toEqual({ n: 0 });
+    fireEvent.change(e.getByLabelText('Start time for the reminder'), {
+      target: { value: '18:00' },
+    });
+    fireEvent.click(e.getByRole('button', { name: 'After start' }));
+    fireEvent.click(e.getByRole('button', { name: 'Add task' }));
+    await waitFor(() => {
+      expect(
+        env.raw.prepare('SELECT after_minutes AS a FROM reminders ORDER BY after_minutes').all(),
+      ).toEqual([{ a: null }, { a: 15 }]);
+    });
   });
 
   it('nudges for a backup once there is progress, and restores only after confirming', async () => {
@@ -485,16 +647,15 @@ describe('Phase 1 screens on the real api', () => {
     });
   });
 
-  it('adds a chosen reminder with Save', async () => {
+  it('saves a chosen reminder at once, before Save', async () => {
     const env = await boot();
     await quickAdd('Dentist today 3pm');
     fireEvent.click(await screen.findByRole('button', { name: /^Dentist/ }));
     const editor = await screen.findByRole('dialog', { name: 'Edit task' });
-    fireEvent.click(await within(editor).findByRole('button', { name: 'Alarm' }));
-    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    fireEvent.click(await within(editor).findByRole('button', { name: 'At start' }));
     await waitFor(() => {
       expect(env.raw.prepare('SELECT delivery AS d FROM reminders').all()).toEqual([
-        { d: 'alarm' },
+        { d: 'notification' },
       ]);
     });
   });
@@ -562,8 +723,8 @@ describe('Phase 1 screens on the real api', () => {
 
   it('keeps the reminder and the step when the editor is closed, and Undo takes both back', async () => {
     const { api } = await boot();
-    await quickAdd('Milk today 5pm');
-    const [item] = (await api.today()).view.timed;
+    await quickAdd('Milk today');
+    const [item] = (await api.today()).view.anytime;
     const id = item?.task.id;
     if (!id) throw new Error('not added');
     fireEvent.click(screen.getByRole('button', { name: /^Milk/ }));
@@ -571,9 +732,12 @@ describe('Phase 1 screens on the real api', () => {
     fireEvent.change(editor.getByRole('textbox', { name: 'New subtask' }), {
       target: { value: 'Two litres' },
     });
-    fireEvent.click(editor.getByRole('button', { name: 'Alarm' }));
+    fireEvent.click(editor.getByRole('button', { name: 'At start' }));
+    fireEvent.change(editor.getByLabelText('Start time for the reminder'), {
+      target: { value: '17:00' },
+    });
     fireEvent.click(editor.getByRole('button', { name: 'Close' }));
-    await screen.findByText('Saved. Reminder: Alarm · at the start time.');
+    await screen.findByText(/Reminder: Notification at the start\./);
     const saved = await api.task(id);
     expect([saved?.subtasks.length, saved?.reminders.length]).toEqual([1, 1]);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));

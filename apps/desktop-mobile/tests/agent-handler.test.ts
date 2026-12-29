@@ -88,6 +88,29 @@ describe('tool calls', () => {
     expect(reminderChanges.flat()).toContain(id(made));
   });
 
+  it('set reminders at the end and after the start', async () => {
+    const { call, api } = await setup();
+    const made = task(
+      await call('create_task', {
+        title: 'Run',
+        repeat_days: ['mon'],
+        time: '07:00',
+        end_time: '08:00',
+        reminders: [{ type: 'at_end' }, { type: 'after_start', minutes_after: 10 }],
+      }),
+    );
+    expect((await api.task(id(made) as never))?.reminders.map((r) => r.trigger)).toEqual([
+      { mode: 'at_due' },
+      { mode: 'minutes_after', offsetMinutes: 10 },
+    ]);
+    for (const bad of [
+      { type: 'after_start' },
+      { type: 'at_start', minutes_after: 5 },
+      { type: 'after_start', minutes_after: 0 },
+    ])
+      expect((await call('add_reminder', { task_id: id(made), ...bad })).ok).toBe(false);
+  });
+
   it('change nothing when a call is refused', async () => {
     const { call, changes } = await setup();
     const before = changes();

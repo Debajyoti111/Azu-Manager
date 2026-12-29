@@ -22,7 +22,7 @@ import {
   type XpAward,
 } from '@azu/core';
 import type { Row, SqlRunner, SqliteExecutor } from '../driver.js';
-import { CHUNK, stampChangedFields } from '../sync.js';
+import { CHUNK, rowToSend, stampChangedFields } from '../sync.js';
 import {
   attachmentToRow,
   linkToRow,
@@ -193,7 +193,7 @@ class SqliteUnitOfWork implements UnitOfWork {
         ENTITY_TYPE[table],
         row[pk] as string,
         row['deleted_at_utc'] !== null && row['deleted_at_utc'] !== undefined ? 'delete' : 'upsert',
-        JSON.stringify(row),
+        JSON.stringify(rowToSend(ENTITY_TYPE[table], row)),
         row['hlc'] as string,
         this.deviceId,
         this.nowUtcMs,

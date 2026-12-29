@@ -3,6 +3,7 @@ import { parseCivilDate, parseWallTime, TaskService, unwrap } from '@azu/core';
 import {
   allChanges,
   applyRemoteChanges,
+  pendingChanges,
   syncOnce,
   type SyncChange,
   type SyncTransport,
@@ -54,6 +55,44 @@ const once = (title: string) => ({
     startTime: null,
     endTime: null,
   },
+});
+
+describe('a reminder after the start', () => {
+  it('reaches other devices, and only then names the column older versions lack', async () => {
+    const a = await device(1);
+    const b = await device(2);
+    const task = unwrap(
+      await a.service.createTask({
+        title: 'Run',
+        schedule: { ...once('Run').schedule, startTime: unwrap(parseWallTime('09:00')) },
+      }),
+    );
+    unwrap(
+      await a.service.addReminder(task.id, {
+        delivery: 'alarm',
+        trigger: { mode: 'at_start' },
+      }),
+    );
+    // Deleting and restoring copies whole rows, which must not add the column either.
+    unwrap(await a.service.deleteTask(task.id));
+    unwrap(await a.service.restoreTask(task.id));
+    const sent = async () => [
+      ...(await allChanges(a.db)),
+      ...(await pendingChanges(a.db)).map((p) => p.change),
+    ];
+    expect((await sent()).some((c) => 'after_minutes' in c.row)).toBe(false);
+    unwrap(
+      await a.service.addReminder(task.id, {
+        delivery: 'alarm',
+        trigger: { mode: 'minutes_after', offsetMinutes: 20 },
+      }),
+    );
+    expect((await sent()).some((c) => 'after_minutes' in c.row)).toBe(true);
+    await applyRemoteChanges(b.db, await allChanges(a.db));
+    expect(
+      b.raw.prepare('SELECT after_minutes AS a FROM reminders ORDER BY after_minutes').all(),
+    ).toEqual([{ a: null }, { a: 20 }]);
+  });
 });
 
 describe('sync merge', () => {

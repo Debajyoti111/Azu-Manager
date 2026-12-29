@@ -482,7 +482,7 @@ describe('from beta 9', () => {
     const { raw, target } = beta9();
     expect(runMigrations(target, loadMigrations(), sha256, T0)).toEqual({
       kind: 'ok',
-      applied: [5],
+      applied: [5, 6],
     });
     const db = nodeExecutor(raw);
     expect(await loadNotes(db)).toMatchObject([

@@ -5,7 +5,7 @@ import { localToUtc, utcToLocal, type IanaTimezone } from '../value-objects/time
 import { wallTimeMinutes, type WallTime } from '../value-objects/wall-time.js';
 import { maskIncludes } from '../value-objects/weekday-mask.js';
 import type { TaskOccurrence } from '../entities/occurrence.js';
-import type { Reminder, ReminderDelivery } from '../entities/reminder.js';
+import { reminderTimes, type Reminder, type ReminderDelivery } from '../entities/reminder.js';
 import { recurringActiveOn, type Task } from '../entities/task.js';
 
 const MINUTE = 60_000;
@@ -205,28 +205,33 @@ export function expandReminderWindow(input: WindowInput): PlannedFiring[] {
       });
     };
     const t = r.trigger;
+    // The nominal time and how many minutes before it (after it, when negative) to fire.
+    const times = reminderTimes(s);
+    const nominal =
+      t.mode === 'custom_time' ? t.customTime : t.mode === 'at_due' ? times.end : times.start;
+    const before =
+      t.mode === 'minutes_before'
+        ? t.offsetMinutes
+        : t.mode === 'minutes_after'
+          ? -t.offsetMinutes
+          : 0;
+    if (nominal === null) continue;
     const lookAheadDays =
       days + 1 + (t.mode === 'minutes_before' ? Math.ceil(t.offsetMinutes / 1440) : 0);
 
     if (s.kind === 'recurring') {
-      const time =
-        t.mode === 'custom_time' ? t.customTime : s.horizon === 'intraday' ? s.startTime : null;
-      if (time === null || t.mode === 'at_due') continue;
       for (let i = 0; i <= lookAheadDays; i++) {
         const date = addDays(firstDate, i);
         if (!isRecurringDueOn(task, date) || input.closedOccurrences.has(`${task.id}:${date}`))
           continue;
-        push(date, time, t.mode === 'minutes_before' ? t.offsetMinutes : 0);
+        push(date, nominal, before);
       }
     } else if (s.horizon === 'dated') {
-      if (t.mode === 'custom_time') push(t.customDate ?? s.date, t.customTime);
-      else if ((t.mode === 'at_start' || t.mode === 'minutes_before') && s.startTime)
-        push(s.date, s.startTime, t.mode === 'minutes_before' ? t.offsetMinutes : 0);
+      push(t.mode === 'custom_time' ? (t.customDate ?? s.date) : s.date, nominal, before);
     } else if (s.horizon === 'long_term') {
-      if (t.mode === 'custom_time') push(t.customDate ?? s.dateRange.start, t.customTime);
-      else if (t.mode === 'at_due' && s.dueTime) push(s.dateRange.end, s.dueTime);
-      else if ((t.mode === 'at_start' || t.mode === 'minutes_before') && s.startTime)
-        push(s.dateRange.start, s.startTime, t.mode === 'minutes_before' ? t.offsetMinutes : 0);
+      const { start, end } = s.dateRange;
+      const day = t.mode === 'custom_time' ? (t.customDate ?? start) : start;
+      push(t.mode === 'at_due' ? end : day, nominal, before);
     }
 
     for (const c of candidates) {

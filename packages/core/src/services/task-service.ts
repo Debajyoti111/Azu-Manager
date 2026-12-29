@@ -225,6 +225,51 @@ export class TaskService {
     return result;
   }
 
+  /**
+   * Changes when or how a reminder fires. It becomes a new reminder, because firings are
+   * remembered per id: one that already rang today can then ring at its new time.
+   */
+  async replaceReminder(
+    taskId: EntityId,
+    reminderId: EntityId,
+    input: NewReminder,
+  ): Promise<Result<Reminder, DomainError>> {
+    const result = await this.deps.storage.runInTransaction(
+      async (uow): Promise<Result<Reminder, DomainError>> => {
+        const task = await uow.getTask(taskId);
+        if (!task || task.deletedAtUtc !== null)
+          return err({ kind: 'not_found', entity: 'task', id: taskId });
+        const old = (await uow.listReminders(taskId)).find(
+          (r) => r.id === reminderId && r.deletedAtUtc === null,
+        );
+        if (!old) return err({ kind: 'not_found', entity: 'reminder', id: reminderId });
+        const snoozeMinutes = input.snoozeMinutes ?? old.snoozeMinutes;
+        const trigger = validateReminderFor(task.schedule, input.trigger, snoozeMinutes);
+        if (!trigger.ok) return trigger;
+        await uow.putReminder({
+          ...old,
+          deletedAtUtc: uow.nowUtcMs,
+          updatedAtUtc: uow.nowUtcMs,
+          hlc: await uow.nextHlc(),
+        });
+        const reminder: Reminder = {
+          ...old,
+          ...newSyncMeta(uow.nowUtcMs, await uow.nextHlc()),
+          // Reminders are listed in this order, so the changed one keeps its place.
+          createdAtUtc: old.createdAtUtc,
+          id: this.deps.ids.newId(),
+          delivery: input.delivery,
+          trigger: trigger.value,
+          snoozeMinutes,
+        };
+        await uow.putReminder(reminder);
+        return ok(reminder);
+      },
+    );
+    if (result.ok) this.changed([taskId]);
+    return result;
+  }
+
   async deleteReminder(taskId: EntityId, reminderId: EntityId): Promise<Result<null, DomainError>> {
     const result = await this.deps.storage.runInTransaction(
       async (uow): Promise<Result<null, DomainError>> => {
