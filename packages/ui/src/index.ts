@@ -1,5 +1,6 @@
 export { tokens, type ThemeTokens } from './tokens.js';
 export { guardWorld, type WorldGuard } from './motion/Flight.js';
+export { watchSteps } from './back.js';
 export { ConfirmProvider } from './components/Confirm.js';
 export {
   errorText,

@@ -49,13 +49,14 @@ export function AccountMenu({
       () => undefined,
     );
     root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const away = (e: PointerEvent) => {
+    // A click, not the first touch: Android's edge swipe starts with a touch and then goes Back.
+    const away = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener('pointerdown', away);
+    document.addEventListener('click', away);
     return () => {
       live = false;
-      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('click', away);
     };
   }, [api, me.id, open]);
 

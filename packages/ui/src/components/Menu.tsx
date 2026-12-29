@@ -39,19 +39,20 @@ export function Menu({
   useEffect(() => {
     if (!open) return;
     list.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
-    const away = (e: PointerEvent) => {
+    // A click, not the first touch: Android's edge swipe starts with a touch and then goes Back.
+    const away = (e: MouseEvent) => {
       const at = e.target as Node;
       if (!list.current?.contains(at) && !button.current?.contains(at)) setOpen(false);
     };
     const close = () => {
       setOpen(false);
     };
-    document.addEventListener('pointerdown', away);
+    document.addEventListener('click', away);
     // Capture: scrolling parts do not bubble their scroll.
     document.addEventListener('scroll', close, true);
     window.addEventListener('resize', close);
     return () => {
-      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('click', away);
       document.removeEventListener('scroll', close, true);
       window.removeEventListener('resize', close);
     };

@@ -1,3 +1,4 @@
+import { releaseBack } from './android-back.js';
 import { invoke } from '@tauri-apps/api/core';
 import {
   parseAvatar,
@@ -85,7 +86,8 @@ export const tauriAccounts: AccountsApi = {
     attempt(() => invoke('account_delete', { confirm, password })),
   lan: tauriLanSync(/Android/i.test(navigator.userAgent)).lan,
   switchAccount(id) {
-    void invoke('account_close').finally(() => {
+    void invoke('account_close').finally(async () => {
+      await releaseBack();
       sessionStorage.setItem(PICK_FLAG, id ?? '1');
       window.location.reload();
     });

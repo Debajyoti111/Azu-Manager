@@ -1598,4 +1598,4 @@ Owner requests of 29 December 2026.
 | 1 | Setup | The style is the first page, before the name. On a phone the styles are a list. Next stays in sight on every page, above the keyboard too, with Import profile beside it on the first. | §11.2 |
 | 2 | Styles | Neon is the default in place of Handheld. Existing profiles keep their style. Each style says in a few words how it feels and moves. | §11.2 |
 | 3 | Android | The keyboard lies over the page, so every screen scrolls the field being typed in above it. | §11.2 |
-| 4 | Android | Back closes a menu or a question before the page under it. On Today, where the history is empty, each adds an entry of its own. | §11.2 |
+| 4 | Android | Back closes a menu or a question before the page under it. Each adds an entry of its own when it opens. While anything is open the app hears Back itself (`android-back.ts`), because the web view's `canGoBack` leaves out entries added without a tap and Android then leaves the app. | §11.2 |

@@ -190,6 +190,8 @@ describe('Phase 1 screens on the real api', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
     fireEvent.click(await screen.findByRole('button', { name: /Thesis/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add to this project' }));
+    // The first touch of Android's edge swipe is not a tap beside the menu.
+    fireEvent.pointerDown(document.body);
     expect(screen.getByRole('menu')).toBeTruthy();
     await back();
     expect(screen.queryByRole('menu')).toBeNull();
